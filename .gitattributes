@@ -1,0 +1,2 @@
+# 第三方源码保持上游原始字节，便于与来源 commit 比对
+ThirdParty/** -text
