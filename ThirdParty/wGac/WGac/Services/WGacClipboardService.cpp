@@ -19,6 +19,9 @@ namespace {
     const char* TEXT_MIME_STRING = "STRING";
     const char* DOCUMENT_MIME = "application/x-gacui-document";
     const char* IMAGE_MIME_PNG = "image/png";
+    // GacPass copies secrets. Klipper keeps such selections out of its history, and
+    // does not put the history back when the clipboard is cleared.
+    const char* SECRET_MIME = "x-kde-passwordManagerHint";
 
     // Data offer listener
     const wl_data_offer_listener data_offer_listener = {
@@ -238,6 +241,7 @@ public:
             CHECK_ERROR(service->current_source, L"Failed to create the Wayland clipboard source.");
             wl_data_source_add_listener(service->current_source, &data_source_listener, service);
             wl_data_source_offer(service->current_source, service->local_mime.c_str());
+            wl_data_source_offer(service->current_source, SECRET_MIME);
             if (snapshot->ContainsText()) {
                 wl_data_source_offer(service->current_source, TEXT_MIME_UTF8);
                 wl_data_source_offer(service->current_source, TEXT_MIME_PLAIN);
@@ -395,6 +399,8 @@ void WGacClipboardService::data_source_send(void* data, wl_data_source* source, 
     if (source != self->current_source) { close(fd); return; }
     if (strcmp(mime_type, DOCUMENT_MIME) == 0 && self->pending_document) {
         WriteToFd(fd, static_cast<const char*>(self->pending_document->GetInternalBuffer()), self->pending_document->Size());
+    } else if (strcmp(mime_type, SECRET_MIME) == 0) {
+        WriteToFd(fd, "secret", 6);
     } else if (IsSupportedTextMime(mime_type)) {
         WriteToFd(fd, self->pending_text.c_str(), self->pending_text.size());
     } else if (IsSupportedImageMime(mime_type) && self->pending_image) {

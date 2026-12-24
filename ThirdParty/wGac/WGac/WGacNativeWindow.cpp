@@ -64,7 +64,6 @@ WGacNativeWindow::WGacNativeWindow(WaylandDisplay* _display, INativeWindow::Wind
     , visible(false)
     , closed(false)
     , pendingFrame(false)
-    , hasFirstFrame(false)
     , hasMatchingBuffer(false)
     , libdecorStateInitialized(false)
     , customFrameMode(false)
@@ -762,7 +761,6 @@ void WGacNativeWindow::Destroy()
     configured = false;
     visible = false;
     closed = false;
-    hasFirstFrame = false;
     hasMatchingBuffer = false;
 }
 
@@ -792,6 +790,11 @@ void WGacNativeWindow::CommitBuffer()
         buffer->Attach(surface, 0, 0);
         buffer->DamageAll(surface);
         hasMatchingBuffer = true;
+        if (!pendingFrame) {
+            pendingFrame = true;
+            frameCallback = wl_surface_frame(surface);
+            wl_callback_add_listener(frameCallback, &frame_listener, this);
+        }
         CommitSurface();
     }
 }
@@ -802,7 +805,6 @@ void WGacNativeWindow::xdg_surface_configure(void* data, xdg_surface* xdg_surfac
     auto* self = static_cast<WGacNativeWindow*>(data);
     xdg_surface_ack_configure(xdg_surface, serial);
 
-    bool firstConfigure = !self->configured;
     self->configured = true;
 
     if (self->currentWidth > 0 && self->currentHeight > 0) {
@@ -821,16 +823,8 @@ void WGacNativeWindow::xdg_surface_configure(void* data, xdg_surface* xdg_surfac
         }
     }
 
-    if (firstConfigure && self->visible) {
-        // If a frame was already requested before configure (e.g., from Opened callback),
-        // the Paint() would have been skipped because configured was false.
-        // Reset the state and request a new frame now that we're configured.
-        if (self->pendingFrame) {
-            self->pendingFrame = false;
-            self->hasFirstFrame = false;
-        }
-        self->RequestFrame();
-    }
+    // The acknowledged state only takes effect with the next content commit.
+    self->RequestFrame();
 }
 
 void WGacNativeWindow::libdecor_frame_configure(
@@ -900,7 +894,6 @@ void WGacNativeWindow::libdecor_frame_configure(
         return;
     }
 
-    const bool firstConfigure = !self->configured;
     const bool sizeChanged =
         self->currentWidth != width ||
         self->currentHeight != height;
@@ -954,15 +947,8 @@ void WGacNativeWindow::libdecor_frame_configure(
     }
     self->RefreshBorderOverrideCursor();
 
-    if (firstConfigure && self->visible)
-    {
-        if (self->pendingFrame)
-        {
-            self->pendingFrame = false;
-            self->hasFirstFrame = false;
-        }
-        self->RequestFrame();
-    }
+    // The acknowledged state only takes effect with the next content commit.
+    self->RequestFrame();
 }
 
 void WGacNativeWindow::libdecor_frame_close(libdecor_frame* frame, void* data)
@@ -1050,45 +1036,24 @@ void WGacNativeWindow::frame_done(void* data, wl_callback* callback, uint32_t /*
 
 void WGacNativeWindow::RequestFrame()
 {
-    if (pendingFrame || !surface || !visible || !configured) return;
+    if (!surface || !visible || !configured) return;
 
-    pendingFrame = true;
-
-    if (!hasFirstFrame) {
-        hasFirstFrame = true;
-        // For first frame, trigger Paint on listeners to initialize GacUI rendering
-        for (vint i = 0; i < listeners.Count(); i++) {
-            listeners[i]->Paint();
-        }
-        // Buffer is committed in StopRendering()
+    // Marks the content as outdated. GuiGraphicsHost renders it on the next
+    // timer tick and commits the buffer in StopRendering().
+    for (vint i = 0; i < listeners.Count(); i++) {
+        listeners[i]->Paint();
     }
-
-    frameCallback = wl_surface_frame(surface);
-    wl_callback_add_listener(frameCallback, &frame_listener, this);
-    // Paint may schedule rendering. A pending resize must carry this callback
-    // and its configure acknowledgment with the new buffer, just like mapping.
-    CommitSurface();
 }
 
 void WGacNativeWindow::OnFrame()
 {
     pendingFrame = false;
     frameCallback = nullptr;
-
-    if (!visible || !configured) return;
-
-    // Trigger GacUI's paint pipeline through listeners
-    // Buffer is committed in StopRendering()
-    for (vint i = 0; i < listeners.Count(); i++) {
-        listeners[i]->Paint();
-    }
-
-    // Request next frame for continuous rendering
-    RequestFrame();
 }
 
 // INativeWindow implementation
-bool WGacNativeWindow::IsActivelyRefreshing() { return true; }
+// At most one frame per frame callback. An idle window does not render at all.
+bool WGacNativeWindow::IsActivelyRefreshing() { return !pendingFrame; }
 NativeSize WGacNativeWindow::GetRenderingOffset() { return NativeSize(0, 0); }
 bool WGacNativeWindow::IsRenderingAsActivated() {
     return IsActivated();
@@ -1453,7 +1418,6 @@ void WGacNativeWindow::HideInternal() {
             xdgSurface = nullptr;
         }
         configured = false;
-        hasFirstFrame = false;
         // Unmap the surface by attaching null buffer
         if (surface) {
             wl_surface_attach(surface, nullptr, 0, 0);
@@ -1468,7 +1432,6 @@ void WGacNativeWindow::HideInternal() {
         DismissPopupChildren();
         DestroyLibdecorFrame();
         configured = false;
-        hasFirstFrame = false;
         if (surface) {
             wl_surface_attach(surface, nullptr, 0, 0);
             wl_surface_commit(surface);

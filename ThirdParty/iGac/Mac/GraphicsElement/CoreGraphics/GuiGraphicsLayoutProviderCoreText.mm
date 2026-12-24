@@ -311,6 +311,8 @@ namespace vl {
                     nativeOffsets[utf16] = _text.Length();
 
                     textContainer = [[NSTextContainer alloc] initWithContainerSize:NSMakeSize(maxWidth == -1 ? CGFLOAT_MAX : maxWidth, CGFLOAT_MAX)];
+                    // 默认的 5 点边距会让输入框里的文字和提示文字错开
+                    [textContainer setLineFragmentPadding:0];
                     layoutManager = [[NSLayoutManager alloc] init];
                     
                     [layoutManager addTextContainer:textContainer];

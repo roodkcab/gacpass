@@ -62,7 +62,6 @@ protected:
     bool visible;
     bool closed;
     bool pendingFrame;
-    bool hasFirstFrame;
     bool hasMatchingBuffer;
     bool libdecorStateInitialized;
 
