@@ -31,11 +31,14 @@ private:
 	vl::WString password;
 	vl::WString googleKey;
 	vl::collections::ObservableList<vl::Ptr<gacpass::IReference>> references;
+	Entry base;
 
 public:
 	Code() = default;
 	Code(const Entry& entry);
 	Entry ToEntry();
+	// 上次载入或 Update 时的内容，用来分辨用户改了哪些部分
+	const Entry& GetBase() const { return base; }
 
 	vl::WString GetId()override;
 	vl::WString GetTitle()override;

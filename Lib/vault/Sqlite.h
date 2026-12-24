@@ -50,6 +50,8 @@ public:
 
 	void Execute(const char* sql);
 	Statement Prepare(const char* sql) { return Statement(db, sql); }
+	// 打开以来增删改的总行数
+	int64_t ChangeCount();
 
 private:
 	void Close();

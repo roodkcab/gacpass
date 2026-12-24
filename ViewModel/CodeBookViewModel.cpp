@@ -2,6 +2,7 @@
 #include "Code.h"
 #include "EditCodeViewModel.h"
 #include "SettingsViewModel.h"
+#include "SyncViewModel.h"
 #include "Totp.h"
 #include "Utf8.h"
 
@@ -20,7 +21,10 @@ CodeBookViewModel::CodeBookViewModel(Ptr<Session> _session)
 		website = L"";
 		SearchChanged();
 		LoadCodes();
+		SyncStatusChanged();
 	});
+	session->DataChanged.Add([this] { ReloadCodes(); });
+	session->SyncChanged.Add([this] { SyncStatusChanged(); });
 }
 
 void CodeBookViewModel::LoadCodes()
@@ -30,6 +34,38 @@ void CodeBookViewModel::LoadCodes()
 	Run([this]
 	{
 		for (auto& entry : session->GetVault().List(ToUtf8(website))) codes.Add(Ptr(new Code(entry)));
+	});
+}
+
+void CodeBookViewModel::ReloadCodes()
+{
+	Run([this]
+	{
+		auto entries = session->GetVault().List(ToUtf8(website));
+		vint count = static_cast<vint>(entries.size());
+		for (vint i = 0; i < count; i++)
+		{
+			auto id = FromUtf8(entries[i].id);
+			vint current = i;
+			while (current < codes.Count() && codes[current]->GetId() != id) current++;
+			if (current == i)
+			{
+				if (i == codes.Count())
+				{
+					codes.Add(Ptr(new Code(entries[i])));
+				}
+				else
+				{
+					codes[i]->Update(Ptr(new Code(entries[i])));
+					codes.NotifyUpdate(i);
+				}
+				continue;
+			}
+			// 新条目，或者因改名而换了位置
+			if (current < codes.Count()) codes.RemoveAt(current);
+			codes.Insert(i, Ptr(new Code(entries[i])));
+		}
+		while (codes.Count() > count) codes.RemoveAt(codes.Count() - 1);
 	});
 }
 
@@ -99,6 +135,11 @@ WString CodeBookViewModel::GetError()
 	return error;
 }
 
+WString CodeBookViewModel::GetSyncStatus()
+{
+	return session->IsUnlocked() ? FromUtf8(session->GetSync().GetSummary()) : WString(L"");
+}
+
 Ptr<gacpass::IEditCodeViewModel> CodeBookViewModel::CreateEditCodeViewModel()
 {
 	return Ptr(new EditCodeViewModel(session));
@@ -107,6 +148,11 @@ Ptr<gacpass::IEditCodeViewModel> CodeBookViewModel::CreateEditCodeViewModel()
 Ptr<gacpass::ISettingsViewModel> CodeBookViewModel::CreateSettingsViewModel()
 {
 	return Ptr(new SettingsViewModel(session));
+}
+
+Ptr<gacpass::ISyncViewModel> CodeBookViewModel::CreateSyncViewModel()
+{
+	return Ptr(new SyncViewModel(session));
 }
 
 void CodeBookViewModel::Lock()
@@ -128,8 +174,9 @@ void CodeBookViewModel::UpdateCode(Ptr<gacpass::ICode> code)
 {
 	Run([&]
 	{
-		auto entry = code.Cast<Code>()->ToEntry();
-		session->GetVault().Save(entry);
+		auto edited = code.Cast<Code>();
+		auto entry = edited->ToEntry();
+		session->GetVault().Save(entry, &edited->GetBase());
 		for (vint i = 0; i < codes.Count(); i++)
 		{
 			if (codes[i]->GetId() == code->GetId())

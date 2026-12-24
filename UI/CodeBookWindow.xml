@@ -65,9 +65,13 @@
 					func GetError() : string;
 					event ErrorChanged();
 					prop Error : string {GetError : ErrorChanged}
+					func GetSyncStatus() : string;
+					event SyncStatusChanged();
+					prop SyncStatus : string {GetSyncStatus : SyncStatusChanged}
 
 					func CreateEditCodeViewModel() : IEditCodeViewModel^;
 					func CreateSettingsViewModel() : ISettingsViewModel^;
+					func CreateSyncViewModel() : ISyncViewModel^;
 					func Lock() : void;
 
 					func AddCode(code : ICode^) : void;
@@ -172,8 +176,21 @@
 								]]>
 							</ev.Clicked-eval>
 						</Button>
+						<Button Text="Sync">
+							<att.BoundsComposition-set AlignmentToParent="left:235 top:0 right:-1 bottom:0" PreferredMinSize="x:60"/>
+							<ev.Clicked-eval>
+								<![CDATA[
+								$Async{
+									var window = new gacpass::SyncWindow*(ViewModel.CreateSyncViewModel());
+									window.MoveToScreenCenter();
+									$Await window.ShowModalAsync(self.MainWindow);
+									delete window;
+								}
+								]]>
+							</ev.Clicked-eval>
+						</Button>
 						<SinglelineTextBox ref.Name="textBoxSearch">
-							<att.BoundsComposition-set AlignmentToParent="left:240 top:0 right:0 bottom:0" PreferredMinSize="x:100 y:24"/>
+							<att.BoundsComposition-set AlignmentToParent="left:305 top:0 right:0 bottom:0" PreferredMinSize="x:100 y:24"/>
 						</SinglelineTextBox>
 					</Cell>
 					<Cell Site="row:1 column:0">
@@ -199,7 +216,14 @@
 						</BindableListView>
 					</Cell>
 					<Cell Site="row:2 column:0">
-						<SolidLabel Color="#FF6060" Text-bind="ViewModel.Error"/>
+						<Stack Direction="Vertical" MinSizeLimitation="LimitToElementAndChildren" AlignmentToParent="left:0 top:0 right:0 bottom:0">
+							<StackItem>
+								<SolidLabel Color="#FF6060" Text-bind="ViewModel.Error"/>
+							</StackItem>
+							<StackItem>
+								<SolidLabel Color="#FFFFFF" Text-bind="ViewModel.SyncStatus"/>
+							</StackItem>
+						</Stack>
 					</Cell>
 				</Table>
 			</CustomControl>
