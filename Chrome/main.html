@@ -1,15 +1,16 @@
 <!DOCTYPE html>
-<!--
- * Copyright 2013 The Chromium Authors. All rights reserved.  Use of this
- * source code is governed by a BSD-style license that can be found in the
- * LICENSE file.
--->
-
-<html>
+<html lang="zh-CN">
   <head>
-    <script src='./main.js'></script>
+    <meta charset="utf-8">
+    <title>GacPass</title>
+    <style>
+      body { min-width: 240px; font: 14px system-ui; }
+      button { display: block; width: 100%; margin: 4px 0; padding: 6px; text-align: left; }
+    </style>
   </head>
   <body>
-    <div id='response'></div>
+    <p id="message"></p>
+    <div id="entries"></div>
+    <script src="main.js"></script>
   </body>
 </html>

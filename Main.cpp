@@ -1,7 +1,9 @@
 #include "Cli.h"
 #include "GacPass.h"
 #include "Platform.h"
+#include "ViewModel/BrowserRequest.h"
 #include "ViewModel/ViewModel.h"
+#include "bridge/BridgeServer.h"
 #include "Skins/DarkSkin/DarkSkin.h"
 #include <ctime>
 #include <iostream>
@@ -37,18 +39,20 @@ public:
 };
 GUI_REGISTER_PLUGIN(DefaultSkinPlugin)
 
-// 所有窗口的键盘和鼠标输入都算活动；定时检查空闲时间并刷新验证码
+// 所有窗口的键盘和鼠标输入都算活动；定时检查空闲时间、刷新验证码、处理浏览器请求
 class ActivityMonitor : public Object, public INativeControllerListener, public INativeWindowListener
 {
 private:
 	Ptr<Session> session;
 	Ptr<ViewModel> viewModel;
+	std::unique_ptr<BridgeServer> bridge;
 	int64_t lastCheck = 0;
 
 public:
-	ActivityMonitor(Ptr<Session> _session, Ptr<ViewModel> _viewModel)
+	ActivityMonitor(Ptr<Session> _session, Ptr<ViewModel> _viewModel, std::unique_ptr<BridgeServer> _bridge)
 		: session(_session)
 		, viewModel(_viewModel)
+		, bridge(std::move(_bridge))
 	{
 		GetCurrentController()->CallbackService()->InstallListener(this);
 	}
@@ -71,6 +75,7 @@ public:
 	void GlobalTimer()override
 	{
 		session->PollSync();
+		if (bridge) bridge->Poll();
 		int64_t now = MonotonicSeconds();
 		if (now == lastCheck) return;
 		lastCheck = now;
@@ -90,13 +95,30 @@ public:
 namespace
 {
 	std::filesystem::path dataDir;
+
+	// 浏览器连不上时不影响主程序使用
+	std::unique_ptr<BridgeServer> StartBridge(Ptr<Session> session)
+	{
+		try
+		{
+			return std::make_unique<BridgeServer>(dataDir, [session](const std::string& request)
+			{
+				return HandleBrowserRequest(*session.Obj(), request, time(nullptr));
+			});
+		}
+		catch (const std::exception& error)
+		{
+			std::cerr << "The browser extension is unavailable: " << error.what() << "\n";
+			return nullptr;
+		}
+	}
 }
 
 void GuiMain()
 {
 	auto session = Ptr(new Session(dataDir, MonotonicSeconds));
 	auto viewModel = Ptr(new ViewModel(session));
-	ActivityMonitor monitor(session, viewModel);
+	ActivityMonitor monitor(session, viewModel, StartBridge(session));
 
 	gacpass::MainWindow window(viewModel);
 	window.ForceCalculateSizeImmediately();
