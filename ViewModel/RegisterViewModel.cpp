@@ -22,7 +22,8 @@ WString PasswordRule::Check(const WString& password)
 	}
 	if (!lowerCase.Match(password) || !upperCase.Match(password) || !number.Match(password))
 	{
-		return L"Password should contains at least one lower case letter, one upper case letter and one digit.";
+		// macOS 上的标签不会自动折行，长提示要自己断行
+		return L"Password should contains at least\none lower case letter, one upper\ncase letter and one digit.";
 	}
 	return L"";
 }
@@ -35,7 +36,7 @@ WString PasswordRule::CheckConfirm(const WString& password, const WString& confi
 	}
 	if (password != confirmPassword)
 	{
-		return L"Confirm Password should be equal to Password.";
+		return L"Confirm Password should be equal\nto Password.";
 	}
 	return L"";
 }

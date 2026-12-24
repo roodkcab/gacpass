@@ -94,8 +94,8 @@
             </Bounds>
 					</Cell>
 					<Cell Site="row:4 column:0">
-            <Bounds MinSizeLimitation="LimitToElementAndChildren" PreferredMinSize="x:240 y:29">
-              <SolidLabel Color="#FF0000" WrapLine="true" WrapLineHeightCalculation="true" Text-bind="self.ViewModel.PasswordError">
+            <Bounds PreferredMinSize="x:240 y:50">
+              <SolidLabel Color="#FF0000" Multiline="true" Text-bind="self.ViewModel.PasswordError">
                 <att.Font>fontFamily:"Segoe UI" size:12 antialias:true</att.Font>
               </SolidLabel>
             </Bounds>
@@ -123,8 +123,8 @@
             </Bounds>
           </Cell>
 					<Cell Site="row:8 column:0">
-            <Bounds MinSizeLimitation="LimitToElementAndChildren" PreferredMinSize="x:240 y:29">
-              <SolidLabel Color="#FF0000" WrapLine="true" WrapLineHeightCalculation="true" Text-bind="self.ViewModel.Error == '' ? self.ViewModel.ConfirmPasswordError : self.ViewModel.Error">
+            <Bounds PreferredMinSize="x:240 y:34">
+              <SolidLabel Color="#FF0000" Multiline="true" Text-bind="self.ViewModel.Error == '' ? self.ViewModel.ConfirmPasswordError : self.ViewModel.Error">
                 <att.Font>fontFamily:"Segoe UI" size:12 antialias:true</att.Font>
               </SolidLabel>
             </Bounds>

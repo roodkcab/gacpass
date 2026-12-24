@@ -200,7 +200,7 @@ TEST(Change_master_password)
 		return ToUtf8(settings->GetMessage());
 	};
 	CHECK_EQ(change(L"Master-9", L"Master-2", L"Master-2"), "Wrong password.");
-	CHECK_EQ(change(L"Master-1", L"Master-2", L"Master-3"), "Confirm Password should be equal to Password.");
+	CHECK_EQ(change(L"Master-1", L"Master-2", L"Master-3"), "Confirm Password should be equal\nto Password.");
 	CHECK_EQ(change(L"Master-1", L"Master-2", L"Master-2"), "Password changed.");
 	app.codeBook->Lock();
 	app.Login(L"Master-1");

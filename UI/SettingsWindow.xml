@@ -111,8 +111,8 @@
 						</Button>
 					</Cell>
 					<Cell Site="row:5 column:0 columnSpan:3">
-						<Bounds AlignmentToParent="left:0 top:0 right:0 bottom:0" PreferredMinSize="y:40">
-							<SolidLabel Color="#FFFFFF" WrapLine="true" WrapLineHeightCalculation="true" Text-bind="ViewModel.Message"/>
+						<Bounds AlignmentToParent="left:0 top:0 right:0 bottom:0" PreferredMinSize="y:50">
+							<SolidLabel Color="#FFFFFF" Multiline="true" Text-bind="ViewModel.Message"/>
 						</Bounds>
 					</Cell>
 				</Table>

@@ -127,7 +127,7 @@
               </Button>
             </Cell>
             <Cell Site="row:4 column:0">
-              <Bounds MinSizeLimitation="LimitToElementAndChildren" PreferredMinSize="x:240 y:29">
+              <Bounds AlignmentToParent="left:0 top:0 right:5 bottom:0" PreferredMinSize="y:60">
                 <SolidLabel Color="#FF6060" WrapLine="true" WrapLineHeightCalculation="true" Text-bind="ViewModel.Error">
                   <att.Font>fontFamily:"Segoe UI" size:12 antialias:true</att.Font>
                 </SolidLabel>
