@@ -118,6 +118,29 @@ TEST(Utf8_conversion_bytes)
 	CHECK_EQ(ToUtf8(vl::WString::FromChar(static_cast<wchar_t>(0xD83D))), "\xEF\xBF\xBD");
 }
 
+TEST(Utf8_invalid_sequences)
+{
+	const std::pair<const char*, const wchar_t*> cases[] = {
+		{ "\xE4" "AB", L"\xFFFD" L"AB" },								// 后续字节不对，不吞掉后面的字符
+		{ "\xE4\xB8" "A", L"\xFFFD\xFFFD" L"A" },						// 截断
+		{ "\xF0\x9F\x94", L"\xFFFD\xFFFD\xFFFD" },
+		{ "\x80" "a\xBF", L"\xFFFD" L"a\xFFFD" },						// 孤立的后续字节
+		{ "\xC0\x80\xC1\xBF", L"\xFFFD\xFFFD\xFFFD\xFFFD" },			// 过长编码
+		{ "\xE0\x9F\xBF", L"\xFFFD\xFFFD\xFFFD" },
+		{ "\xF0\x8F\xBF\xBF", L"\xFFFD\xFFFD\xFFFD\xFFFD" },
+		{ "\xED\xA0\x80\xED\xBF\xBF", L"\xFFFD\xFFFD\xFFFD\xFFFD\xFFFD\xFFFD" },	// 代理区
+		{ "\xF4\x90\x80\x80", L"\xFFFD\xFFFD\xFFFD\xFFFD" },			// 超出 U+10FFFF
+		{ "\xF8\xFF\xFE", L"\xFFFD\xFFFD\xFFFD" },
+		// 各长度的边界值是合法的
+		{ "\x7F\xC2\x80\xDF\xBF\xE0\xA0\x80\xED\x9F\xBF\xEE\x80\x80\xEF\xBF\xBF\xF0\x90\x80\x80\xF4\x8F\xBF\xBF",
+			L"\x7F\x80\x7FF\x800\xD7FF\xE000\xFFFF\x10000\x10FFFF" },
+	};
+	for (auto& [bytes, expected] : cases)
+	{
+		CHECK_EQ(FromUtf8(bytes) == vl::WString(expected), true);
+	}
+}
+
 TEST(Data_dir_from_environment)
 {
 	TempDir temp;

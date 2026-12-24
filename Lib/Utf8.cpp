@@ -38,24 +38,26 @@ std::string ToUtf8(const vl::WString& text)
 
 vl::WString FromUtf8(std::string_view text)
 {
+	// 各长度能表示的最小码位，低于它就是过长编码
+	constexpr uint32_t minimum[] = { 0, 0, 0x80, 0x800, 0x10000 };
+
 	std::wstring result;
 	for (size_t i = 0; i < text.size();)
 	{
 		uint8_t lead = static_cast<uint8_t>(text[i]);
-		size_t length = lead < 0x80 ? 1 : lead < 0xE0 ? 2 : lead < 0xF0 ? 3 : 4;
-		if (i + length > text.size() || (lead >= 0x80 && lead < 0xC0))
+		size_t length = lead < 0x80 ? 1 : lead < 0xC0 ? 0 : lead < 0xE0 ? 2 : lead < 0xF0 ? 3 : lead < 0xF8 ? 4 : 0;
+		bool valid = length != 0 && i + length <= text.size();
+		uint32_t c = length <= 1 ? lead : lead & (0xFF >> (length + 1));
+		for (size_t j = 1; valid && j < length; j++)
 		{
-			result += L'\xFFFD';
-			i++;
-			continue;
+			uint8_t next = static_cast<uint8_t>(text[i + j]);
+			valid = (next & 0xC0) == 0x80;
+			c = c << 6 | (next & 0x3F);
 		}
-		uint32_t c = length == 1 ? lead : lead & (0xFF >> (length + 1));
-		for (size_t j = 1; j < length; j++)
-		{
-			c = c << 6 | (static_cast<uint8_t>(text[i + j]) & 0x3F);
-		}
-		result += static_cast<wchar_t>(c);
-		i += length;
+		valid = valid && c >= minimum[length] && c <= 0x10FFFF && !(c >= 0xD800 && c <= 0xDFFF);
+		// 非法序列只跳过一个字节，不吞掉后面的合法字符
+		result += valid ? static_cast<wchar_t>(c) : L'\xFFFD';
+		i += valid ? length : 1;
 	}
 	return vl::WString::CopyFrom(result.data(), static_cast<vl::vint>(result.size()));
 }
