@@ -15,12 +15,11 @@ https://github.com/vczh-libraries
 #if defined( _MSC_VER)
 #pragma warning(push)
 #pragma warning(disable:4250)
-#elif defined(__GNUC__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wparentheses-equality"
 #elif defined(__clang__)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wparentheses-equality"
+#elif defined(__GNUC__)
+#pragma GCC diagnostic push
 #endif
 
 /***********************************************************************
@@ -50,21 +49,23 @@ namespace vl
 			DECL_TYPE_INFO(::gacpass::ICode)
 			DECL_TYPE_INFO(::gacpass::ICodeBookViewModel)
 			DECL_TYPE_INFO(::gacpass::IEditCodeViewModel)
-			DECL_TYPE_INFO(::gacpass::IKey)
 			DECL_TYPE_INFO(::gacpass::ILoginViewModel)
 			DECL_TYPE_INFO(::gacpass::IReference)
 			DECL_TYPE_INFO(::gacpass::IRegisterViewModel)
+			DECL_TYPE_INFO(::gacpass::ISettingsViewModel)
 			DECL_TYPE_INFO(::gacpass::IViewModel)
 			DECL_TYPE_INFO(::gacpass::LoginWindow)
 			DECL_TYPE_INFO(::gacpass::LoginWindowConstructor)
 			DECL_TYPE_INFO(::gacpass::MainWindow)
 			DECL_TYPE_INFO(::gacpass::MainWindowConstructor)
-			DECL_TYPE_INFO(::gacpass::ReferenceFilter)
-			DECL_TYPE_INFO(::gacpass::ReferenceFilterConstructor)
 			DECL_TYPE_INFO(::gacpass::RegisterWindow)
 			DECL_TYPE_INFO(::gacpass::RegisterWindowConstructor)
+			DECL_TYPE_INFO(::gacpass::SettingsWindow)
+			DECL_TYPE_INFO(::gacpass::SettingsWindowConstructor)
 			DECL_TYPE_INFO(::gacpass::TextEditor)
 			DECL_TYPE_INFO(::gacpass::TextEditorConstructor)
+
+#ifdef VCZH_DESCRIPTABLEOBJECT_WITH_METADATA
 
 			BEGIN_INTERFACE_PROXY_NOPARENT_SHAREDPTR(::gacpass::ICode)
 				void AddReference() override
@@ -83,7 +84,7 @@ namespace vl
 				{
 					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetHidePassword);
 				}
-				::vl::vint GetId() override
+				::vl::WString GetId() override
 				{
 					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetId);
 				}
@@ -103,13 +104,13 @@ namespace vl
 				{
 					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetUsername);
 				}
+				void RemoveReference(::vl::Ptr<::gacpass::IReference> reference) override
+				{
+					INVOKE_INTERFACE_PROXY(RemoveReference, reference);
+				}
 				void SetGoogleKey(const ::vl::WString& __vwsn_value_) override
 				{
 					INVOKE_INTERFACE_PROXY(SetGoogleKey, __vwsn_value_);
-				}
-				void SetId(::vl::vint __vwsn_value_) override
-				{
-					INVOKE_INTERFACE_PROXY(SetId, __vwsn_value_);
 				}
 				void SetPassword(const ::vl::WString& __vwsn_value_) override
 				{
@@ -138,9 +139,17 @@ namespace vl
 				{
 					INVOKEGET_INTERFACE_PROXY_NOPARAMS(CreateEditCodeViewModel);
 				}
+				::vl::Ptr<::gacpass::ISettingsViewModel> CreateSettingsViewModel() override
+				{
+					INVOKEGET_INTERFACE_PROXY_NOPARAMS(CreateSettingsViewModel);
+				}
 				::vl::Ptr<::vl::reflection::description::IValueObservableList> GetCodes() override
 				{
 					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetCodes);
+				}
+				::vl::WString GetError() override
+				{
+					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetError);
 				}
 				::vl::WString GetSearch() override
 				{
@@ -149,6 +158,10 @@ namespace vl
 				::vl::Ptr<::gacpass::ICode> GetSelectedCode() override
 				{
 					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetSelectedCode);
+				}
+				void Lock() override
+				{
+					INVOKE_INTERFACE_PROXY_NOPARAMS(Lock);
 				}
 				void OnItemLeftButtonDoubleClick(::vl::presentation::compositions::GuiItemMouseEventArgs* arguments) override
 				{
@@ -173,56 +186,29 @@ namespace vl
 			END_INTERFACE_PROXY(::gacpass::ICodeBookViewModel)
 
 			BEGIN_INTERFACE_PROXY_NOPARENT_SHAREDPTR(::gacpass::IEditCodeViewModel)
+				::vl::WString GeneratePassword(::vl::vint length, ::vl::vint specialCharLength) override
+				{
+					INVOKEGET_INTERFACE_PROXY(GeneratePassword, length, specialCharLength);
+				}
 				::vl::Ptr<::gacpass::ICode> GetCode() override
 				{
 					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetCode);
-				}
-				::vl::vint GetCodeLength() override
-				{
-					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetCodeLength);
 				}
 				::vl::Ptr<::gacpass::IReference> GetSelectedReference() override
 				{
 					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetSelectedReference);
 				}
-				::vl::vint GetSpecialCharLength() override
-				{
-					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetSpecialCharLength);
-				}
-				void SetCodeLength(::vl::vint __vwsn_value_) override
-				{
-					INVOKE_INTERFACE_PROXY(SetCodeLength, __vwsn_value_);
-				}
 				void SetSelectedReference(::vl::Ptr<::gacpass::IReference> __vwsn_value_) override
 				{
 					INVOKE_INTERFACE_PROXY(SetSelectedReference, __vwsn_value_);
 				}
-				void SetSpecialCharLength(::vl::vint __vwsn_value_) override
-				{
-					INVOKE_INTERFACE_PROXY(SetSpecialCharLength, __vwsn_value_);
-				}
 			END_INTERFACE_PROXY(::gacpass::IEditCodeViewModel)
 
-			BEGIN_INTERFACE_PROXY_NOPARENT_SHAREDPTR(::gacpass::IKey)
-				::vl::vint GetId() override
-				{
-					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetId);
-				}
-				::vl::WString GetKey() override
-				{
-					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetKey);
-				}
-				void SetId(::vl::vint __vwsn_value_) override
-				{
-					INVOKE_INTERFACE_PROXY(SetId, __vwsn_value_);
-				}
-				void SetKey(const ::vl::WString& __vwsn_value_) override
-				{
-					INVOKE_INTERFACE_PROXY(SetKey, __vwsn_value_);
-				}
-			END_INTERFACE_PROXY(::gacpass::IKey)
-
 			BEGIN_INTERFACE_PROXY_NOPARENT_SHAREDPTR(::gacpass::ILoginViewModel)
+				::vl::WString GetError() override
+				{
+					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetError);
+				}
 				bool GetLoggedIn() override
 				{
 					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetLoggedIn);
@@ -231,6 +217,10 @@ namespace vl
 				{
 					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetPassword);
 				}
+				void Login() override
+				{
+					INVOKE_INTERFACE_PROXY_NOPARAMS(Login);
+				}
 				void SetPassword(const ::vl::WString& __vwsn_value_) override
 				{
 					INVOKE_INTERFACE_PROXY(SetPassword, __vwsn_value_);
@@ -238,15 +228,11 @@ namespace vl
 			END_INTERFACE_PROXY(::gacpass::ILoginViewModel)
 
 			BEGIN_INTERFACE_PROXY_NOPARENT_SHAREDPTR(::gacpass::IReference)
-				::vl::vint GetCodeId() override
-				{
-					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetCodeId);
-				}
 				::vl::WString GetContent() override
 				{
 					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetContent);
 				}
-				::vl::vint GetId() override
+				::vl::WString GetId() override
 				{
 					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetId);
 				}
@@ -254,17 +240,9 @@ namespace vl
 				{
 					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetType);
 				}
-				void SetCodeId(::vl::vint __vwsn_value_) override
-				{
-					INVOKE_INTERFACE_PROXY(SetCodeId, __vwsn_value_);
-				}
 				void SetContent(const ::vl::WString& __vwsn_value_) override
 				{
 					INVOKE_INTERFACE_PROXY(SetContent, __vwsn_value_);
-				}
-				void SetId(::vl::vint __vwsn_value_) override
-				{
-					INVOKE_INTERFACE_PROXY(SetId, __vwsn_value_);
 				}
 				void SetType(::gacpass::HostType __vwsn_value_) override
 				{
@@ -284,6 +262,10 @@ namespace vl
 				::vl::WString GetConfirmPasswordError() override
 				{
 					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetConfirmPasswordError);
+				}
+				::vl::WString GetError() override
+				{
+					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetError);
 				}
 				bool GetMainPasswordSet() override
 				{
@@ -311,6 +293,53 @@ namespace vl
 				}
 			END_INTERFACE_PROXY(::gacpass::IRegisterViewModel)
 
+			BEGIN_INTERFACE_PROXY_NOPARENT_SHAREDPTR(::gacpass::ISettingsViewModel)
+				bool ChangePassword() override
+				{
+					INVOKEGET_INTERFACE_PROXY_NOPARAMS(ChangePassword);
+				}
+				::vl::WString GetAutoLockMinutes() override
+				{
+					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetAutoLockMinutes);
+				}
+				::vl::WString GetConfirmPassword() override
+				{
+					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetConfirmPassword);
+				}
+				::vl::WString GetCurrentPassword() override
+				{
+					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetCurrentPassword);
+				}
+				::vl::WString GetMessage() override
+				{
+					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetMessage);
+				}
+				::vl::WString GetNewPassword() override
+				{
+					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetNewPassword);
+				}
+				void SaveAutoLock() override
+				{
+					INVOKE_INTERFACE_PROXY_NOPARAMS(SaveAutoLock);
+				}
+				void SetAutoLockMinutes(const ::vl::WString& __vwsn_value_) override
+				{
+					INVOKE_INTERFACE_PROXY(SetAutoLockMinutes, __vwsn_value_);
+				}
+				void SetConfirmPassword(const ::vl::WString& __vwsn_value_) override
+				{
+					INVOKE_INTERFACE_PROXY(SetConfirmPassword, __vwsn_value_);
+				}
+				void SetCurrentPassword(const ::vl::WString& __vwsn_value_) override
+				{
+					INVOKE_INTERFACE_PROXY(SetCurrentPassword, __vwsn_value_);
+				}
+				void SetNewPassword(const ::vl::WString& __vwsn_value_) override
+				{
+					INVOKE_INTERFACE_PROXY(SetNewPassword, __vwsn_value_);
+				}
+			END_INTERFACE_PROXY(::gacpass::ISettingsViewModel)
+
 			BEGIN_INTERFACE_PROXY_NOPARENT_SHAREDPTR(::gacpass::IViewModel)
 				::vl::Ptr<::gacpass::ICodeBookViewModel> GetCodeBookViewModel() override
 				{
@@ -326,6 +355,7 @@ namespace vl
 				}
 			END_INTERFACE_PROXY(::gacpass::IViewModel)
 #endif
+#endif
 
 			extern bool LoadGacPassTypes();
 		}
@@ -334,10 +364,10 @@ namespace vl
 
 #if defined( _MSC_VER)
 #pragma warning(pop)
-#elif defined(__GNUC__)
-#pragma GCC diagnostic pop
 #elif defined(__clang__)
 #pragma clang diagnostic pop
+#elif defined(__GNUC__)
+#pragma GCC diagnostic pop
 #endif
 
 #endif

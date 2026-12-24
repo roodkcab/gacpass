@@ -1,0 +1,122 @@
+<Folder>
+	<Script>
+		<Workflow>
+			<![CDATA[
+			module viewmodel;
+			namespace gacpass
+			{
+				interface ISettingsViewModel
+				{
+					prop CurrentPassword : string {}
+					prop NewPassword : string {}
+					prop ConfirmPassword : string {}
+					prop AutoLockMinutes : string {}
+
+					func GetMessage() : string;
+					event MessageChanged();
+					prop Message : string {GetMessage : MessageChanged}
+
+					func ChangePassword() : bool;
+					func SaveAutoLock() : void;
+					event Closing();
+				}
+			}
+			]]>
+		</Workflow>
+	</Script>
+
+	<Instance name="SettingsWindow">
+		<Instance ref.CodeBehind="false" ref.Class="gacpass::SettingsWindow">
+			<ref.Parameter Name="ViewModel" Class="gacpass::ISettingsViewModel"/>
+			<Window ref.Name="self" Text="Settings" ClientSize="x:480 y:300" MaximizedBox="false" MinimizedBox="false" SizeBox="false">
+				<att.BoundsComposition-set PreferredMinSize="x:480 y:300"/>
+				<att.ViewModel-set CurrentPassword-bind="textBoxCurrent.Text" NewPassword-bind="textBoxNew.Text" ConfirmPassword-bind="textBoxConfirm.Text" ev.Closing-eval="self.Close();"/>
+				<Table CellPadding="5" AlignmentToParent="left:0 top:0 right:0 bottom:0">
+					<att.Rows>
+						<CellOption>composeType:MinSize</CellOption>
+						<CellOption>composeType:MinSize</CellOption>
+						<CellOption>composeType:MinSize</CellOption>
+						<CellOption>composeType:MinSize</CellOption>
+						<CellOption>composeType:MinSize</CellOption>
+						<CellOption>composeType:MinSize</CellOption>
+						<CellOption>composeType:Percentage percentage:1.0</CellOption>
+					</att.Rows>
+					<att.Columns>
+						<CellOption>composeType:MinSize</CellOption>
+						<CellOption>composeType:Percentage percentage:1.0</CellOption>
+						<CellOption>composeType:MinSize</CellOption>
+					</att.Columns>
+
+					<Cell Site="row:0 column:0" InternalMargin="top:6">
+						<Label Text="Current password:"/>
+					</Cell>
+					<Cell Site="row:0 column:1 columnSpan:2">
+						<SinglelineTextBox ref.Name="textBoxCurrent" PasswordChar="*">
+							<att.BoundsComposition-set AlignmentToParent="left:0 top:0 right:0 bottom:0" PreferredMinSize="y:26"/>
+						</SinglelineTextBox>
+					</Cell>
+					<Cell Site="row:1 column:0" InternalMargin="top:6">
+						<Label Text="New password:"/>
+					</Cell>
+					<Cell Site="row:1 column:1 columnSpan:2">
+						<SinglelineTextBox ref.Name="textBoxNew" PasswordChar="*">
+							<att.BoundsComposition-set AlignmentToParent="left:0 top:0 right:0 bottom:0" PreferredMinSize="y:26"/>
+						</SinglelineTextBox>
+					</Cell>
+					<Cell Site="row:2 column:0" InternalMargin="top:6">
+						<Label Text="Confirm new password:"/>
+					</Cell>
+					<Cell Site="row:2 column:1 columnSpan:2">
+						<SinglelineTextBox ref.Name="textBoxConfirm" PasswordChar="*">
+							<att.BoundsComposition-set AlignmentToParent="left:0 top:0 right:0 bottom:0" PreferredMinSize="y:26"/>
+						</SinglelineTextBox>
+					</Cell>
+					<Cell Site="row:3 column:2">
+						<Button Text="Change Password">
+							<att.BoundsComposition-set AlignmentToParent="left:0 top:0 right:0 bottom:0" PreferredMinSize="x:130"/>
+							<ev.Clicked-eval>
+								<![CDATA[
+								{
+									if (ViewModel.ChangePassword())
+									{
+										textBoxCurrent.LoadTextAndClearUndoRedo("");
+										textBoxNew.LoadTextAndClearUndoRedo("");
+										textBoxConfirm.LoadTextAndClearUndoRedo("");
+									}
+								}
+								]]>
+							</ev.Clicked-eval>
+						</Button>
+					</Cell>
+
+					<Cell Site="row:4 column:0" InternalMargin="top:6">
+						<Label Text="Auto lock (minutes):"/>
+					</Cell>
+					<Cell Site="row:4 column:1">
+						<SinglelineTextBox ref.Name="textBoxAutoLock" Text-eval="ViewModel.AutoLockMinutes">
+							<att.BoundsComposition-set AlignmentToParent="left:0 top:0 right:0 bottom:0" PreferredMinSize="y:26"/>
+						</SinglelineTextBox>
+					</Cell>
+					<Cell Site="row:4 column:2">
+						<Button Text="Save">
+							<att.BoundsComposition-set AlignmentToParent="left:0 top:0 right:0 bottom:0" PreferredMinSize="x:130"/>
+							<ev.Clicked-eval>
+								<![CDATA[
+								{
+									ViewModel.AutoLockMinutes = textBoxAutoLock.Text;
+									ViewModel.SaveAutoLock();
+								}
+								]]>
+							</ev.Clicked-eval>
+						</Button>
+					</Cell>
+					<Cell Site="row:5 column:0 columnSpan:3">
+						<Bounds AlignmentToParent="left:0 top:0 right:0 bottom:0" PreferredMinSize="y:40">
+							<SolidLabel Color="#FFFFFF" WrapLine="true" WrapLineHeightCalculation="true" Text-bind="ViewModel.Message"/>
+						</Bounds>
+					</Cell>
+				</Table>
+			</Window>
+		</Instance>
+	</Instance>
+</Folder>

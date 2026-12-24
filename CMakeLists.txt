@@ -1,0 +1,211 @@
+cmake_minimum_required(VERSION 3.25)
+project(GacPass VERSION 1.0.0 LANGUAGES C CXX)
+
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+endif()
+if(APPLE)
+    enable_language(OBJCXX)
+    set(CMAKE_OBJCXX_STANDARD 23)
+    if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+        set(CMAKE_OSX_DEPLOYMENT_TARGET 13.3 CACHE STRING "" FORCE)
+    endif()
+elseif(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    message(FATAL_ERROR "wGac 不能用 gcc 编译，请用较新的 clang（CC=clang CXX=clang++）")
+endif()
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+include(FetchContent)
+include(ExternalProject)
+
+# ---------------------------------------------------------------- GacUI
+set(GACUI_DIR ${CMAKE_SOURCE_DIR}/ThirdParty/GacUI)
+add_library(GacUI STATIC
+    ${GACUI_DIR}/Vlpp.cpp
+    ${GACUI_DIR}/Vlpp.Linux.cpp
+    ${GACUI_DIR}/VlppOS.cpp
+    ${GACUI_DIR}/VlppOS.Linux.cpp
+    ${GACUI_DIR}/VlppRegex.cpp
+    ${GACUI_DIR}/VlppReflection.cpp
+    ${GACUI_DIR}/VlppGlrParser.cpp
+    ${GACUI_DIR}/VlppWorkflowLibrary.cpp
+    ${GACUI_DIR}/GacUI.cpp
+    ${GACUI_DIR}/Skins/DarkSkin/DarkSkin.cpp
+)
+target_include_directories(GacUI SYSTEM PUBLIC ${GACUI_DIR})
+target_compile_definitions(GacUI PUBLIC VCZH_DEBUG_NO_REFLECTION)
+target_compile_options(GacUI PRIVATE -w)
+
+if(APPLE)
+    # VlppOS.Linux.cpp 在 macOS 上用到 std::malloc 却没有包含 <cstdlib>
+    set_source_files_properties(${GACUI_DIR}/VlppOS.Linux.cpp PROPERTIES COMPILE_OPTIONS "-include;cstdlib")
+    target_link_libraries(GacUI PUBLIC "-framework Network" "-framework CoreFoundation")
+
+    set(IGAC_DIR ${CMAKE_SOURCE_DIR}/ThirdParty/iGac/Mac)
+    file(GLOB IGAC_SERVICES ${IGAC_DIR}/NativeWindow/OSX/ServicesImpl/*.mm)
+    file(GLOB IGAC_WINDOWS ${IGAC_DIR}/NativeWindow/OSX/*.mm)
+    add_library(GacPlatform STATIC
+        ${IGAC_DIR}/GraphicsElement/CoreGraphics/GuiCocoaElement.cpp
+        ${IGAC_DIR}/GraphicsElement/CoreGraphics/GuiGraphicsCoreGraphics.mm
+        ${IGAC_DIR}/GraphicsElement/CoreGraphics/GuiGraphicsCoreGraphicsRenderers.mm
+        ${IGAC_DIR}/GraphicsElement/CoreGraphics/GuiGraphicsLayoutProviderCoreText.mm
+        ${IGAC_DIR}/NativeWindow/CocoaAutomationService.cpp
+        ${IGAC_DIR}/NativeWindow/OSX/CoreGraphics/CoreGraphicsApp.mm
+        ${IGAC_WINDOWS}
+        ${IGAC_SERVICES}
+    )
+    set_source_files_properties(${IGAC_DIR}/NativeWindow/CocoaAutomationService.cpp PROPERTIES COMPILE_OPTIONS "-x;objective-c++")
+    target_include_directories(GacPlatform SYSTEM PUBLIC ${IGAC_DIR})
+    target_link_libraries(GacPlatform PUBLIC GacUI
+        "-framework Cocoa" "-framework Quartz" "-framework CoreGraphics"
+        "-framework UniformTypeIdentifiers" "-framework Carbon")
+else()
+    find_package(PkgConfig REQUIRED)
+    find_package(Threads REQUIRED)
+    find_package(X11 REQUIRED COMPONENTS Xfixes)
+    pkg_check_modules(WGAC REQUIRED IMPORTED_TARGET
+        wayland-client wayland-cursor xkbcommon cairo pangocairo fontconfig gio-2.0 libdecor-0)
+    pkg_check_modules(URING REQUIRED IMPORTED_TARGET liburing)
+    target_link_libraries(GacUI PUBLIC Threads::Threads PkgConfig::URING anl)
+
+    set(WGAC_DIR ${CMAKE_SOURCE_DIR}/ThirdParty/wGac/WGac)
+    file(GLOB_RECURSE WGAC_SOURCES ${WGAC_DIR}/*.cpp ${WGAC_DIR}/*.c)
+    add_library(GacPlatform STATIC ${WGAC_SOURCES})
+    # WGacController.cpp 用到 POSIX 函数却没有包含 <unistd.h>
+    set_source_files_properties(${WGAC_DIR}/WGacController.cpp PROPERTIES COMPILE_OPTIONS "-include;unistd.h")
+    target_include_directories(GacPlatform SYSTEM PUBLIC
+        ${WGAC_DIR} ${WGAC_DIR}/Renderers ${WGAC_DIR}/Services ${WGAC_DIR}/Protocol)
+    target_link_libraries(GacPlatform PUBLIC GacUI PkgConfig::WGAC X11::X11 X11::Xfixes ${CMAKE_DL_LIBS} rt)
+endif()
+target_compile_options(GacPlatform PRIVATE -w)
+
+# ---------------------------------------------------------------- SQLite3MultipleCiphers
+FetchContent_Declare(sqlite3mc
+    URL https://github.com/utelle/SQLite3MultipleCiphers/releases/download/v2.8.0/sqlite3mc-2.8.0-sqlite-3.54.1-amalgamation.zip
+    URL_HASH SHA256=426d5f6c1800f6da21bb2f6b8c1ec8f7cd219b48bc4d54319859e5c345444c0f
+    DOWNLOAD_EXTRACT_TIMESTAMP FALSE)
+FetchContent_MakeAvailable(sqlite3mc)
+add_library(sqlite3mc_static STATIC ${sqlite3mc_SOURCE_DIR}/sqlite3mc_amalgamation.c)
+target_include_directories(sqlite3mc_static SYSTEM PUBLIC ${sqlite3mc_SOURCE_DIR})
+target_compile_definitions(sqlite3mc_static PRIVATE
+    SQLITE_TEMP_STORE=3                     # 临时表、排序只用内存
+    SQLITE_DEFAULT_FILE_PERMISSIONS=0600
+    SQLITE_ENABLE_DBPAGE_VTAB               # 解锁时逐页校验 HMAC
+    SQLITE_OMIT_LOAD_EXTENSION
+    SQLITE3MC_SECURE_MEMORY=1               # 释放内存前清零
+)
+target_compile_options(sqlite3mc_static PRIVATE -w)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+    target_compile_options(sqlite3mc_static PRIVATE -msse4.2 -maes)
+endif()
+
+# ---------------------------------------------------------------- OpenSSL（需要 >= 3.5）
+if(APPLE)
+    set(OPENSSL_PREFIX ${CMAKE_BINARY_DIR}/openssl)
+    ExternalProject_Add(openssl_build
+        URL https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
+        URL_HASH SHA256=809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
+        DOWNLOAD_EXTRACT_TIMESTAMP FALSE
+        CONFIGURE_COMMAND <SOURCE_DIR>/Configure darwin64-${CMAKE_SYSTEM_PROCESSOR}-cc
+            no-shared no-tests no-docs no-apps no-module --prefix=${OPENSSL_PREFIX} --libdir=lib
+            -mmacosx-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET}
+        BUILD_COMMAND make -j8
+        INSTALL_COMMAND make install_dev
+        BUILD_BYPRODUCTS ${OPENSSL_PREFIX}/lib/libssl.a ${OPENSSL_PREFIX}/lib/libcrypto.a
+        LOG_CONFIGURE ON LOG_BUILD ON LOG_INSTALL ON LOG_OUTPUT_ON_FAILURE ON)
+    file(MAKE_DIRECTORY ${OPENSSL_PREFIX}/include)
+    foreach(name IN ITEMS crypto ssl)
+        add_library(openssl_${name} STATIC IMPORTED)
+        set_target_properties(openssl_${name} PROPERTIES
+            IMPORTED_LOCATION ${OPENSSL_PREFIX}/lib/lib${name}.a
+            INTERFACE_INCLUDE_DIRECTORIES ${OPENSSL_PREFIX}/include)
+        add_dependencies(openssl_${name} openssl_build)
+    endforeach()
+    add_library(OpenSSL::Crypto ALIAS openssl_crypto)
+    add_library(OpenSSL::SSL ALIAS openssl_ssl)
+else()
+    find_package(OpenSSL 3.5 REQUIRED)
+endif()
+
+# ---------------------------------------------------------------- 保险库与工具，不依赖界面
+add_library(GacPassCore STATIC
+    Lib/PasswordGenerator.cpp
+    Lib/Platform.cpp
+    Lib/Totp.cpp
+    Lib/Utf8.cpp
+    Lib/vault/Crypto.cpp
+    Lib/vault/LegacyImport.cpp
+    Lib/vault/Sqlite.cpp
+    Lib/vault/Vault.cpp
+)
+target_include_directories(GacPassCore PUBLIC Lib)
+target_link_libraries(GacPassCore PUBLIC GacUI OpenSSL::Crypto PRIVATE sqlite3mc_static)
+
+# ---------------------------------------------------------------- 界面
+# UI/Source 由 GacGen 生成；Reflection 只供脚本运行时使用
+add_library(GacPassUI STATIC
+    UI/Source/CodeBookWindow.cpp
+    UI/Source/GacPassPartialClasses.cpp
+    ViewModel/Code.cpp
+    ViewModel/CodeBookViewModel.cpp
+    ViewModel/EditCodeViewModel.cpp
+    ViewModel/LoginViewModel.cpp
+    ViewModel/RegisterViewModel.cpp
+    ViewModel/Session.cpp
+    ViewModel/SettingsViewModel.cpp
+    ViewModel/ViewModel.cpp
+)
+target_include_directories(GacPassUI PUBLIC ${CMAKE_SOURCE_DIR} UI/Source)
+target_link_libraries(GacPassUI PUBLIC GacPassCore)
+
+# 资源加载插件和 SecureDelete 没有被直接引用，放在可执行文件里才不会被链接器丢掉
+add_executable(GacPass
+    Cli.cpp
+    Main.cpp
+    Lib/SecureDelete.cpp
+    UI/Source/GacPassResource.cpp
+)
+target_link_libraries(GacPass PRIVATE GacPassUI GacPlatform)
+
+# ---------------------------------------------------------------- 打包
+file(GLOB LICENSES ${CMAKE_SOURCE_DIR}/ThirdParty/licenses/*)
+if(APPLE)
+    # 第三方库都是静态链接，GacPass.app 自成一体，拷到任意目录都能启动
+    set(ICON ${CMAKE_SOURCE_DIR}/Packaging/GacPass.icns)
+    target_sources(GacPass PRIVATE ${ICON} ${LICENSES})
+    set_source_files_properties(${ICON} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    set_source_files_properties(${LICENSES} PROPERTIES MACOSX_PACKAGE_LOCATION Resources/licenses)
+    set_target_properties(GacPass PROPERTIES
+        MACOSX_BUNDLE TRUE
+        MACOSX_BUNDLE_INFO_PLIST ${CMAKE_SOURCE_DIR}/Packaging/Info.plist.in)
+    add_custom_command(TARGET GacPass POST_BUILD
+        COMMAND codesign --force --sign - $<TARGET_BUNDLE_DIR:GacPass>)
+    install(TARGETS GacPass BUNDLE DESTINATION .)
+else()
+    install(TARGETS GacPass RUNTIME DESTINATION bin)
+    install(FILES Chrome/icon-128.png DESTINATION share/icons/hicolor/128x128/apps RENAME gacpass.png)
+    install(FILES ${LICENSES} DESTINATION share/doc/gacpass)
+    # .desktop 要写绝对路径，安装时才知道前缀
+    install(CODE "configure_file(\"${CMAKE_SOURCE_DIR}/Packaging/GacPass.desktop.in\"
+        \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/share/applications/GacPass.desktop\" @ONLY)")
+endif()
+
+# ---------------------------------------------------------------- 测试
+enable_testing()
+# 每个 TEST(名字) 注册成一条 ctest 用例
+function(gacpass_add_tests target source)
+    add_executable(${target} ${source})
+    file(STRINGS ${source} lines REGEX "^TEST\\(")
+    foreach(line IN LISTS lines)
+        string(REGEX REPLACE "^TEST\\((.*)\\).*" "\\1" name "${line}")
+        add_test(NAME ${target}.${name} COMMAND ${target} ${name})
+    endforeach()
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${source})
+endfunction()
+
+gacpass_add_tests(VaultTests tests/VaultTests.cpp)
+target_link_libraries(VaultTests PRIVATE GacPassCore)
+
+gacpass_add_tests(ViewModelTests tests/ViewModelTests.cpp)
+target_link_libraries(ViewModelTests PRIVATE GacPassUI)

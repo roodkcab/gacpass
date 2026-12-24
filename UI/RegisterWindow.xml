@@ -1,5 +1,5 @@
 <Folder>
-	<Image content="File" name="Logo">Logo.png</Image>
+	<Image content="File" name="Logo">logo.png</Image>
 
 	<Script>
 		<Workflow>
@@ -24,6 +24,10 @@
 					event ConfirmPasswordErrorChanged();
 					prop ConfirmPasswordError : string {GetConfirmPasswordError : ConfirmPasswordErrorChanged}
 
+					func GetError() : string;
+					event ErrorChanged();
+					prop Error : string {GetError : ErrorChanged}
+
 					func Register() : void;
 				}
 			}
@@ -35,9 +39,18 @@
 		<Instance ref.CodeBehind="false" ref.Class="gacpass::RegisterWindow">
 			<ref.Parameter Name="ViewModel" Class="gacpass::IRegisterViewModel"/>
 			<CustomControl ref.Name="self">
-				<att.ViewModel-set Password-bind="textBoxPassword.Text" ConfirmPassword-bind="textBoxConfirmPassword.Text"/>
+				<att.ViewModel-set Password-bind="textBoxPassword.Text" ConfirmPassword-bind="textBoxConfirmPassword.Text">
+					<ev.MainPasswordSetChanged-eval>
+						<![CDATA[
+						{
+							textBoxPassword.LoadTextAndClearUndoRedo("");
+							textBoxConfirmPassword.LoadTextAndClearUndoRedo("");
+						}
+						]]>
+					</ev.MainPasswordSetChanged-eval>
+				</att.ViewModel-set>
 				<att.BoundsComposition-set PreferredMinSize="x:700 y:478"/>
-				<Table CellPadding ="0" BorderVisible="false" AlignmentToParent="left:230 top:57 right:230 bottom:-1">
+				<Table CellPadding ="0" BorderVisible="false" MinSizeLimitation="LimitToElementAndChildren" AlignmentToParent="left:230 top:57 right:230 bottom:-1">
 					<att.Rows>
 						<CellOption>composeType:MinSize</CellOption>
 						<CellOption>composeType:MinSize</CellOption>
@@ -61,7 +74,7 @@
 					<Cell Site="row:1 column:0">
             <Bounds PreferredMinSize="x:240 y:50">
               <SolidLabel Color="#FFFFFF" Text="Set a password for your account" VerticalAlignment="Bottom">
-                <att.Font>fontFamily:"Segoe UI" size:16 antialias:true</att.Font>
+                <att.Font>fontFamily:"Segoe UI" size:15 antialias:true</att.Font>
               </SolidLabel>
             </Bounds>
           </Cell>
@@ -81,7 +94,7 @@
             </Bounds>
 					</Cell>
 					<Cell Site="row:4 column:0">
-            <Bounds PreferredMinSize="x:240 y:29">
+            <Bounds MinSizeLimitation="LimitToElementAndChildren" PreferredMinSize="x:240 y:29">
               <SolidLabel Color="#FF0000" WrapLine="true" WrapLineHeightCalculation="true" Text-bind="self.ViewModel.PasswordError">
                 <att.Font>fontFamily:"Segoe UI" size:12 antialias:true</att.Font>
               </SolidLabel>
@@ -110,8 +123,8 @@
             </Bounds>
           </Cell>
 					<Cell Site="row:8 column:0">
-            <Bounds PreferredMinSize="x:240 y:29">
-              <SolidLabel Color="#FF0000" WrapLine="true" WrapLineHeightCalculation="true" Text-bind="self.ViewModel.ConfirmPasswordError">
+            <Bounds MinSizeLimitation="LimitToElementAndChildren" PreferredMinSize="x:240 y:29">
+              <SolidLabel Color="#FF0000" WrapLine="true" WrapLineHeightCalculation="true" Text-bind="self.ViewModel.Error == '' ? self.ViewModel.ConfirmPasswordError : self.ViewModel.Error">
                 <att.Font>fontFamily:"Segoe UI" size:12 antialias:true</att.Font>
               </SolidLabel>
             </Bounds>

@@ -1,15 +1,20 @@
-#define GAC_HEADER_USE_NAMESPACE
-#include "GacPass.h"
-#include "db/DB.h"
+#pragma once
+#include "Session.h"
 
-class LoginViewModel : public Object, public virtual gacpass::ILoginViewModel 
+class LoginViewModel : public vl::Object, public virtual gacpass::ILoginViewModel
 {
 private:
-	WString password;
+	vl::Ptr<Session> session;
+	vl::WString password;
+	vl::WString error;
+
+	void SetError(const vl::WString& value);
 
 public:
-	LoginViewModel();
-	WString GetPassword()override;
-	void SetPassword(const WString& value)override;
+	LoginViewModel(vl::Ptr<Session> _session);
+	vl::WString GetPassword()override;
+	void SetPassword(const vl::WString& value)override;
 	bool GetLoggedIn()override;
+	vl::WString GetError()override;
+	void Login()override;
 };

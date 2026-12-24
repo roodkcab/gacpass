@@ -3,9 +3,9 @@
 	<Folder name="GacGenConfig">
 		<Folder name="Cpp">
 			<Text name="SourceFolder">Source</Text>
-			<Text name="Resource">..\MVVM.bin</Text>
 			<Text name="NormalInclude">GacUI.h</Text>
 			<Text name="Name">GacPass</Text>
+			<Text name="CppResource">GacPassResource.cpp</Text>
 		</Folder>
 	</Folder>
 
@@ -13,6 +13,7 @@
 	<Folder name="LoginWindowResource" content="Link">LoginWindow.xml</Folder>
 	<Folder name="CodeBookWindowResource" content="Link">CodeBookWindow.xml</Folder>
 	<Folder name="EditCodeWindowResource" content="Link">EditCodeWindow.xml</Folder>
+	<Folder name="SettingsWindowResource" content="Link">SettingsWindow.xml</Folder>
   <Folder name="DataGridComponents" content="Link">DataGridComponents.xml</Folder>
 
 
@@ -24,12 +25,6 @@
 			
 			namespace gacpass
 			{
-        interface IKey
-				{
-				  prop Id : int {not observe}
-					prop Key : string {not observe}
-				}
-
 				interface IViewModel
 				{
 					func GetRegisterViewModel() : IRegisterViewModel^;
@@ -50,7 +45,7 @@
 		<Instance ref.CodeBehind="false" ref.Class="gacpass::MainWindow" xmlns:gacpass="gacpass::*">
 			<ref.Parameter Name="ViewModel" Class="gacpass::IViewModel"/>
 			<Window ref.Name="self" Text="GacPass">
-				<gacpass:CodeBookWindow ViewModel-eval="ViewModel.CodeBookViewModel" Visible-bind="ViewModel.RegisterViewModel.MainPasswordSet" MainWindow-eval="self"></gacpass:CodeBookWindow>
+				<gacpass:CodeBookWindow ViewModel-eval="ViewModel.CodeBookViewModel" Visible-bind="ViewModel.LoginViewModel.LoggedIn" MainWindow-eval="self"></gacpass:CodeBookWindow>
 				<gacpass:LoginWindow ViewModel-eval="ViewModel.LoginViewModel" Visible-bind="ViewModel.RegisterViewModel.MainPasswordSet"></gacpass:LoginWindow>
 				<gacpass:RegisterWindow Visible-bind="not ViewModel.RegisterViewModel.MainPasswordSet" ViewModel-eval="ViewModel.RegisterViewModel"></gacpass:RegisterWindow>
 			</Window>

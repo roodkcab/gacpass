@@ -1,35 +1,37 @@
-#define GAC_HEADER_USE_NAMESPACE
-#include "GacPass.h"
-#include "db/DB.h"
+#pragma once
+#include "Session.h"
+#include <functional>
 
-using namespace vl::collections;
-using namespace vl::reflection::description;
-
-class CodeBookViewModel : public Object, public virtual gacpass::ICodeBookViewModel
+class CodeBookViewModel : public vl::Object, public virtual gacpass::ICodeBookViewModel
 {
 private:
-	ObservableList<Ptr<gacpass::ICode>> codes;
-	Ptr<gacpass::ICode> selectedCode;
-	WString host;
-	WString username;
-	Ptr<gacpass::ILoginViewModel> loginViewModel;
+	vl::Ptr<Session> session;
+	vl::collections::ObservableList<vl::Ptr<gacpass::ICode>> codes;
+	vl::Ptr<gacpass::ICode> selectedCode;
+	vl::WString website;
+	vl::WString error;
+	int64_t totpStep = 0;
+
+	void LoadCodes();
+	// 执行并把异常显示在界面上
+	void Run(const std::function<void()>& action);
 
 public:
-	CodeBookViewModel(Ptr<gacpass::ILoginViewModel> _loginViewModel);
-	void Load();
-	Ptr<IValueObservableList> GetCodes()override;
-	Ptr<gacpass::ICode> GetSelectedCode()override;
-	void SetSelectedCode(Ptr<gacpass::ICode> value)override;
-	WString GetSearch()override;
-	void SetSearch(const WString& search)override;
-	Ptr<gacpass::IEditCodeViewModel> CreateEditCodeViewModel()override;
-	void AddCode(Ptr<gacpass::ICode> code)override;
-	void UpdateCode(Ptr<gacpass::ICode> code)override;
-	void RemoveCode(Ptr<gacpass::ICode> code)override;
-	void OnItemLeftButtonDoubleClick(GuiItemMouseEventArgs* arguments)override;
+	CodeBookViewModel(vl::Ptr<Session> _session);
+	// 由定时器调用，验证码换新时刷新列表
+	void RefreshGoogleCodes(int64_t unixTime);
 
-private:
-	void updateReference(Ptr<gacpass::ICode> code);
-	void search();
-
+	vl::Ptr<vl::reflection::description::IValueObservableList> GetCodes()override;
+	vl::Ptr<gacpass::ICode> GetSelectedCode()override;
+	void SetSelectedCode(vl::Ptr<gacpass::ICode> value)override;
+	vl::WString GetSearch()override;
+	void SetSearch(const vl::WString& value)override;
+	vl::WString GetError()override;
+	vl::Ptr<gacpass::IEditCodeViewModel> CreateEditCodeViewModel()override;
+	vl::Ptr<gacpass::ISettingsViewModel> CreateSettingsViewModel()override;
+	void Lock()override;
+	void AddCode(vl::Ptr<gacpass::ICode> code)override;
+	void UpdateCode(vl::Ptr<gacpass::ICode> code)override;
+	void RemoveCode(vl::Ptr<gacpass::ICode> code)override;
+	void OnItemLeftButtonDoubleClick(vl::presentation::compositions::GuiItemMouseEventArgs* arguments)override;
 };

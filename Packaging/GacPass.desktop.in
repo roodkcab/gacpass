@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=GacPass
+Comment=Password manager
+Comment[zh_CN]=密码管理工具
+Exec="@CMAKE_INSTALL_PREFIX@/bin/GacPass"
+Icon=gacpass
+Terminal=false
+Categories=Utility;Security;
+StartupWMClass=GacPass

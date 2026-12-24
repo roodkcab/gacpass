@@ -1,69 +1,70 @@
 #include "CodeBookViewModel.h"
+#include "Code.h"
 #include "EditCodeViewModel.h"
-#include "EventBus.h"
-#include "VlppRegex.h"
+#include "SettingsViewModel.h"
+#include "Totp.h"
+#include "Utf8.h"
 
-using namespace vl::regex;
+using namespace vl;
+using namespace vl::presentation;
+using namespace vl::presentation::compositions;
+using namespace vl::reflection::description;
 
-CodeBookViewModel::CodeBookViewModel(Ptr<gacpass::ILoginViewModel> _loginViewModel) 
-	: loginViewModel(_loginViewModel)
+CodeBookViewModel::CodeBookViewModel(Ptr<Session> _session)
+	: session(_session)
 {
+	session->StateChanged.Add([this]
+	{
+		// 解锁时加载，锁定时清空
+		SetSelectedCode(nullptr);
+		website = L"";
+		SearchChanged();
+		LoadCodes();
+	});
 }
 
-void CodeBookViewModel::Load()
+void CodeBookViewModel::LoadCodes()
 {
-	auto codes = DB.get_all<Code>(order_by(&Code::GetTitle));
-	for (auto &code : codes)
+	codes.Clear();
+	if (!session->IsUnlocked()) return;
+	Run([this]
 	{
-		this->codes.Add(MakePtr<Code>(code));
+		for (auto& entry : session->GetVault().List(ToUtf8(website))) codes.Add(Ptr(new Code(entry)));
+	});
+}
+
+void CodeBookViewModel::Run(const std::function<void()>& action)
+{
+	WString message;
+	try
+	{
+		action();
 	}
+	catch (const std::exception& e)
+	{
+		message = FromUtf8(e.what());
+	}
+	if (error != message)
+	{
+		error = message;
+		ErrorChanged();
+	}
+}
 
-	GetApplication()->InvokeAsync([this] {
-		while (true)
-		{
-			//filter all codes with googlekey
-			//update googlekey
-			GetApplication()->InvokeInMainThread(GetApplication()->GetMainWindow(), [this] {
-				this->codes.NotifyUpdate(0, 1);
-			});
-			Thread::Sleep(5000);
-		}
-	});
-
-	GetApplication()->InvokeAsync([this] {
-		while (true)
-		{
-			auto websiteOpened = EventBus::Get(EventBus::EventName::WebsiteOpened);
-			if (websiteOpened->Wait()) 
-			{
-				WString search = vl::__vwsn::Unbox<WString>(websiteOpened->GetData());
-				if (search.Length() > 0)
-				{
-					GetApplication()->InvokeInMainThread(GetApplication()->GetMainWindow(), [search, this] {
-						Regex regex(L"^\\{\"host\":\"(<host>\\.*?)\",\"username\":\"(<username>\\.*?)\"\\}");
-						Ptr<RegexMatch> match = regex.Match(search);
-						if (match)
-						{
-							this->host = match->Groups()[L"host"][0].Value().Buffer();
-							this->username = match->Groups()[L"username"][0].Value().Buffer();
-							this->search();
-							if (this->GetCodes()->GetCount() == 1 && this->loginViewModel->GetLoggedIn())
-							{
-								auto codeSelected = EventBus::Get(EventBus::EventName::CodeSelected);
-								codeSelected->SetData(vl::__vwsn::Box(this->codes[0]));
-								codeSelected->Signal();
-							}
-						}
-					});
-				}
-			}
-		}
-	});
+void CodeBookViewModel::RefreshGoogleCodes(int64_t unixTime)
+{
+	int64_t step = unixTime / TotpPeriod;
+	if (totpStep == step) return;
+	totpStep = step;
+	for (vint i = 0; i < codes.Count(); i++)
+	{
+		if (codes[i]->GetGoogleKey() != L"") codes.NotifyUpdate(i);
+	}
 }
 
 Ptr<IValueObservableList> CodeBookViewModel::GetCodes()
 {
-	return codes.GetWrapper();
+	return GetValueCollectionFromCollection<IValueObservableList, IValueObservableList, ValueObservableListWrapper>(&codes);
 }
 
 Ptr<gacpass::ICode> CodeBookViewModel::GetSelectedCode()
@@ -82,110 +83,76 @@ void CodeBookViewModel::SetSelectedCode(Ptr<gacpass::ICode> value)
 
 WString CodeBookViewModel::GetSearch()
 {
-	return host;
+	return website;
 }
 
 void CodeBookViewModel::SetSearch(const WString& value)
 {
-	this->host = value;
-	this->username = L"";
-	this->SearchChanged();
-	this->search();
+	if (website == value) return;
+	website = value;
+	SearchChanged();
+	LoadCodes();
+}
+
+WString CodeBookViewModel::GetError()
+{
+	return error;
 }
 
 Ptr<gacpass::IEditCodeViewModel> CodeBookViewModel::CreateEditCodeViewModel()
 {
-	return MakePtr<EditCodeViewModel>();
+	return Ptr(new EditCodeViewModel(session));
+}
+
+Ptr<gacpass::ISettingsViewModel> CodeBookViewModel::CreateSettingsViewModel()
+{
+	return Ptr(new SettingsViewModel(session));
+}
+
+void CodeBookViewModel::Lock()
+{
+	session->Lock();
 }
 
 void CodeBookViewModel::AddCode(Ptr<gacpass::ICode> code)
 {
-	Code *c = dynamic_cast<Code *>(code.Obj());
-	int id = DB.insert<Code>(*c);
-	c->SetId(id);
-	this->updateReference(code);
-	codes.Add(MakePtr<Code>(*c));
+	Run([&]
+	{
+		auto entry = code.Cast<Code>()->ToEntry();
+		session->GetVault().Save(entry);
+		codes.Add(Ptr(new Code(entry)));
+	});
 }
 
 void CodeBookViewModel::UpdateCode(Ptr<gacpass::ICode> code)
 {
-	vint index = codes.IndexOf(selectedCode.Obj());
-	if (index != -1)
+	Run([&]
 	{
-		Code *c = dynamic_cast<Code *>(code.Obj());
-		DB.update<Code>(*c);
-		this->updateReference(code);
-		codes.NotifyUpdate(index, 1);
-	}
-}
-
-void CodeBookViewModel::updateReference(Ptr<gacpass::ICode> code)
-{
-	Ptr<IValueEnumerator> references = code->GetReferences()->CreateEnumerator();
-	while (references->Next())
-	{
-		Ptr<Reference> r = (vl::__vwsn::Unbox<Ptr<Reference>>(references->GetCurrent()).Obj());
-		if (r->GetCodeId() == 0)
+		auto entry = code.Cast<Code>()->ToEntry();
+		session->GetVault().Save(entry);
+		for (vint i = 0; i < codes.Count(); i++)
 		{
-			DB.remove<Reference>(r->GetId());
-			//code->GetReferences()->Remove(references->GetCurrent());
-		}
-		else
-		{
-			r->SetCodeId(code->GetId());
-			if (r->GetId() == -1)
+			if (codes[i]->GetId() == code->GetId())
 			{
-				DB.insert<Reference>(*(r.Obj()));
-			}
-			else
-			{
-				DB.update<Reference>(*(r.Obj()));
+				codes[i]->Update(Ptr(new Code(entry)));
+				codes.NotifyUpdate(i);
 			}
 		}
-	}
-	code->GetReferences()->Clear();
+	});
 }
 
 void CodeBookViewModel::RemoveCode(Ptr<gacpass::ICode> code)
 {
-	codes.Remove(code.Obj());
-	DB.remove<Code>(code->GetId());
-	DB.remove_all<Reference>(where(c(&Reference::GetCodeId) == code->GetId()));
+	Run([&]
+	{
+		session->GetVault().Remove(ToUtf8(code->GetId()));
+		codes.Remove(code.Obj());
+	});
 }
 
 void CodeBookViewModel::OnItemLeftButtonDoubleClick(GuiItemMouseEventArgs* arguments)
 {
-	auto code = codes.Get(arguments->itemIndex);
-	if (code)
-	{
-		auto clipboard = GetCurrentController()->ClipboardService()->WriteClipboard();
-		clipboard->SetText(code->GetPassword());
-		clipboard->Submit();
-
-		auto codeSelected = EventBus::Get(EventBus::EventName::CodeSelected);
-		codeSelected->SetData(vl::__vwsn::Box(code));
-		codeSelected->Signal();
-	}
-}
-
-void CodeBookViewModel::search()
-{
-	this->codes.Clear();
-	std::vector<Code> codes;
-	if (this->host.Length() > 0)
-	{
-		auto codeIds = DB.select(&Code::GetId,
-			inner_join<Reference>(on(c(&Reference::GetCodeId) == &Code::GetId)),
-			where(like(&Reference::GetContent, L"%" + this->host + L"%") and like(&Code::GetUsername, this->username + L"%"))
-		);
-		codes = DB.get_all<Code>(where(in(&Code::GetId, codeIds)), order_by(&Code::GetTitle));
-	}
-	else
-	{
-		codes = DB.get_all<Code>(order_by(&Code::GetTitle));
-	}
-	for (auto& code : codes)
-	{
-		this->codes.Add(MakePtr<Code>(code));
-	}
+	auto clipboard = GetCurrentController()->ClipboardService()->WriteClipboard();
+	clipboard->SetText(codes[arguments->itemIndex]->GetPassword());
+	clipboard->Submit();
 }

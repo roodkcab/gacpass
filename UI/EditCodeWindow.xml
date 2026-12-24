@@ -16,8 +16,8 @@
         {
 				  prop SelectedReference : IReference^ {}
           prop Code : ICode^ {const}
-          prop CodeLength : int {}
-          prop SpecialCharLength : int {}
+          func GeneratePassword(length : int, specialCharLength : int) : string;
+          event Closing();
         }
       }
     ]]>
@@ -26,28 +26,59 @@
 
   <Instance name="EditCodeWindow">
     <Instance ref.CodeBehind="false" ref.Class="gacpass::EditCodeWindow" xmlns:gacpass="gacpass::*">
+			<!-- Submit：文本框可能改写换行，所以只写回用户改过的字段 -->
 			<ref.Members>
 				<![CDATA[
             prop ForEdit : bool = false {}
             var Ready : bool = false;
+
+            @cpp:Private
+            var initialized : bool = false;
+            @cpp:Private
+            var initialTitle : string = "";
+            @cpp:Private
+            var initialUsername : string = "";
+            @cpp:Private
+            var initialPassword : string = "";
+            @cpp:Private
+            var initialGoogleKey : string = "";
+
+            @cpp:Private
+            func GeneratePassword() : void
+            {
+              if (initialized)
+              {
+                textBoxPassword.Text = ViewModel.GeneratePassword(hTrackerCodeLength.Position, hTrackerSpecialCharLength.Position);
+              }
+            }
+
+            @cpp:Private
+            func Submit() : void
+            {
+              if (textBoxTitle.Text != initialTitle) { ViewModel.Code.Title = textBoxTitle.Text; }
+              if (textBoxUsername.Text != initialUsername) { ViewModel.Code.Username = textBoxUsername.Text; }
+              if (textBoxPassword.Text != initialPassword) { ViewModel.Code.Password = textBoxPassword.Text; }
+              if (textBoxGoogleKey.Text != initialGoogleKey) { ViewModel.Code.GoogleKey = textBoxGoogleKey.Text; }
+            }
           ]]>
 			</ref.Members>
+			<ref.Ctor>
+				<![CDATA[
+            {
+              initialTitle = textBoxTitle.Text;
+              initialUsername = textBoxUsername.Text;
+              initialPassword = textBoxPassword.Text;
+              initialGoogleKey = textBoxGoogleKey.Text;
+              initialized = true;
+            }
+          ]]>
+			</ref.Ctor>
 			<ref.Parameter Name="ViewModel" Class="gacpass::IEditCodeViewModel"/>
 			<Window ref.Name="self" Text-bind="self.ForEdit ? 'Edit Code' : 'New Code'" ClientSize="x:480 y:400" MaximizedBox="false" MinimizedBox="false" SizeBox="false">
 				<att.BoundsComposition-set PreferredMinSize="x:480 y:400"/>
-        <att.ViewModel-set>
-          <att.Code-set>
-            <att.Title-bind>textBoxTitle.Text</att.Title-bind>
-            <att.Username-bind>textBoxUsername.Text</att.Username-bind>
-            <att.Password-bind>textBoxPassword.Text</att.Password-bind>
-            <att.GoogleKey-bind>textBoxGoogleKey.Text</att.GoogleKey-bind>
-          </att.Code-set>
+        <att.ViewModel-set ev.Closing-eval="self.Close();">
 					<att.SelectedReference-bind>gridViewReferences.SelectedRowValue as (gacpass::IReference^)</att.SelectedReference-bind>
-          <att.CodeLength-bind>hTrackerCodeLength.Position</att.CodeLength-bind>
-          <att.SpecialCharLength-bind>hTrackerSpecialCharLength.Position</att.SpecialCharLength-bind>
         </att.ViewModel-set>
-
-        <gacpass:ReferenceFilter ref.Name="Filter"></gacpass:ReferenceFilter>
 
         <ToolstripCommand ref.Name="commandNewCode" Image-uri="res://EditCodeWindowResource/New">
 					<ev.Executed-eval>
@@ -59,11 +90,11 @@
 					</ev.Executed-eval>
 				</ToolstripCommand>
 				<ToolstripCommand ref.Name="commandRemoveCode" Image-uri="res://EditCodeWindowResource/Delete">
+					<att.Enabled-bind>ViewModel.SelectedReference is not null</att.Enabled-bind>
 					<ev.Executed-eval>
 						<![CDATA[
                 $Async{
-									ViewModel.SelectedReference.SetCodeId(0);
-									Filter.UpdateFilter();
+									ViewModel.Code.RemoveReference(ViewModel.SelectedReference);
                 }
               ]]>
 					</ev.Executed-eval>
@@ -91,7 +122,7 @@
 						<Label Text="Title:"/>
 					</Cell>
 					<Cell Site="row:0 column:1 columnSpan:3">
-						<DocumentTextBox ref.Name="textBoxTitle" EditMode="Editable" Text-bind="ViewModel.Code.Title">
+						<DocumentTextBox ref.Name="textBoxTitle" EditMode="Editable" Text-eval="ViewModel.Code.Title">
 							<att.BoundsComposition-set AlignmentToParent="left:0 top:0 right:0 bottom:0"/>
 						</DocumentTextBox>
 					</Cell>
@@ -100,7 +131,7 @@
 						<Label Text="Username:"/>
 					</Cell>
 					<Cell Site="row:1 column:1 columnSpan:3">
-						<DocumentTextBox ref.Name="textBoxUsername" EditMode="Editable" Text-bind="ViewModel.Code.Username">
+						<DocumentTextBox ref.Name="textBoxUsername" EditMode="Editable" Text-eval="ViewModel.Code.Username">
 							<att.BoundsComposition-set AlignmentToParent="left:0 top:0 right:0 bottom:0"/>
 						</DocumentTextBox>
 					</Cell>
@@ -109,7 +140,7 @@
 						<Label Text="Password:"/>
 					</Cell>
 					<Cell Site="row:2 column:1 columnSpan:3">
-						<DocumentTextBox ref.Name="textBoxPassword" EditMode="Editable" Text-bind="ViewModel.Code.Password">
+						<DocumentTextBox ref.Name="textBoxPassword" EditMode="Editable" Text-eval="ViewModel.Code.Password">
 							<att.BoundsComposition-set AlignmentToParent="left:0 top:0 right:0 bottom:0"/>
 						</DocumentTextBox>
 					</Cell>
@@ -118,7 +149,7 @@
 						<Label Text="Code Length:"/>
           </Cell>
           <Cell Site="row:3 column:1">
-            <HTracker ref.Name="hTrackerCodeLength" TotalSize="30" Position-bind="ViewModel.CodeLength">
+            <HTracker ref.Name="hTrackerCodeLength" TotalSize="30" Position="10" ev.PositionChanged-eval="self.GeneratePassword();">
               <att.BoundsComposition-set AlignmentToParent="left:0 top:0 right:0 bottom:0"/>
             </HTracker>
           </Cell>
@@ -126,7 +157,7 @@
 						<Label Text="SpecialChar Length:"/>
           </Cell>
           <Cell Site="row:3 column:3">
-            <HTracker ref.Name="hTrackerSpecialCharLength" TotalSize="5" Position-bind="ViewModel.SpecialCharLength">
+            <HTracker ref.Name="hTrackerSpecialCharLength" TotalSize="5" ev.PositionChanged-eval="self.GeneratePassword();">
               <att.BoundsComposition-set AlignmentToParent="left:0 top:0 right:0 bottom:0"/>
             </HTracker>
           </Cell>
@@ -135,7 +166,7 @@
 						<Label Text="GoogleKey:"/>
 					</Cell>
 					<Cell Site="row:4 column:1 columnSpan:3">
-						<DocumentTextBox ref.Name="textBoxGoogleKey" EditMode="Editable" Text-bind="ViewModel.Code.GoogleKey">
+						<DocumentTextBox ref.Name="textBoxGoogleKey" EditMode="Editable" Text-eval="ViewModel.Code.GoogleKey">
 							<att.BoundsComposition-set AlignmentToParent="left:0 top:0 right:0 bottom:0"/>
 						</DocumentTextBox>
 					</Cell>
@@ -157,12 +188,6 @@
 									ViewModel.Code.References ?? null
 								]]>
 							</att.ItemSource-bind>
-              <att.AdditionalFilter-bind>
-                <![CDATA[
-									Filter.Filter ?? null
-								]]>
-              </att.AdditionalFilter-bind>
-
               <att.Columns>
                 <DataColumn Text="Type" Size="120">
 									<att.TextProperty>gacpass::ToString(item.Type)</att.TextProperty>
@@ -190,6 +215,7 @@
 							<ev.Clicked-eval>
 								<![CDATA[
                     {
+                      self.Submit();
                       self.Ready = true;
                       self.Close();
                     }

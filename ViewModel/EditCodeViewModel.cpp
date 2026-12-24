@@ -1,20 +1,21 @@
 #include "EditCodeViewModel.h"
-#include "db/Code.h"
-#include <string>
-#include <algorithm> 
-#include <time.h> 
-#include <chrono>
+#include "Code.h"
+#include "PasswordGenerator.h"
+#include "Utf8.h"
 
-EditCodeViewModel::EditCodeViewModel()
-	: codeLength(10)
-	, code(MakePtr<Code>())
+using namespace vl;
+
+EditCodeViewModel::EditCodeViewModel(Ptr<Session> _session)
+	: session(_session)
+	, code(Ptr(new Code))
 {
-	code->SetPassword(this->genCode());
+	stateChangedHandler = session->StateChanged.Add([this] { Closing(); });
+	code->SetPassword(GeneratePassword(10, 0));
 }
 
-EditCodeViewModel::EditCodeViewModel(Ptr<gacpass::ICode> code)
+EditCodeViewModel::~EditCodeViewModel()
 {
-	this->code = code;
+	session->StateChanged.Remove(stateChangedHandler);
 }
 
 Ptr<gacpass::IReference> EditCodeViewModel::GetSelectedReference()
@@ -31,62 +32,12 @@ void EditCodeViewModel::SetSelectedReference(Ptr<gacpass::IReference> value)
 	}
 }
 
-Ptr<::gacpass::ICode> EditCodeViewModel::GetCode()
+Ptr<gacpass::ICode> EditCodeViewModel::GetCode()
 {
 	return code;
 }
 
-vint EditCodeViewModel::GetCodeLength()
+WString EditCodeViewModel::GeneratePassword(vint length, vint specialCharLength)
 {
-	return codeLength;
-}
-
-void EditCodeViewModel::SetCodeLength(vint codeLength)
-{
-	this->codeLength = codeLength;
-	CodeLengthChanged();
-	this->code->SetPassword(this->genCode());
-	CodeChanged();
-}
-
-vint EditCodeViewModel::GetSpecialCharLength()
-{
-	return specialCharLength;
-}
-
-void EditCodeViewModel::SetSpecialCharLength(vint specialCharLength)
-{
-	this->specialCharLength = specialCharLength;
-	SpecialCharLengthChanged();
-	this->code->SetPassword(this->genCode());
-	CodeChanged();
-}
-
-WString EditCodeViewModel::genCode() {
-	int codeLength = this->codeLength; 
-	int specialCharLength = this->specialCharLength;
-
-	if (codeLength == 0) return L"";
-	srand(long(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch()).count()) % 10000);
-	auto randchar = []() -> char
-	{
-		const char charset[] =
-			"0123456789"
-			"ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-			"abcdefghijklmnopqrstuvwxyz";
-		return charset[rand() % (sizeof(charset) - 1)];
-	};
-
-	auto randSpecialChar = []() -> char
-	{
-		const char charset[] = "!@#$%^&*(){}_-:|~<>=";
-		return charset[rand() % (sizeof(charset) - 1)];
-	};
-
-	std::wstring code(codeLength, 0);
-	std::generate_n(code.begin(), codeLength - specialCharLength, randchar);
-	for (int i = 0; i < specialCharLength; i++) {
-		code.insert(rand() % code.length(), 1, randSpecialChar());
-	}
-	return WString(code.c_str());
+	return FromUtf8(::GeneratePassword(static_cast<int>(length), static_cast<int>(specialCharLength)));
 }

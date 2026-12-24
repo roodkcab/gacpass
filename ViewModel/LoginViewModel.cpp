@@ -1,7 +1,17 @@
 #include "LoginViewModel.h"
-#include "EventBus.h"
+#include "Utf8.h"
 
-LoginViewModel::LoginViewModel() {}
+using namespace vl;
+
+LoginViewModel::LoginViewModel(Ptr<Session> _session)
+	: session(_session)
+{
+	session->StateChanged.Add([this]
+	{
+		SetPassword(L"");
+		LoggedInChanged();
+	});
+}
 
 WString LoginViewModel::GetPassword()
 {
@@ -11,16 +21,34 @@ WString LoginViewModel::GetPassword()
 void LoginViewModel::SetPassword(const WString& value)
 {
 	password = value;
-	GetLoggedIn();
 }
 
 bool LoginViewModel::GetLoggedIn()
 {
-	int match = DB.count<Key>(where(c(&Key::GetKey) == this->GetPassword().Buffer()));
-	if (match > 0)
+	return session->IsUnlocked();
+}
+
+WString LoginViewModel::GetError()
+{
+	return error;
+}
+
+void LoginViewModel::SetError(const WString& value)
+{
+	error = value;
+	ErrorChanged();
+}
+
+void LoginViewModel::Login()
+{
+	if (session->IsUnlocked()) return;
+	try
 	{
-		LoggedInChanged();
-		return true;
+		session->Unlock(ToUtf8(password));
+		SetError(L"");
 	}
-	return false;
+	catch (const std::exception& e)
+	{
+		SetError(FromUtf8(e.what()));
+	}
 }

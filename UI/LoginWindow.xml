@@ -1,5 +1,5 @@
 <Folder>
-	<Image content="File" name="Logo">Logo.png</Image>
+	<Image content="File" name="Logo">logo.png</Image>
 
 	<Script>
 		<Workflow>
@@ -14,6 +14,12 @@
 					prop LoggedIn : bool {GetLoggedIn : LoggedInChanged}
 
 					prop Password : string {}
+
+					func GetError() : string;
+					event ErrorChanged();
+					prop Error : string {GetError : ErrorChanged}
+
+					func Login() : void;
 				}
 			}
 			]]>
@@ -31,9 +37,9 @@
           return IGuiAnimation::CreateAnimation(
             func (time: UInt64): void
 					  {
-					    var ratio = container.Bounds.x1 / 700.0;
+					    var ratio = container.CachedBounds.x1 / 700.0;
 					    var deltaX = 100 * (1 - ratio + 0.01);
-				      var x1 = container.Bounds.x1 + cast int Math::Ceil(deltaX);
+				      var x1 = container.CachedBounds.x1 + cast int Math::Ceil(deltaX);
 				      container.AlignmentToParent = {left: x1 top: 0 right: 0 bottom: 0};
 					  }, cast UInt64 1000);
 				}
@@ -42,16 +48,37 @@
 				func FlyoutAnimation(container: GuiBoundsComposition*): IGuiAnimation^
 				${
 				  $PlayAndWait OutAnimation(container);
-				  self.Visible = false;
+				  if (ViewModel.LoggedIn)
+				  {
+				    self.Visible = false;
+				  }
+				  container.AlignmentToParent = {left:0 top:0 right:0 bottom:0};
+				}
+
+				@cpp:Private
+				func OnLoggedInChanged(): void
+				{
+				  textBoxPassword.LoadTextAndClearUndoRedo("");
+				  if (ViewModel.LoggedIn)
+				  {
+				    self.AddAnimation(self.FlyoutAnimation(self.Container));
+				  }
+				  else
+				  {
+				    self.Visible = true;
+				  }
 				}
 			]]>
 			</ref.Members>
 			<CustomControl ref.Name="self">
-				<att.ViewModel-set Password-bind="textBoxPassword.Text" ev.LoggedInChanged-eval="self.AddAnimation(self.FlyoutAnimation(self.Container));"/>
+				<att.ViewModel-set Password-bind="textBoxPassword.Text" ev.LoggedInChanged-eval="self.OnLoggedInChanged();"/>
 				<att.BoundsComposition-set PreferredMinSize="x:700 y:478"/>
+				<ToolstripCommand ShortcutBuilder="Enter" Enabled-bind="self.Visible and not ViewModel.LoggedIn">
+					<ev.Executed-eval>ViewModel.Login();</ev.Executed-eval>
+				</ToolstripCommand>
         <Bounds ref.Name="Container" AlignmentToParent="left:0 top:0 right:0 bottom:0">
           <SolidBackground Color="#2D2D30"/>
-          <Table CellPadding="5" BorderVisible="false" AlignmentToParent="left:230 top:57 right:0 bottom:0" SizeAffectParent="false">
+          <Table CellPadding="5" BorderVisible="false" AlignmentToParent="left:230 top:57 right:0 bottom:0">
             <att.Rows>
               <CellOption>composeType:MinSize</CellOption>
               <CellOption>composeType:MinSize</CellOption>
@@ -93,11 +120,18 @@
                 <ev.Clicked-eval>
                   <![CDATA[
 							{
-								self.ViewModel.GetLoggedIn();
+								self.ViewModel.Login();
 							}	
 							]]>
                 </ev.Clicked-eval>
               </Button>
+            </Cell>
+            <Cell Site="row:4 column:0">
+              <Bounds MinSizeLimitation="LimitToElementAndChildren" PreferredMinSize="x:240 y:29">
+                <SolidLabel Color="#FF6060" WrapLine="true" WrapLineHeightCalculation="true" Text-bind="ViewModel.Error">
+                  <att.Font>fontFamily:"Segoe UI" size:12 antialias:true</att.Font>
+                </SolidLabel>
+              </Bounds>
             </Cell>
           </Table>
         </Bounds>

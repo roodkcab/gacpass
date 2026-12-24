@@ -1,127 +1,134 @@
-#define GAC_HEADER_USE_NAMESPACE
+#include "Cli.h"
 #include "GacPass.h"
-#include "util.hpp"
-#include "AsyncIO.h"
-#include "ChromeHandler.h"
-#include "ViewModel/CodeBookViewModel.h"
-#include "ViewModel/RegisterVIewModel.h"
-#include "ViewModel/LoginViewModel.h"
-#include "db/DB.h"
-#include "EventBus.h"
+#include "Platform.h"
+#include "ViewModel/ViewModel.h"
+#include "Skins/DarkSkin/DarkSkin.h"
+#include <ctime>
+#include <iostream>
+#include <sys/resource.h>
+#include <sys/stat.h>
 
-#ifdef _WIN32
-#include <io.h>
-#include <fcntl.h>
+#ifdef __APPLE__
+#include "NativeWindow/OSX/CoreGraphics/CoreGraphicsApp.h"
+#else
+#include "Renderers/WGacRenderer.h"
 #endif
 
-using namespace vl::stream;
+using namespace vl;
+using namespace vl::presentation;
+using namespace vl::presentation::controls;
 
-class ViewModel : public Object, public virtual gacpass::IViewModel
+class DefaultSkinPlugin : public Object, public IGuiPlugin
 {
-private:
-	::vl::Ptr<gacpass::IRegisterViewModel> registerViewModel;
-	::vl::Ptr<gacpass::ILoginViewModel> loginViewModel;
-	::vl::Ptr<gacpass::ICodeBookViewModel> codeBookViewModel;
-
 public:
-	ViewModel() 
-		: registerViewModel(MakePtr<RegisterViewModel>())
-		, loginViewModel(MakePtr<LoginViewModel>())
-		, codeBookViewModel(MakePtr<CodeBookViewModel>(loginViewModel))
+	GUI_PLUGIN_NAME(Custom_DefaultSkinPlugin)
 	{
-		auto folder = vl::MakePtr<vl::filesystem::Folder>(vl::filesystem::FilePath(WAppdata(L"")));
-		if (!folder->Exists())
-		{
-			folder->Create(false);
-		}
-		DB.sync_schema(true);
-		dynamic_cast<CodeBookViewModel *>(codeBookViewModel.Obj())->Load();
+		GUI_PLUGIN_DEPEND(GacGen_DarkSkinResourceLoader);
 	}
 
-	Ptr<gacpass::IRegisterViewModel> GetRegisterViewModel()override
+	void Load(bool, bool controllerRelatedPlugins)override
 	{
-		return this->registerViewModel;
+		if (controllerRelatedPlugins) theme::RegisterTheme(Ptr(new darkskin::Theme));
 	}
 
-	Ptr<gacpass::ILoginViewModel> GetLoginViewModel()override
+	void Unload(bool, bool)override
 	{
-		return this->loginViewModel;
-	}
-
-	Ptr<gacpass::ICodeBookViewModel> GetCodeBookViewModel()override
-	{
-		return this->codeBookViewModel;
 	}
 };
+GUI_REGISTER_PLUGIN(DefaultSkinPlugin)
 
-void initChromePlugin()
+// 所有窗口的键盘和鼠标输入都算活动；定时检查空闲时间并刷新验证码
+class ActivityMonitor : public Object, public INativeControllerListener, public INativeWindowListener
 {
-#ifdef _WIN32
-		//_setmode(_fileno(stdout), _O_BINARY);
-		_setmode(_fileno(stdin), _O_BINARY);
-#endif
-	GetApplication()->InvokeAsync([] {
-		char cBuffer[1024] = { 0 };
-		while (true)
-		{
-			unsigned int uiSize = 0;
-			std::cin.read((char*)&uiSize, sizeof(unsigned int));
-			if (uiSize != 0 && uiSize < 1024)
-			{
-				memset(cBuffer, 0, 1024);
-				std::cin.read(cBuffer, uiSize);
-				WString input(std::wstring(&cBuffer[0], &cBuffer[uiSize]).c_str());
+private:
+	Ptr<Session> session;
+	Ptr<ViewModel> viewModel;
+	int64_t lastCheck = 0;
 
-				auto istream = EventBus::Get(EventBus::EventName::IStream);
-				istream->SetData(vl::__vwsn::Box(input));
-				istream->Signal();
-			}
-		}
-	});
+public:
+	ActivityMonitor(Ptr<Session> _session, Ptr<ViewModel> _viewModel)
+		: session(_session)
+		, viewModel(_viewModel)
+	{
+		GetCurrentController()->CallbackService()->InstallListener(this);
+	}
 
-	GetApplication()->InvokeAsync([] {
-		WString input = L"";
-		auto producer = Ptr<ICoroutine>(new AsyncIO(input));
-		auto consumer = Ptr<ICoroutine>(new ChromeHandler());
-		auto cr = Ptr<CoroutineResult>(new CoroutineResult());
-		while (producer->GetStatus() != CoroutineStatus::Stopped && consumer->GetStatus() != CoroutineStatus::Stopped)
-		{
-			producer->Resume(false, NULL);
-			cr->SetResult(::vl::__vwsn::Box(input));
-			consumer->Resume(false, cr);
-		}
+	~ActivityMonitor()
+	{
+		GetCurrentController()->CallbackService()->UninstallListener(this);
+	}
 
-		if (producer->GetFailure())
-		{
-		}
+	void NativeWindowCreated(INativeWindow* window)override
+	{
+		window->InstallListener(this);
+	}
 
-		if (consumer->GetFailure())
-		{
-		}
-	});
+	void NativeWindowDestroying(INativeWindow* window)override
+	{
+		window->UninstallListener(this);
+	}
+
+	void GlobalTimer()override
+	{
+		int64_t now = MonotonicSeconds();
+		if (now == lastCheck) return;
+		lastCheck = now;
+		session->CheckIdle();
+		viewModel->RefreshGoogleCodes(time(nullptr));
+	}
+
+	void MouseDown(NativeMouseButton, const NativeWindowMouseInfo&)override { session->NotifyActivity(); }
+	void MouseMoving(const NativeWindowMouseInfo&)override { session->NotifyActivity(); }
+	void VerticalWheel(const NativeWindowMouseInfo&)override { session->NotifyActivity(); }
+	void HorizontalWheel(const NativeWindowMouseInfo&)override { session->NotifyActivity(); }
+	void PointDown(const NativeWindowPointInfo&)override { session->NotifyActivity(); }
+	void KeyDown(const NativeWindowKeyInfo&)override { session->NotifyActivity(); }
+	void Char(const NativeWindowCharInfo&)override { session->NotifyActivity(); }
+};
+
+namespace
+{
+	std::filesystem::path dataDir;
 }
 
 void GuiMain()
 {
-	//one instance at most
-	auto m = MakePtr<Mutex>();
-	m->Create(true, L"GacPass");
-	if (!m->WaitForTime(0))
+	auto session = Ptr(new Session(dataDir, MonotonicSeconds));
+	auto viewModel = Ptr(new ViewModel(session));
+	ActivityMonitor monitor(session, viewModel);
+
+	gacpass::MainWindow window(viewModel);
+	window.ForceCalculateSizeImmediately();
+	window.MoveToScreenCenter();
+	GetApplication()->Run(&window);
+}
+
+int main(int argc, char** argv)
+{
+	// 数据只给本用户；崩溃时不留下含明文的转储文件
+	umask(077);
+	rlimit noCore{ 0, 0 };
+	setrlimit(RLIMIT_CORE, &noCore);
+
+	if (argc > 1) return RunCommandLine(argc, argv);
+	try
 	{
-		return;
+		dataDir = PrepareDataDir();
+		InstanceLock lock(dataDir);
+		if (!lock.Acquired())
+		{
+			std::cerr << "GacPass is already running.\n";
+			return 1;
+		}
+#ifdef __APPLE__
+		return SetupOSXCoreGraphicsRenderer();
+#else
+		return elements::wgac::SetupWGacRenderer();
+#endif
 	}
-
+	catch (const std::exception& error)
 	{
-		FileStream fileStream(L"MVVM.bin", FileStream::ReadOnly);
-		GetResourceManager()->LoadResourceOrPending(fileStream);
+		std::cerr << error.what() << "\n";
+		return 1;
 	}
-
-	auto viewModel = MakePtr<ViewModel>();
-	initChromePlugin();
-
-	auto window = new gacpass::MainWindow(viewModel);
-	window->MoveToScreenCenter();
-	//window->SetShowInTaskBar(false);
-	GetApplication()->Run(window);
-	delete window;
 }

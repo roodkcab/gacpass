@@ -1,26 +1,39 @@
-#define GAC_HEADER_USE_NAMESPACE
-#include "GacPass.h"
-#include "db/DB.h"
+#pragma once
+#include "Session.h"
+#include "VlppRegex.h"
 
-using namespace vl::regex;
-
-class RegisterViewModel : public Object, public virtual gacpass::IRegisterViewModel
+class PasswordRule
 {
 private:
-	WString password;
-	WString confirmPassword;
-	Regex regexLcLetters;
-	Regex regexUcLetters;
-	Regex regexNumbers;
+	vl::regex::Regex lowerCase;
+	vl::regex::Regex upperCase;
+	vl::regex::Regex number;
 
 public:
-	RegisterViewModel();
-	WString GetPassword()override;
-	void SetPassword(const WString& value)override;
-	WString GetPasswordError()override;
-	WString GetConfirmPassword()override;
-	void SetConfirmPassword(const WString& value)override;
-	WString GetConfirmPasswordError()override;
+	PasswordRule();
+	// 符合要求时返回空串
+	vl::WString Check(const vl::WString& password);
+	vl::WString CheckConfirm(const vl::WString& password, const vl::WString& confirmPassword);
+};
+
+class RegisterViewModel : public vl::Object, public virtual gacpass::IRegisterViewModel
+{
+private:
+	vl::Ptr<Session> session;
+	PasswordRule rule;
+	vl::WString password;
+	vl::WString confirmPassword;
+	vl::WString error;
+
+public:
+	RegisterViewModel(vl::Ptr<Session> _session);
+	vl::WString GetPassword()override;
+	void SetPassword(const vl::WString& value)override;
+	vl::WString GetPasswordError()override;
+	vl::WString GetConfirmPassword()override;
+	void SetConfirmPassword(const vl::WString& value)override;
+	vl::WString GetConfirmPasswordError()override;
 	bool GetMainPasswordSet()override;
+	vl::WString GetError()override;
 	void Register()override;
 };
