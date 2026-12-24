@@ -1,72 +1,107 @@
 #include "CodeBookViewModel.h"
 #include "Code.h"
 #include "EditCodeViewModel.h"
+#include "EntryHistory.h"
 #include "SettingsViewModel.h"
 #include "SyncViewModel.h"
 #include "Totp.h"
 #include "Utf8.h"
+#include <algorithm>
+#include <iostream>
 
 using namespace vl;
-using namespace vl::presentation;
-using namespace vl::presentation::compositions;
 using namespace vl::reflection::description;
 
-CodeBookViewModel::CodeBookViewModel(Ptr<Session> _session)
+CodeBookViewModel::CodeBookViewModel(Ptr<Session> _session, Ptr<IClipboard> _clipboard)
 	: session(_session)
+	, clipboard(_clipboard)
 {
+	session->Locking.Add([this]
+	{
+		if (removal)
+		{
+			CommitRemoval();
+			// 界面马上要清空，只能写到标准错误
+			if (error != L"") std::cerr << ToUtf8(error) << "\n";
+		}
+		clipboard.Clear();
+	});
 	session->StateChanged.Add([this]
 	{
 		// 解锁时加载，锁定时清空
 		SetSelectedCode(nullptr);
-		website = L"";
-		SearchChanged();
-		LoadCodes();
+		ClearSearch();
+		LoadEntries();
 		SyncStatusChanged();
 	});
-	session->DataChanged.Add([this] { ReloadCodes(); });
+	session->DataChanged.Add([this] { LoadEntries(); });
 	session->SyncChanged.Add([this] { SyncStatusChanged(); });
 }
 
-void CodeBookViewModel::LoadCodes()
+void CodeBookViewModel::LoadEntries()
 {
-	codes.Clear();
-	if (!session->IsUnlocked()) return;
 	Run([this]
 	{
-		for (auto& entry : session->GetVault().List(ToUtf8(website))) codes.Add(Ptr(new Code(entry)));
+		entries = session->IsUnlocked() ? session->GetVault().List() : std::vector<Entry>();
 	});
+	UpdateCodes();
 }
 
-void CodeBookViewModel::ReloadCodes()
+bool CodeBookViewModel::IsVisible(const Entry& entry)
 {
-	Run([this]
+	if (removal && removal->id == entry.id) return false;
+	auto& references = entry.references;
+	if (filter && std::ranges::none_of(references, [&](auto& r) { return r.type == static_cast<int64_t>(filter.Value()); })) return false;
+	auto text = entry.title + '\n' + entry.username;
+	for (auto& reference : references) text += '\n' + reference.content;
+	return wcsstr(wlower(FromUtf8(text)).Buffer(), wlower(search).Buffer()) != nullptr;
+}
+
+void CodeBookViewModel::UpdateCodes()
+{
+	vint count = 0;
+	for (auto& entry : entries)
 	{
-		auto entries = session->GetVault().List(ToUtf8(website));
-		vint count = static_cast<vint>(entries.size());
-		for (vint i = 0; i < count; i++)
+		if (!IsVisible(entry)) continue;
+		auto id = FromUtf8(entry.id);
+		vint index = count++;
+		vint current = index;
+		while (current < codes.Count() && codes[current]->GetId() != id) current++;
+		if (current == codes.Count())
 		{
-			auto id = FromUtf8(entries[i].id);
-			vint current = i;
-			while (current < codes.Count() && codes[current]->GetId() != id) current++;
-			if (current == i)
-			{
-				if (i == codes.Count())
-				{
-					codes.Add(Ptr(new Code(entries[i])));
-				}
-				else
-				{
-					codes[i]->Update(Ptr(new Code(entries[i])));
-					codes.NotifyUpdate(i);
-				}
-				continue;
-			}
-			// 新条目，或者因改名而换了位置
-			if (current < codes.Count()) codes.RemoveAt(current);
-			codes.Insert(i, Ptr(new Code(entries[i])));
+			codes.Insert(index, Ptr(new Code(entry)));
+			continue;
 		}
-		while (codes.Count() > count) codes.RemoveAt(codes.Count() - 1);
-	});
+		auto code = codes[current];
+		code->Update(Ptr(new Code(entry)));
+		if (current == index)
+		{
+			codes.NotifyUpdate(index);
+		}
+		else
+		{
+			// 因改名或筛选而换了位置
+			codes.RemoveAt(current);
+			codes.Insert(index, code);
+		}
+	}
+	while (codes.Count() > count) codes.RemoveAt(codes.Count() - 1);
+	if (!selectedCode || !codes.Contains(selectedCode.Obj())) SetSelectedCode(codes.Count() ? codes[0] : nullptr);
+}
+
+void CodeBookViewModel::SelectId(const WString& id)
+{
+	for (auto code : codes)
+	{
+		if (code->GetId() == id) SetSelectedCode(code);
+	}
+}
+
+void CodeBookViewModel::ClearSearch()
+{
+	filter = Filter();
+	search = L"";
+	SearchChanged();
 }
 
 void CodeBookViewModel::Run(const std::function<void()>& action)
@@ -119,15 +154,46 @@ void CodeBookViewModel::SetSelectedCode(Ptr<gacpass::ICode> value)
 
 WString CodeBookViewModel::GetSearch()
 {
-	return website;
+	return search;
 }
 
 void CodeBookViewModel::SetSearch(const WString& value)
 {
-	if (website == value) return;
-	website = value;
+	if (search == value) return;
+	search = value;
 	SearchChanged();
-	LoadCodes();
+	UpdateCodes();
+}
+
+gacpass::ICodeBookViewModel::Filter CodeBookViewModel::GetFilter()
+{
+	return filter;
+}
+
+void CodeBookViewModel::SetFilter(Filter value)
+{
+	filter = value;
+	UpdateCodes();
+}
+
+vint CodeBookViewModel::GetCount(Filter type)
+{
+	return std::ranges::count_if(entries, [&](const Entry& entry)
+	{
+		if (removal && removal->id == entry.id) return false;
+		return !type || std::ranges::any_of(entry.references, [&](auto& r) { return r.type == static_cast<int64_t>(type.Value()); });
+	});
+}
+
+std::vector<gacpass::Change> CodeBookViewModel::GetHistory(Ptr<gacpass::ICode> code)
+{
+	std::vector<gacpass::Change> history;
+	Run([&]
+	{
+		auto& vault = session->GetVault();
+		history = EntryHistory(vault.VersionsSince({}), ToUtf8(code->GetId()), vault.GetDeviceId());
+	});
+	return history;
 }
 
 WString CodeBookViewModel::GetError()
@@ -162,44 +228,74 @@ void CodeBookViewModel::Lock()
 
 void CodeBookViewModel::AddCode(Ptr<gacpass::ICode> code)
 {
-	Run([&]
-	{
-		auto entry = code.Cast<Code>()->ToEntry();
-		session->GetVault().Save(entry);
-		codes.Add(Ptr(new Code(entry)));
-	});
+	auto entry = code.Cast<Code>()->ToEntry();
+	Run([&] { session->GetVault().Save(entry); });
+	if (error != L"") return;
+	entries.push_back(entry);
+	ClearSearch();
+	UpdateCodes();
+	SelectId(FromUtf8(entry.id));
 }
 
 void CodeBookViewModel::UpdateCode(Ptr<gacpass::ICode> code)
 {
-	Run([&]
-	{
-		auto edited = code.Cast<Code>();
-		auto entry = edited->ToEntry();
-		session->GetVault().Save(entry, &edited->GetBase());
-		for (vint i = 0; i < codes.Count(); i++)
-		{
-			if (codes[i]->GetId() == code->GetId())
-			{
-				codes[i]->Update(Ptr(new Code(entry)));
-				codes.NotifyUpdate(i);
-			}
-		}
-	});
+	auto edited = code.Cast<Code>();
+	auto entry = edited->ToEntry();
+	Run([&] { session->GetVault().Save(entry, &edited->GetBase()); });
+	if (error != L"") return;
+	auto existing = std::ranges::find(entries, entry.id, &Entry::id);
+	if (existing != entries.end()) *existing = entry;
+	UpdateCodes();
 }
 
 void CodeBookViewModel::RemoveCode(Ptr<gacpass::ICode> code)
 {
-	Run([&]
+	CommitRemoval();
+	if (selectedCode == code)
 	{
-		session->GetVault().Remove(ToUtf8(code->GetId()));
-		codes.Remove(code.Obj());
-	});
+		// 改选下一项，没有就选上一项
+		vint index = codes.IndexOf(code.Obj());
+		vint next = index + 1 < codes.Count() ? index + 1 : index - 1;
+		SetSelectedCode(next >= 0 ? codes[next] : nullptr);
+	}
+	removal = { ToUtf8(code->GetId()), session->Now() };
+	UpdateCodes();
 }
 
-void CodeBookViewModel::OnItemLeftButtonDoubleClick(GuiItemMouseEventArgs* arguments)
+void CodeBookViewModel::UndoRemove()
 {
-	auto clipboard = GetCurrentController()->ClipboardService()->WriteClipboard();
-	clipboard->SetText(codes[arguments->itemIndex]->GetPassword());
-	clipboard->Submit();
+	if (!removal) return;
+	auto id = FromUtf8(removal->id);
+	removal.reset();
+	UpdateCodes();
+	SelectId(id);
+}
+
+void CodeBookViewModel::CommitRemoval()
+{
+	if (!removal) return;
+	auto id = removal->id;
+	removal.reset();
+	// 可能已经被另一台设备删掉
+	auto entry = std::ranges::find(entries, id, &Entry::id);
+	if (entry == entries.end()) return;
+	Run([&]
+	{
+		session->GetVault().Remove(id);
+		entries.erase(entry);
+	});
+	// 没删成时重新显示
+	UpdateCodes();
+}
+
+void CodeBookViewModel::CheckTime()
+{
+	// 时钟精确到秒，相差超过 6 才保证真正过了 6 秒
+	if (removal && session->Now() - removal->since > UndoSeconds) CommitRemoval();
+	clipboard.CheckTime(session->Now());
+}
+
+bool CodeBookViewModel::Copy(const WString& text)
+{
+	return clipboard.Copy(text, session->Now());
 }

@@ -41,14 +41,25 @@ void LoginViewModel::SetError(const WString& value)
 
 void LoginViewModel::Login()
 {
-	if (session->IsUnlocked()) return;
-	try
+	if (busy || session->IsUnlocked()) return;
+	busy = true;
+	auto vault = std::make_shared<std::unique_ptr<Vault>>();
+	session->Run([vault, dir = session->GetDir(), password = ToUtf8(password)]
 	{
-		session->Unlock(ToUtf8(password));
-		SetError(L"");
-	}
-	catch (const std::exception& e)
+		*vault = Vault::Unlock(dir, password);
+	},
+	[this, vault](std::exception_ptr failure)
 	{
-		SetError(FromUtf8(e.what()));
-	}
+		busy = false;
+		try
+		{
+			if (failure) std::rethrow_exception(failure);
+			session->Open(std::move(*vault));
+			SetError(L"");
+		}
+		catch (const std::exception& e)
+		{
+			SetError(FromUtf8(e.what()));
+		}
+	});
 }

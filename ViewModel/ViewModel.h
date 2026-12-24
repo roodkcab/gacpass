@@ -9,8 +9,9 @@ private:
 	vl::Ptr<CodeBookViewModel> codeBookViewModel;
 
 public:
-	ViewModel(vl::Ptr<Session> session);
+	ViewModel(vl::Ptr<Session> session, vl::Ptr<IClipboard> clipboard = vl::Ptr(new SystemClipboard));
 	void RefreshGoogleCodes(int64_t unixTime);
+	void CheckTime();
 
 	vl::Ptr<gacpass::IRegisterViewModel> GetRegisterViewModel()override;
 	vl::Ptr<gacpass::ILoginViewModel> GetLoginViewModel()override;

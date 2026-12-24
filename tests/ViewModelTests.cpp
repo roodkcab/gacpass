@@ -3,6 +3,7 @@
 #include "ViewModel/CodeBookViewModel.h"
 #include "ViewModel/Code.h"
 #include "ViewModel/ViewModel.h"
+#include <algorithm>
 
 using namespace vl;
 using namespace vl::collections;
@@ -11,12 +12,20 @@ namespace
 {
 	int64_t now = 1000;
 
+	struct FakeClipboard : public Object, public IClipboard
+	{
+		WString text;
+		WString Read()override { return text; }
+		bool Write(const WString& value)override { text = value; return true; }
+	};
+
 	// 注册并登录，走界面用的同一套 ViewModel
 	struct App
 	{
 		TempDir dir;
 		Ptr<Session> session = Ptr(new Session(dir, [] { return now; }));
-		Ptr<ViewModel> viewModel = Ptr(new ViewModel(session));
+		Ptr<FakeClipboard> clipboard = Ptr(new FakeClipboard);
+		Ptr<ViewModel> viewModel = Ptr(new ViewModel(session, clipboard));
 		Ptr<gacpass::IRegisterViewModel> registration = viewModel->GetRegisterViewModel();
 		Ptr<gacpass::ILoginViewModel> login = viewModel->GetLoginViewModel();
 		Ptr<gacpass::ICodeBookViewModel> codeBook = viewModel->GetCodeBookViewModel();
@@ -226,6 +235,197 @@ TEST(Google_code_refreshes_every_period)
 	CHECK_EQ(updates, "1,");
 	app.viewModel->RefreshGoogleCodes(3030);
 	CHECK_EQ(updates, "1,1,");
+}
+
+TEST(Search_and_filter)
+{
+	App app;
+	app.Register(L"Master-1");
+	app.Login(L"Master-1");
+	auto add = [&](const wchar_t* title, const wchar_t* username, const wchar_t* website, gacpass::HostType type)
+	{
+		auto edit = app.codeBook->CreateEditCodeViewModel();
+		edit->GetCode()->SetTitle(title);
+		edit->GetCode()->SetUsername(username);
+		edit->GetCode()->AddReference();
+		auto reference = GetLazyList<Ptr<gacpass::IReference>>(edit->GetCode()->GetReferences()).First();
+		reference->SetType(type);
+		reference->SetContent(website);
+		app.codeBook->AddCode(edit->GetCode());
+		CHECK_EQ(app.codeBook->GetSelectedCode()->GetTitle() == title, true);
+	};
+	add(L"a", L"Lin", L"mail.example.com", gacpass::HostType::Website);
+	add(L"b", L"root", L"203.0.113.24", gacpass::HostType::Server);
+	add(L"c", L"LINDA", L"db.example.net", gacpass::HostType::Database);
+	CHECK_EQ(app.codeBook->GetCount({}), 3);
+	CHECK_EQ(app.codeBook->GetCount({ gacpass::HostType::Server }), 1);
+
+	auto search = [&](const wchar_t* text)
+	{
+		app.codeBook->SetSearch(text);
+		return app.Titles();
+	};
+	CHECK_EQ(search(L"lin"), "a,c,");
+	CHECK_EQ(search(L"EXAMPLE"), "a,c,");
+	CHECK_EQ(search(L"B"), "b,c,");
+	CHECK_EQ(search(L"nothing"), "");
+	CHECK_EQ(app.codeBook->GetSelectedCode().Obj() == nullptr, true);
+	CHECK_EQ(search(L""), "a,b,c,");
+
+	app.codeBook->SetSelectedCode(app.Find(L"a"));
+	app.codeBook->SetFilter({ gacpass::HostType::Database });
+	CHECK_EQ(app.Titles(), "c,");
+	CHECK_EQ(ToUtf8(app.codeBook->GetSelectedCode()->GetTitle()), "c");
+}
+
+TEST(Clipboard_is_cleared)
+{
+	App app;
+	app.Register(L"Master-1");
+	app.Login(L"Master-1");
+	auto after = [&](int64_t seconds)
+	{
+		now += seconds;
+		app.viewModel->CheckTime();
+		return ToUtf8(app.clipboard->text);
+	};
+	CHECK_EQ(app.codeBook->Copy(L"密码"), true);
+	CHECK_EQ(after(30), "密码");
+	CHECK_EQ(after(1), "");
+
+	// 又复制一次，重新计时
+	app.codeBook->Copy(L"one");
+	CHECK_EQ(after(20), "one");
+	app.codeBook->Copy(L"two");
+	CHECK_EQ(after(20), "two");
+	CHECK_EQ(after(11), "");
+
+	// 用户后来复制的内容不动
+	app.codeBook->Copy(L"one");
+	app.clipboard->text = L"other";
+	CHECK_EQ(after(31), "other");
+	app.codeBook->Copy(L"one");
+	app.clipboard->text = L"other";
+	app.codeBook->Lock();
+	CHECK_EQ(ToUtf8(app.clipboard->text), "other");
+
+	// 锁定时立即清空，退出时也走锁定
+	app.Login(L"Master-1");
+	app.codeBook->Copy(L"one");
+	app.codeBook->Lock();
+	CHECK_EQ(ToUtf8(app.clipboard->text), "");
+}
+
+TEST(Remove_can_be_undone)
+{
+	App app;
+	app.Register(L"Master-1");
+	app.Login(L"Master-1");
+	app.Add(L"a", L"a.example.com");
+	app.Add(L"b", L"b.example.com");
+	app.Add(L"c", L"c.example.com");
+	auto versions = [&] { return app.session->GetVault().VersionsSince({}).size(); };
+	auto stored = [&] { return app.session->GetVault().List().size(); };
+	auto before = versions();
+
+	// 撤销之前不写库，撤销后全部版本不变
+	app.codeBook->SetSelectedCode(app.Find(L"b"));
+	app.codeBook->RemoveCode(app.Find(L"b"));
+	CHECK_EQ(app.Titles(), "a,c,");
+	CHECK_EQ(app.codeBook->GetCount({}), 2);
+	CHECK_EQ(ToUtf8(app.codeBook->GetSelectedCode()->GetTitle()), "c");
+	now += 6;
+	app.viewModel->CheckTime();
+	CHECK_EQ(versions(), before);
+	app.codeBook->UndoRemove();
+	CHECK_EQ(app.Titles(), "a,b,c,");
+	CHECK_EQ(ToUtf8(app.codeBook->GetSelectedCode()->GetTitle()), "b");
+	CHECK_EQ(ToUtf8(app.Find(L"b")->GetPassword()), "密码🔑");
+	CHECK_EQ(app.Find(L"b")->GetReferences()->GetCount(), 1);
+	now += 100;
+	app.viewModel->CheckTime();
+	CHECK_EQ(versions(), before);
+	CHECK_EQ(stored(), 3u);
+
+	// 过了 6 秒真正删除，撤销无效
+	app.codeBook->RemoveCode(app.Find(L"b"));
+	now += 7;
+	app.viewModel->CheckTime();
+	CHECK_EQ(stored(), 2u);
+	app.codeBook->UndoRemove();
+	CHECK_EQ(app.Titles(), "a,c,");
+
+	// 接着删下一条时，前一条立即删除，只能撤销最后一条
+	app.codeBook->RemoveCode(app.Find(L"a"));
+	app.codeBook->RemoveCode(app.Find(L"c"));
+	CHECK_EQ(stored(), 1u);
+	app.codeBook->UndoRemove();
+	CHECK_EQ(app.Titles(), "c,");
+
+	// 锁定时删除，退出时也走锁定
+	app.codeBook->RemoveCode(app.Find(L"c"));
+	app.codeBook->Lock();
+	app.Login(L"Master-1");
+	CHECK_EQ(stored(), 0u);
+}
+
+TEST(Generator_range)
+{
+	App app;
+	app.Register(L"Master-1");
+	app.Login(L"Master-1");
+	auto edit = app.codeBook->CreateEditCodeViewModel();
+	CHECK_EQ(ToUtf8(edit->GetCode()->GetPassword()), "");
+	auto check = [&](vint length, vint special, size_t expectedLength, vint expectedSpecial)
+	{
+		auto password = ToUtf8(edit->GeneratePassword(length, special));
+		CHECK_EQ(password.size(), expectedLength);
+		CHECK_EQ(std::count_if(password.begin(), password.end(), [](unsigned char c) { return !isalnum(c); }), expectedSpecial);
+	};
+	check(8, 0, 8, 0);
+	check(8, 8, 8, 8);
+	check(40, 8, 40, 8);
+	check(7, -1, 8, 0);
+	check(41, 9, 40, 8);
+	CHECK_EQ(edit->GetStrength(20, 0), 119);
+	CHECK_EQ(edit->GetStrength(20, 3), 114);
+}
+
+TEST(History_names_changed_fields)
+{
+	App app;
+	app.Register(L"Master-1");
+	app.Login(L"Master-1");
+	app.Add(L"other", L"other.example.com");
+	app.Add(L"a", L"a.example.com");
+	auto id = ToUtf8(app.Find(L"a")->GetId());
+	auto reference = GetLazyList<Ptr<gacpass::IReference>>(app.Find(L"a")->GetReferences()).First();
+	auto created = app.codeBook->GetHistory(app.Find(L"a"));
+	CHECK_EQ(created.size(), 1u);
+	CHECK_EQ(created[0].text, "新增");
+	CHECK_EQ(created[0].local, true);
+
+	// 相隔很久的修改，一部分来自另一台设备
+	int64_t start = created[0].time;
+	auto change = [&](RecordKind kind, const std::string& record, const char* name, const char* value, int minutes, const char* device)
+	{
+		app.session->GetVault().Merge({ { kind, record, name, value, (start + minutes * 60000) << 16, device } });
+	};
+	change(RecordKind::Entry, id, "password", "new secret", 10, "other");
+	change(RecordKind::Entry, id, "username", "user", 10, "other");
+	change(RecordKind::Entry, id, "title", "a2", 20, "other");
+	change(RecordKind::Entry, id, "google_key", "KEY", 30, "other");
+	change(RecordKind::Entry, id, "google_key", "KEY2", 40, "other");
+	change(RecordKind::Entry, id, "google_key", "", 50, "other");
+	change(RecordKind::Reference, ToUtf8(reference->GetId()), "content", "b.example.com", 60, "other");
+	change(RecordKind::Reference, ToUtf8(reference->GetId()), "", "", 70, "other");
+	app.session->DataChanged();
+	std::string text;
+	for (auto& item : app.codeBook->GetHistory(app.Find(L"a2")))
+	{
+		text += std::to_string((item.time - start) / 60000) + item.text + (item.local ? "（本机）" : "") + ";";
+	}
+	CHECK_EQ(text, "70移除了网址;60修改了网址;50移除了验证码;40更换了验证码;30添加了验证码;20修改了名称;10更换了密码、修改了用户名;0新增（本机）;");
 }
 
 // GacUI 要求程序提供这个入口，测试不启动界面

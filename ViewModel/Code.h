@@ -47,7 +47,6 @@ public:
 	void SetUsername(const vl::WString& value)override;
 	vl::WString GetPassword()override;
 	void SetPassword(const vl::WString& value)override;
-	vl::WString GetHidePassword()override;
 	vl::WString GetGoogleKey()override;
 	void SetGoogleKey(const vl::WString& value)override;
 	vl::WString GetGoogleCode()override;

@@ -112,11 +112,6 @@ void Code::SetPassword(const WString& value)
 	password = value;
 }
 
-WString Code::GetHidePassword()
-{
-	return L"***";
-}
-
 WString Code::GetGoogleKey()
 {
 	return googleKey;

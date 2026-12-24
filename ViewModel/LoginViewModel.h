@@ -7,6 +7,7 @@ private:
 	vl::Ptr<Session> session;
 	vl::WString password;
 	vl::WString error;
+	bool busy = false;
 
 	void SetError(const vl::WString& value);
 

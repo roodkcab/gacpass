@@ -24,6 +24,7 @@ private:
 	vl::WString password;
 	vl::WString confirmPassword;
 	vl::WString error;
+	bool busy = false;
 
 public:
 	RegisterViewModel(vl::Ptr<Session> _session);

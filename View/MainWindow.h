@@ -1,0 +1,67 @@
+#pragma once
+#include "DevicePage.h"
+#include "EditPage.h"
+#include "LockPage.h"
+#include "SettingsPage.h"
+#include "Silk.h"
+#include "Toast.h"
+#include "VaultPage.h"
+
+namespace view
+{
+	// 注册只含本程序用到的几个控件的主题。窗口用系统标题栏
+	void RegisterTheme();
+
+	// 唯一的窗口：锁屏、分类栏和主面板
+	class MainWindow : public vl::presentation::controls::GuiWindow
+	{
+	public:
+		// dataDir 里保存深浅色的选择
+		MainWindow(vl::Ptr<gacpass::IViewModel> viewModel, const std::filesystem::path& _dataDir);
+		~MainWindow();
+
+	private:
+		enum class Phase { Locked, Waiting, Opening, Open };
+
+		void Update(double now);
+		// 用当前的布局开始「抽丝成形」
+		void StartOpening();
+		void Submit(const vl::WString& password, const vl::WString& confirm);
+		void SubmitFailed(const vl::WString& message);
+		void Lock();
+		void Pick(int item);
+		void ToggleTheme();
+
+		void Build();
+		void BuildTop();
+		void BuildNav(double alpha);
+		void BuildPages(double alpha);
+		Rect GetPanel() const;
+		Point GetCenter() const;
+		Point GetCorner() const;
+
+		vl::Ptr<gacpass::IRegisterViewModel> registration;
+		vl::Ptr<gacpass::ILoginViewModel> login;
+		vl::Ptr<gacpass::ICodeBookViewModel> codeBook;
+		std::filesystem::path dataDir;
+		bool dark;
+
+		Ui ui;
+		Toast toast;
+		LockPage lockPage;
+		VaultPage vault;
+		EditPage edit;
+		DevicePage devices;
+		SettingsPage settings;
+		Silk silk;
+
+		Phase phase = Phase::Locked;
+		bool loginChanged = false;	// 解锁或锁定了，下一帧处理
+		bool changed = false;		// 条目变了，下一帧重新加载
+		double silkTime = 0;
+		Rect openingWindow;			// 开锁动画开始时的窗口大小
+		// 分类栏的内容，锁定后淡出时仍要用
+		vl::vint counts[5] = {};
+		int filter = 0;
+	};
+}

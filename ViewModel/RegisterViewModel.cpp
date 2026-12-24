@@ -22,7 +22,6 @@ WString PasswordRule::Check(const WString& password)
 	}
 	if (!lowerCase.Match(password) || !upperCase.Match(password) || !number.Match(password))
 	{
-		// macOS 上的标签不会自动折行，长提示要自己断行
 		return L"Password should contains at least\none lower case letter, one upper\ncase letter and one digit.";
 	}
 	return L"";
@@ -95,16 +94,27 @@ WString RegisterViewModel::GetError()
 
 void RegisterViewModel::Register()
 {
-	if (GetPasswordError() != L"" || GetConfirmPasswordError() != L"") return;
-	try
+	if (busy || GetPasswordError() != L"" || GetConfirmPasswordError() != L"") return;
+	busy = true;
+	session->Run([dir = session->GetDir(), password = ToUtf8(password)]
 	{
-		Vault::Create(session->GetDir(), ToUtf8(password));
-		error = L"";
-		MainPasswordSetChanged();
-	}
-	catch (const std::exception& e)
+		Vault::Create(dir, password);
+	},
+	[this](std::exception_ptr failure)
 	{
-		error = FromUtf8(e.what());
-	}
-	ErrorChanged();
+		busy = false;
+		try
+		{
+			if (failure) std::rethrow_exception(failure);
+			error = L"";
+			SetPassword(L"");
+			SetConfirmPassword(L"");
+			MainPasswordSetChanged();
+		}
+		catch (const std::exception& e)
+		{
+			error = FromUtf8(e.what());
+		}
+		ErrorChanged();
+	});
 }

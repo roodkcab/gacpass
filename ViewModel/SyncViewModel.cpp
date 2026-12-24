@@ -142,11 +142,7 @@ Ptr<gacpass::ISyncDevice> SyncViewModel::GetSelectedDevice()
 
 void SyncViewModel::SetSelectedDevice(Ptr<gacpass::ISyncDevice> value)
 {
-	if (selectedDevice != value)
-	{
-		selectedDevice = value;
-		SelectedDeviceChanged();
-	}
+	selectedDevice = value;
 }
 
 void SyncViewModel::RemoveDevice()

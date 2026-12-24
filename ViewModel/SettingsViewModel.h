@@ -12,6 +12,8 @@ private:
 	vl::WString confirmPassword;
 	vl::WString autoLockMinutes;
 	vl::WString message;
+	bool busy = false;
+	std::shared_ptr<bool> alive = std::make_shared<bool>(true);
 
 	void SetMessage(const vl::WString& value);
 
@@ -27,6 +29,6 @@ public:
 	vl::WString GetAutoLockMinutes()override;
 	void SetAutoLockMinutes(const vl::WString& value)override;
 	vl::WString GetMessage()override;
-	bool ChangePassword()override;
+	void ChangePassword()override;
 	void SaveAutoLock()override;
 };

@@ -1,16 +1,17 @@
 #include "Cli.h"
-#include "GacPass.h"
 #include "Platform.h"
 #include "ViewModel/BrowserRequest.h"
+#include "View/MainWindow.h"
 #include "ViewModel/ViewModel.h"
 #include "bridge/BridgeServer.h"
-#include "Skins/DarkSkin/DarkSkin.h"
 #include <ctime>
+#include <future>
 #include <iostream>
 #include <sys/resource.h>
 #include <sys/stat.h>
 
 #ifdef __APPLE__
+#include <mach-o/dyld.h>
 #include "NativeWindow/OSX/CoreGraphics/CoreGraphicsApp.h"
 #else
 #include "Renderers/WGacRenderer.h"
@@ -20,24 +21,57 @@ using namespace vl;
 using namespace vl::presentation;
 using namespace vl::presentation::controls;
 
-class DefaultSkinPlugin : public Object, public IGuiPlugin
+class ThemePlugin : public Object, public IGuiPlugin
 {
 public:
-	GUI_PLUGIN_NAME(Custom_DefaultSkinPlugin)
+	GUI_PLUGIN_NAME(GacPass_Theme)
 	{
-		GUI_PLUGIN_DEPEND(GacGen_DarkSkinResourceLoader);
 	}
 
 	void Load(bool, bool controllerRelatedPlugins)override
 	{
-		if (controllerRelatedPlugins) theme::RegisterTheme(Ptr(new darkskin::Theme));
+		if (controllerRelatedPlugins) view::RegisterTheme();
 	}
 
 	void Unload(bool, bool)override
 	{
 	}
 };
-GUI_REGISTER_PLUGIN(DefaultSkinPlugin)
+GUI_REGISTER_PLUGIN(ThemePlugin)
+
+// 在后台线程执行，完成后由界面线程的定时器收尾
+class BackgroundTasks : public Object
+{
+private:
+	struct Task
+	{
+		std::future<void> work;
+		std::function<void()> done;
+	};
+	std::vector<Task> tasks;
+
+public:
+	void Run(std::function<void()> work, std::function<void()> done)
+	{
+		tasks.push_back({ std::async(std::launch::async, std::move(work)), std::move(done) });
+	}
+
+	void Poll()
+	{
+		for (size_t i = 0; i < tasks.size();)
+		{
+			if (tasks[i].work.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+			{
+				i++;
+				continue;
+			}
+			auto task = std::move(tasks[i]);
+			tasks.erase(tasks.begin() + i);
+			task.work.get();
+			task.done();
+		}
+	}
+};
 
 // 所有窗口的键盘和鼠标输入都算活动；定时检查空闲时间、刷新验证码、处理浏览器请求
 class ActivityMonitor : public Object, public INativeControllerListener, public INativeWindowListener
@@ -45,13 +79,15 @@ class ActivityMonitor : public Object, public INativeControllerListener, public 
 private:
 	Ptr<Session> session;
 	Ptr<ViewModel> viewModel;
+	Ptr<BackgroundTasks> tasks;
 	std::unique_ptr<BridgeServer> bridge;
 	int64_t lastCheck = 0;
 
 public:
-	ActivityMonitor(Ptr<Session> _session, Ptr<ViewModel> _viewModel, std::unique_ptr<BridgeServer> _bridge)
+	ActivityMonitor(Ptr<Session> _session, Ptr<ViewModel> _viewModel, Ptr<BackgroundTasks> _tasks, std::unique_ptr<BridgeServer> _bridge)
 		: session(_session)
 		, viewModel(_viewModel)
+		, tasks(_tasks)
 		, bridge(std::move(_bridge))
 	{
 		GetCurrentController()->CallbackService()->InstallListener(this);
@@ -74,6 +110,7 @@ public:
 
 	void GlobalTimer()override
 	{
+		tasks->Poll();
 		session->PollSync();
 		if (bridge) bridge->Poll();
 		int64_t now = MonotonicSeconds();
@@ -81,6 +118,7 @@ public:
 		lastCheck = now;
 		session->CheckIdle();
 		viewModel->RefreshGoogleCodes(time(nullptr));
+		viewModel->CheckTime();
 	}
 
 	void MouseDown(NativeMouseButton, const NativeWindowMouseInfo&)override { session->NotifyActivity(); }
@@ -95,6 +133,20 @@ public:
 namespace
 {
 	std::filesystem::path dataDir;
+
+	// 安装后在 share 或 GacPass.app 的 Resources 里，直接运行编译结果时在程序旁边
+	std::filesystem::path GetFontDir()
+	{
+#ifdef __APPLE__
+		char path[PATH_MAX];
+		uint32_t size = sizeof(path);
+		if (_NSGetExecutablePath(path, &size)) return {};
+		return std::filesystem::path(path).parent_path() / "../Resources/fonts";
+#else
+		auto dir = std::filesystem::read_symlink("/proc/self/exe").parent_path();
+		return std::filesystem::exists(dir / "fonts") ? dir / "fonts" : dir / "../share/gacpass/fonts";
+#endif
+	}
 
 	// 浏览器连不上时不影响主程序使用
 	std::unique_ptr<BridgeServer> StartBridge(Ptr<Session> session)
@@ -116,14 +168,20 @@ namespace
 
 void GuiMain()
 {
-	auto session = Ptr(new Session(dataDir, MonotonicSeconds));
+	if (!view::Canvas::LoadFonts(GetFontDir()))
+	{
+		std::cerr << "Cannot load the bundled fonts, using system fonts instead.\n";
+	}
+	auto tasks = Ptr(new BackgroundTasks);
+	auto session = Ptr(new Session(dataDir, MonotonicSeconds, [tasks](auto work, auto done) { tasks->Run(work, done); }));
 	auto viewModel = Ptr(new ViewModel(session));
-	ActivityMonitor monitor(session, viewModel, StartBridge(session));
+	ActivityMonitor monitor(session, viewModel, tasks, StartBridge(session));
 
-	gacpass::MainWindow window(viewModel);
-	window.ForceCalculateSizeImmediately();
+	view::MainWindow window(viewModel, dataDir);
 	window.MoveToScreenCenter();
 	GetApplication()->Run(&window);
+	// 提交还能撤销的删除，清掉剪贴板里的密码
+	session->Lock();
 }
 
 int main(int argc, char** argv)

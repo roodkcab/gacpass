@@ -1,8 +1,9 @@
 #include "Session.h"
 
-Session::Session(const std::filesystem::path& _dir, Clock _clock)
+Session::Session(const std::filesystem::path& _dir, Clock _clock, Background _background)
 	: dir(_dir)
 	, clock(_clock)
+	, background(std::move(_background))
 {
 }
 
@@ -18,9 +19,39 @@ SyncEngine& Session::GetSync()
 	return *sync;
 }
 
+void Session::Run(std::function<void()> work, std::function<void(std::exception_ptr)> done)
+{
+	auto error = std::make_shared<std::exception_ptr>();
+	auto guarded = [work = std::move(work), error]
+	{
+		try
+		{
+			work();
+		}
+		catch (...)
+		{
+			*error = std::current_exception();
+		}
+	};
+	auto finish = [done = std::move(done), error] { done(*error); };
+	if (background)
+	{
+		background(guarded, finish);
+	}
+	else
+	{
+		guarded();
+		finish();
+	}
+}
+
 void Session::Unlock(const std::string& password)
 {
-	auto unlocked = Vault::Unlock(dir, password);
+	Open(Vault::Unlock(dir, password));
+}
+
+void Session::Open(std::unique_ptr<Vault> unlocked)
+{
 	autoLockSeconds = unlocked->GetAutoLockMinutes() * 60;
 	sync = std::make_unique<SyncEngine>(*unlocked, clock);
 	vault = std::move(unlocked);
@@ -31,6 +62,7 @@ void Session::Unlock(const std::string& password)
 void Session::Lock()
 {
 	if (!vault) return;
+	Locking();
 	// 先断开全部连接、停止监听
 	sync.reset();
 	vault.reset();

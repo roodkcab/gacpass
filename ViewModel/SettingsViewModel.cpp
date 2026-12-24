@@ -12,6 +12,7 @@ SettingsViewModel::SettingsViewModel(Ptr<Session> _session)
 
 SettingsViewModel::~SettingsViewModel()
 {
+	*alive = false;
 	session->StateChanged.Remove(stateChangedHandler);
 }
 
@@ -66,23 +67,36 @@ void SettingsViewModel::SetMessage(const WString& value)
 	MessageChanged();
 }
 
-bool SettingsViewModel::ChangePassword()
+void SettingsViewModel::ChangePassword()
 {
+	if (busy) return;
 	auto error = rule.Check(newPassword);
 	if (error == L"") error = rule.CheckConfirm(newPassword, confirmPassword);
-	if (error == L"")
+	if (error != L"")
 	{
+		SetMessage(error);
+		return;
+	}
+	busy = true;
+	session->Run([dir = session->GetDir(), current = ToUtf8(currentPassword), next = ToUtf8(newPassword)]
+	{
+		Vault::ChangePassword(dir, current, next);
+	},
+	[this, alive = alive](std::exception_ptr failure)
+	{
+		// 派生期间页面可能已经关掉
+		if (!*alive) return;
+		busy = false;
 		try
 		{
-			Vault::ChangePassword(session->GetDir(), ToUtf8(currentPassword), ToUtf8(newPassword));
+			if (failure) std::rethrow_exception(failure);
+			SetMessage(L"Password changed.");
 		}
 		catch (const std::exception& e)
 		{
-			error = FromUtf8(e.what());
+			SetMessage(FromUtf8(e.what()));
 		}
-	}
-	SetMessage(error == L"" ? WString(L"Password changed.") : error);
-	return error == L"";
+	});
 }
 
 void SettingsViewModel::SaveAutoLock()

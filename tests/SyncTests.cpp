@@ -1034,6 +1034,44 @@ TEST(Sync_view_model)
 	CHECK_EQ(ToUtf8(codeBook->GetSyncStatus()), "");
 }
 
+TEST(Remove_undone_while_syncing)
+{
+	Node a, b;
+	auto main = Ptr(new ViewModel(a.session));
+	auto codeBook = main->GetCodeBookViewModel();
+	a.Enable();
+	b.Enable();
+	PairNodes(b, a);
+	auto id = AddEntry(a.Data(), "a", "a.example.com");
+	Edit(a.Data(), id, [](Entry& entry) { entry.password = "second"; });
+	PUMP_UNTIL(Describe(b.Data()) == "a/user/second/a.example.com;" && Dump(a.Data()) == Dump(b.Data()), &a, &b);
+	a.session->DataChanged();
+	auto find = [&] { return GetLazyList<Ptr<gacpass::ICode>>(codeBook->GetCodes()).First(); };
+
+	// 撤销前对方看不到删除，期间收到的改动也不丢
+	auto before = Dump(a.Data());
+	codeBook->RemoveCode(find());
+	CHECK_EQ(codeBook->GetCodes()->GetCount(), 0);
+	PumpFor({ &a, &b }, 300);
+	CHECK_EQ(Dump(b.Data()) == before, true);
+	Edit(b.Data(), id, [](Entry& entry) { entry.username = "from b"; });
+	PUMP_UNTIL(Describe(a.Data()) == "a/from b/second/a.example.com;", &a, &b);
+	CHECK_EQ(codeBook->GetCodes()->GetCount(), 0);
+	codeBook->UndoRemove();
+	CHECK_EQ(ToUtf8(find()->GetUsername()), "from b");
+	now += 100;
+	main->CheckTime();
+	PumpFor({ &a, &b }, 300);
+	CHECK_EQ(Describe(b.Data()), "a/from b/second/a.example.com;");
+	CHECK_EQ(Dump(a.Data()) == Dump(b.Data()), true);
+
+	// 不撤销，过了 6 秒两边都删除
+	codeBook->RemoveCode(find());
+	now += 7;
+	main->CheckTime();
+	PUMP_UNTIL(Describe(b.Data()) == "" && Dump(a.Data()) == Dump(b.Data()), &a, &b);
+}
+
 // GacUI 要求程序提供这个入口，测试不启动界面
 void GuiMain()
 {

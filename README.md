@@ -3,7 +3,11 @@
 GacPass是一个本地密码管理工具。
 使用简单方便，支持增/删/改，以及通过website搜索。
 当新增密码时，您可以方便的通过密码生成器生成复杂密码。
-双击密码本列表中一行即可复制密码到剪贴板。
+双击列表中一行，或在搜索框里用上下键选中后按回车，即可复制密码到剪贴板。
+
+- 复制的内容 30 秒后从剪贴板清除，锁定和退出时立即清除；期间剪贴板被换成别的内容时不会动它。
+- 删除后 6 秒内可以撤销，过后才真正删除并同步到其他设备。锁定或退出时，等待撤销的删除立即生效。
+- 左下角可以切换深色和浅色、锁定、打开设置。
 
 ### 构建
 支持 macOS（Apple Silicon）和 Linux（Wayland）。需要 CMake 3.25 以上，首次构建会联网下载 SQLite3MultipleCiphers（macOS 还会下载并编译 OpenSSL）。
@@ -24,7 +28,7 @@ ctest --test-dir build --output-on-failure
 cmake --install build --prefix ~/.local
 ```
 
-`UI/Source` 由 GacGen 根据 `UI/Resource.xml` 生成，修改 `UI/*.xml` 后需要用 [Release](https://github.com/vczh-libraries/Release) 中的 GacGen 重新生成，版本见 `ThirdParty/README.md`。
+界面代码在 `View/`，颜色只在 `View/Theme.cpp` 里定义。
 
 Windows 工程（`Gacpass.sln` 等）仅保留，不再维护，不保证能编译。
 
@@ -32,8 +36,9 @@ Windows 工程（`Gacpass.sln` 等）仅保留，不再维护，不保证能编�
 数据目录：macOS 为 `~/Library/Application Support/GacPass`，Linux 为 `${XDG_DATA_HOME:-~/.local/share}/GacPass`，可用环境变量 `GACPASS_HOME` 指定。
 - `gacpass.db`：整库加密的数据库
 - `vault.json`：用主密码加密的数据密钥，两个文件必须一起备份
+- `theme`：选用的深色或浅色主题
 
-忘记主密码无法找回数据。空闲 10 分钟自动锁定，可在 Settings 中修改。旧版本创建的保险库可以直接打开，不需要迁移。
+忘记主密码无法找回数据。空闲 10 分钟自动锁定，可在设置中修改。旧版本创建的保险库可以直接打开，不需要迁移。
 
 ### 导入旧版数据库
 先关闭 GacPass。旧库只读打开，旧的登录密码成为新的主密码；已有保险库时拒绝导入。
@@ -47,9 +52,9 @@ macOS 上的程序路径是 `GacPass.app/Contents/MacOS/GacPass`。
 ### 多设备同步
 设备之间直接同步，不经过服务器。每台设备有自己的保险库和主密码，两端都解锁时才会同步。
 
-1. 两台设备都打开 Sync 窗口，勾选“Sync with my other devices”。默认监听 TCP 端口 21847，防火墙要放行。macOS 询问是否允许访问本地网络时选择允许。
-2. 一台点“Wait for Pairing”，另一台填入它的地址（如 `192.0.2.1:21847`）后点“Pair”。
-3. 两端显示的 6 位短码一致时，才在两端都点“Codes Match”。
+1. 两台设备都打开“设备”页，打开“同步”开关。默认监听 TCP 端口 21847，防火墙要放行。macOS 询问是否允许访问本地网络时选择允许。
+2. 一台点“等对方连接这台电脑”，另一台填入它的地址（如 `192.0.2.1:21847`）后点“连接”。
+3. 两端显示的 6 位短码一致时，才在两端都点“两边一致”。
 
 配对后自动同步，断线后每 10 秒重连一次。需要知道的行为：
 - 地址只能填数字 IP，不支持域名。只有填地址的一端会主动连接；对方 IP 变了，重新配对一次即可更新。
@@ -82,7 +87,6 @@ GacPass 解锁后，在登录页按 Ctrl+Y（macOS 为 Command+Y）或点插件�
 
 ### 已知限制
 - macOS 只支持 Apple Silicon，Linux 只支持 Wayland。
-- Linux 上弹出菜单的位置按第一个显示器计算，多显示器或非整数缩放时，菜单可能在下方放得下时也弹到上方。
 
 ### 路线图
 - [x] 设置主密码/登录验证
@@ -99,14 +103,18 @@ GacPass 解锁后，在登录页按 Ctrl+Y（macOS 为 Command+Y）或点插件�
 - [x] Linux
 - [ ] iOS/Android
 - [ ] 多语言
-- [ ] ui
+- [x] ui
 - [x] 多设备同步
 
 # GacPass
 GacPass is a local password management software for macOS and Linux.
 GacPass associates one website and one password as an entry, allowing to be added/removed/edited and search by website.
 When adding password, one can easily generate complex code using code generator.
-Copying a password is as simple as double clicking an entry.
+Copying a password is as simple as double clicking an entry, or selecting it with the arrow keys in the search box and pressing Enter.
+
+- Copied text is cleared from the clipboard after 30 seconds, and immediately when locking or quitting, unless something else has been copied since.
+- Deleting an entry can be undone for 6 seconds; only then is it really deleted and synced. Locking or quitting completes a pending deletion at once.
+- The buttons at the bottom left switch between the dark and light theme, lock the vault and open the settings.
 
 ### Building
 macOS (Apple Silicon) and Linux (Wayland) are supported. CMake 3.25 or later is required. The first build downloads SQLite3MultipleCiphers (and builds OpenSSL on macOS).
@@ -127,7 +135,7 @@ ctest --test-dir build --output-on-failure
 cmake --install build --prefix ~/.local
 ```
 
-`UI/Source` is generated from `UI/Resource.xml` by GacGen in [Release](https://github.com/vczh-libraries/Release). Regenerate it after changing `UI/*.xml`; see `ThirdParty/README.md` for the version.
+The user interface is in `View/`; colors are defined only in `View/Theme.cpp`. It is available in Chinese only.
 
 The Windows project files (`Gacpass.sln` etc.) are kept but no longer maintained.
 
@@ -135,8 +143,9 @@ The Windows project files (`Gacpass.sln` etc.) are kept but no longer maintained
 Data directory: `~/Library/Application Support/GacPass` on macOS, `${XDG_DATA_HOME:-~/.local/share}/GacPass` on Linux, or `GACPASS_HOME` if set.
 - `gacpass.db`: the fully encrypted database
 - `vault.json`: the data key encrypted by the master password; always back up both files together
+- `theme`: the chosen dark or light theme
 
-Data cannot be recovered without the master password. The vault locks after 10 idle minutes, which can be changed in Settings. Vaults created by earlier versions open directly, without migration.
+Data cannot be recovered without the master password. The vault locks after 10 idle minutes, which can be changed in the settings (设置). Vaults created by earlier versions open directly, without migration.
 
 ### Importing an old database
 Close GacPass first. The old database is opened read-only and its login password becomes the new master password. Importing is refused if a vault already exists.
@@ -150,9 +159,9 @@ On macOS the program is `GacPass.app/Contents/MacOS/GacPass`.
 ### Syncing devices
 Devices sync directly with each other, without a server. Each device has its own vault and master password, and syncing happens only while both are unlocked.
 
-1. Open the Sync window on both devices and check "Sync with my other devices". The default TCP port is 21847, which firewalls must allow. If macOS asks for access to the local network, allow it.
-2. Click "Wait for Pairing" on one device. On the other, enter the address of the first one (like `192.0.2.1:21847`) and click "Pair".
-3. Click "Codes Match" on both devices only if both show the same 6-digit code.
+1. Open the devices page (设备) on both devices and turn on syncing (同步). The default TCP port is 21847, which firewalls must allow. If macOS asks for access to the local network, allow it.
+2. Click "等对方连接这台电脑" (wait for the other device) on one device. On the other, enter the address of the first one (like `192.0.2.1:21847`) and click "连接" (connect).
+3. Click "两边一致" (codes match, pair) on both devices only if both show the same 6-digit code.
 
 Paired devices sync automatically and reconnect every 10 seconds after a disconnection. Good to know:
 - Addresses must be numeric IPs; host names are not supported. Only the device on which the address was entered connects actively. Pair again if the IP of the other device changes.
@@ -185,7 +194,6 @@ With GacPass unlocked, press Ctrl+Y (Command+Y on macOS) or click the extension 
 
 ### Known limitations
 - Only Apple Silicon is supported on macOS, and only Wayland on Linux.
-- On Linux, popup menus are positioned for the first monitor. With several monitors or fractional scaling, a menu may open above its control even if there is room below.
 
 ### Roadmap
 - [x] register/login
@@ -202,7 +210,6 @@ With GacPass unlocked, press Ctrl+Y (Command+Y on macOS) or click the extension 
 - [x] Linux
 - [ ] iOS/Android
 - [ ] multi language
-- [ ] ui
+- [x] ui
 - [x] sync on multiple device
 
-![gacpas](https://user-images.githubusercontent.com/1700820/89509953-89b38800-d802-11ea-9aec-39b655940736.gif)

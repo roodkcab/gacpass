@@ -1,0 +1,247 @@
+#include "Canvas.h"
+#include "Utf8.h"
+#import <Cocoa/Cocoa.h>
+#import <CoreText/CoreText.h>
+#include <map>
+#include <tuple>
+
+using namespace vl;
+using namespace view;
+
+namespace
+{
+	struct Line
+	{
+		CTLineRef line = nullptr;
+		double width = 0;
+		bool used = true;
+	};
+
+	CGColorRef MakeColor(const Color& color, double alpha)
+	{
+		static CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+		CGFloat components[] = { color.r, color.g, color.b, color.a * alpha };
+		return CGColorCreate(space, components);
+	}
+
+	void AddPath(CGContextRef context, const Path& path)
+	{
+		CGContextBeginPath(context);
+		for (auto& [type, p] : path.commands)
+		{
+			switch (type)
+			{
+			case 'M': CGContextMoveToPoint(context, p[0].x, p[0].y); break;
+			case 'L': CGContextAddLineToPoint(context, p[0].x, p[0].y); break;
+			case 'C': CGContextAddCurveToPoint(context, p[0].x, p[0].y, p[1].x, p[1].y, p[2].x, p[2].y); break;
+			case 'Z': CGContextClosePath(context); break;
+			}
+		}
+	}
+}
+
+struct Canvas::Impl
+{
+	using Key = std::tuple<std::string, Font, double, double, double>;
+
+	CGContextRef context = nullptr;
+	std::map<std::pair<Font, double>, CTFontRef> fonts;
+	// 只留上一帧用到的，不再显示的文字随即释放
+	std::map<Key, Line> lines;
+
+	~Impl()
+	{
+		for (auto& [key, line] : lines) CFRelease(line.line);
+		for (auto& [key, font] : fonts) CFRelease(font);
+	}
+
+	CTFontRef GetFont(Font font, double size)
+	{
+		auto& result = fonts[{ font, size }];
+		if (!result)
+		{
+			static const CFStringRef Names[] = { CFSTR("Geist-Regular"), CFSTR("Geist-Medium"), CFSTR("Geist-SemiBold"), CFSTR("GeistMono-Regular"), CFSTR("GeistMono-Medium") };
+			result = CTFontCreateWithName(Names[static_cast<int>(font)], size, nullptr);
+		}
+		return result;
+	}
+
+	CTLineRef CreateLine(NSString* text, const TextStyle& style)
+	{
+		NSDictionary* attributes = @{
+			(__bridge id)kCTFontAttributeName: (__bridge id)GetFont(style.font, style.size),
+			(__bridge id)kCTForegroundColorFromContextAttributeName: @YES,
+			(__bridge id)kCTKernAttributeName: @(style.spacing * style.size),
+		};
+		auto string = CFAttributedStringCreate(nullptr, (__bridge CFStringRef)text, (__bridge CFDictionaryRef)attributes);
+		auto line = CTLineCreateWithAttributedString(string);
+		CFRelease(string);
+		return line;
+	}
+
+	Line& Get(const WString& text, const TextStyle& style, double maxWidth)
+	{
+		auto [item, isNew] = lines.try_emplace(Key{ ToUtf8(text), style.font, style.size, style.spacing, maxWidth });
+		auto& result = item->second;
+		result.used = true;
+		if (!isNew) return result;
+		@autoreleasepool
+		{
+			auto& utf8 = std::get<0>(item->first);
+			NSString* string = [[NSString alloc] initWithBytes:utf8.data() length:utf8.size() encoding:NSUTF8StringEncoding];
+			result.line = CreateLine(string ? string : @"", style);
+#if !__has_feature(objc_arc)
+			[string release];
+#endif
+			result.width = CTLineGetTypographicBounds(result.line, nullptr, nullptr, nullptr);
+			if (result.width > maxWidth)
+			{
+				auto token = CreateLine(@"…", style);
+				auto truncated = CTLineCreateTruncatedLine(result.line, maxWidth, kCTLineTruncationEnd, token);
+				CFRelease(token);
+				// 窄得连省略号都放不下时什么也不画
+				CFRelease(result.line);
+				result.line = truncated ? truncated : CreateLine(@"", style);
+				result.width = maxWidth;
+			}
+		}
+		return result;
+	}
+
+	void SetFill(const Color& color, double alpha)
+	{
+		auto value = MakeColor(color, alpha);
+		CGContextSetFillColorWithColor(context, value);
+		CGColorRelease(value);
+	}
+};
+
+Canvas::Canvas()
+	: impl(std::make_unique<Impl>())
+{
+}
+
+Canvas::~Canvas() = default;
+
+bool Canvas::LoadFonts(const std::filesystem::path& dir)
+{
+	for (auto name : { "Geist-Regular.ttf", "Geist-Medium.ttf", "Geist-SemiBold.ttf", "GeistMono-Regular.ttf", "GeistMono-Medium.ttf" })
+	{
+		auto path = (dir / name).string();
+		auto url = CFURLCreateFromFileSystemRepresentation(nullptr, reinterpret_cast<const UInt8*>(path.data()), path.size(), false);
+		bool loaded = CTFontManagerRegisterFontsForURL(url, kCTFontManagerScopeProcess, nullptr);
+		CFRelease(url);
+		if (!loaded) return false;
+	}
+	return true;
+}
+
+void Canvas::Begin(void* context)
+{
+	impl->context = static_cast<CGContextRef>(context);
+}
+
+void Canvas::End()
+{
+	impl->context = nullptr;
+	std::erase_if(impl->lines, [](auto& item)
+	{
+		if (!item.second.used) CFRelease(item.second.line);
+		return !std::exchange(item.second.used, false);
+	});
+}
+
+void Canvas::Save()
+{
+	if (impl->context) CGContextSaveGState(impl->context);
+}
+
+void Canvas::Restore()
+{
+	if (impl->context) CGContextRestoreGState(impl->context);
+}
+
+void Canvas::Translate(double x, double y)
+{
+	if (impl->context) CGContextTranslateCTM(impl->context, x, y);
+}
+
+void Canvas::Scale(double s)
+{
+	if (impl->context) CGContextScaleCTM(impl->context, s, s);
+}
+
+void Canvas::Clip(const Path& path)
+{
+	if (!impl->context) return;
+	AddPath(impl->context, path);
+	CGContextClip(impl->context);
+}
+
+void Canvas::Fill(const Path& path, const Color& color)
+{
+	if (!impl->context || color.a * alpha <= 0) return;
+	impl->SetFill(color, alpha);
+	AddPath(impl->context, path);
+	CGContextFillPath(impl->context);
+}
+
+void Canvas::Stroke(const Path& path, const Paint& paint, double width)
+{
+	if (!impl->context || alpha <= 0) return;
+	auto context = impl->context;
+	CGContextSetLineWidth(context, width);
+	CGContextSetLineCap(context, kCGLineCapRound);
+	CGContextSetLineJoin(context, kCGLineJoinRound);
+	auto color = MakeColor(paint.color, alpha);
+	if (paint.gradient)
+	{
+		auto end = MakeColor(paint.end, alpha);
+		const void* values[] = { color, end };
+		auto colors = CFArrayCreate(nullptr, values, 2, &kCFTypeArrayCallBacks);
+		auto gradient = CGGradientCreateWithColors(nullptr, colors, nullptr);
+		CGContextSaveGState(context);
+		AddPath(context, path);
+		CGContextReplacePathWithStrokedPath(context);
+		CGContextClip(context);
+		CGContextDrawLinearGradient(context, gradient, CGPointMake(paint.from.x, paint.from.y), CGPointMake(paint.to.x, paint.to.y),
+			kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation);
+		CGContextRestoreGState(context);
+		CGGradientRelease(gradient);
+		CFRelease(colors);
+		CGColorRelease(end);
+	}
+	else
+	{
+		CGContextSetStrokeColorWithColor(context, color);
+		AddPath(context, path);
+		CGContextStrokePath(context);
+	}
+	CGColorRelease(color);
+}
+
+double Canvas::Measure(const WString& text, const TextStyle& style)
+{
+	return impl->Get(text, style, 1e6).width;
+}
+
+void Canvas::Text(const WString& text, double x, double baseline, const TextStyle& style, double maxWidth)
+{
+	auto& line = impl->Get(text, style, maxWidth);
+	if (!impl->context || alpha <= 0) return;
+	impl->SetFill(style.color, alpha);
+	// 上下文的 y 轴向下，字形要翻过来
+	CGContextSetTextMatrix(impl->context, CGAffineTransformMakeScale(1, -1));
+	CGContextSetTextPosition(impl->context, x, baseline);
+	CTLineDraw(line.line, impl->context);
+}
+
+bool view::ReduceMotion()
+{
+	return [[NSWorkspace sharedWorkspace] accessibilityDisplayShouldReduceMotion];
+}
+
+void view::SetSystemAppearance(bool dark)
+{
+	NSApp.appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
+}

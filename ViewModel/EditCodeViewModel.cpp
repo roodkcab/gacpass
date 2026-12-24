@@ -2,6 +2,7 @@
 #include "Code.h"
 #include "PasswordGenerator.h"
 #include "Utf8.h"
+#include <algorithm>
 
 using namespace vl;
 
@@ -10,7 +11,6 @@ EditCodeViewModel::EditCodeViewModel(Ptr<Session> _session)
 	, code(Ptr(new Code))
 {
 	stateChangedHandler = session->StateChanged.Add([this] { Closing(); });
-	code->SetPassword(GeneratePassword(10, 0));
 }
 
 EditCodeViewModel::~EditCodeViewModel()
@@ -18,26 +18,17 @@ EditCodeViewModel::~EditCodeViewModel()
 	session->StateChanged.Remove(stateChangedHandler);
 }
 
-Ptr<gacpass::IReference> EditCodeViewModel::GetSelectedReference()
-{
-	return selectedReference;
-}
-
-void EditCodeViewModel::SetSelectedReference(Ptr<gacpass::IReference> value)
-{
-	if (selectedReference != value)
-	{
-		selectedReference = value;
-		SelectedReferenceChanged();
-	}
-}
-
 Ptr<gacpass::ICode> EditCodeViewModel::GetCode()
 {
 	return code;
 }
 
-WString EditCodeViewModel::GeneratePassword(vint length, vint specialCharLength)
+WString EditCodeViewModel::GeneratePassword(vint length, vint special)
 {
-	return FromUtf8(::GeneratePassword(static_cast<int>(length), static_cast<int>(specialCharLength)));
+	return FromUtf8(::GeneratePassword(static_cast<int>(std::clamp(length, MinLength, MaxLength)), static_cast<int>(std::clamp(special, vint(0), MaxSpecial))));
+}
+
+vint EditCodeViewModel::GetStrength(vint length, vint special)
+{
+	return static_cast<vint>(PasswordBits(static_cast<int>(length), static_cast<int>(special)));
 }

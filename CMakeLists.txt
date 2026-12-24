@@ -31,7 +31,6 @@ add_library(GacUI STATIC
     ${GACUI_DIR}/VlppGlrParser.cpp
     ${GACUI_DIR}/VlppWorkflowLibrary.cpp
     ${GACUI_DIR}/GacUI.cpp
-    ${GACUI_DIR}/Skins/DarkSkin/DarkSkin.cpp
 )
 target_include_directories(GacUI SYSTEM PUBLIC ${GACUI_DIR})
 target_compile_definitions(GacUI PUBLIC VCZH_DEBUG_NO_REFLECTION)
@@ -150,14 +149,13 @@ target_include_directories(GacPassCore PUBLIC ${CMAKE_SOURCE_DIR} Lib)
 target_link_libraries(GacPassCore PUBLIC GacUI OpenSSL::SSL OpenSSL::Crypto PRIVATE sqlite3mc_static)
 
 # ---------------------------------------------------------------- 界面
-# UI/Source 由 GacGen 生成；Reflection 只供脚本运行时使用
 add_library(GacPassUI STATIC
-    UI/Source/CodeBookWindow.cpp
-    UI/Source/GacPassPartialClasses.cpp
     ViewModel/BrowserRequest.cpp
+    ViewModel/ClipboardGuard.cpp
     ViewModel/Code.cpp
     ViewModel/CodeBookViewModel.cpp
     ViewModel/EditCodeViewModel.cpp
+    ViewModel/EntryHistory.cpp
     ViewModel/LoginViewModel.cpp
     ViewModel/RegisterViewModel.cpp
     ViewModel/Session.cpp
@@ -165,16 +163,33 @@ add_library(GacPassUI STATIC
     ViewModel/SyncViewModel.cpp
     ViewModel/ViewModel.cpp
 )
-target_include_directories(GacPassUI PUBLIC ${CMAKE_SOURCE_DIR} UI/Source)
+target_include_directories(GacPassUI PUBLIC ${CMAKE_SOURCE_DIR})
 target_link_libraries(GacPassUI PUBLIC GacPassCore)
 
-# 资源加载插件和 SecureDelete 没有被直接引用，放在可执行文件里才不会被链接器丢掉
+# SecureDelete 没有被直接引用，放在可执行文件里才不会被链接器丢掉
 add_executable(GacPass
     Cli.cpp
     Main.cpp
     Lib/SecureDelete.cpp
-    UI/Source/GacPassResource.cpp
+    View/Canvas.cpp
+    View/DevicePage.cpp
+    View/EditPage.cpp
+    View/Icons.cpp
+    View/LockPage.cpp
+    View/MainWindow.cpp
+    View/Messages.cpp
+    View/SettingsPage.cpp
+    View/Theme.cpp
+    View/Silk.cpp
+    View/Toast.cpp
+    View/Ui.cpp
+    View/VaultPage.cpp
 )
+if(APPLE)
+    target_sources(GacPass PRIVATE View/CanvasQuartz.mm)
+else()
+    target_sources(GacPass PRIVATE View/CanvasCairo.cpp)
+endif()
 target_link_libraries(GacPass PRIVATE GacPassUI GacPlatform)
 
 # ---------------------------------------------------------------- 浏览器启动的桥接程序
@@ -187,12 +202,14 @@ target_include_directories(gacpass-bridge PRIVATE Lib)
 
 # ---------------------------------------------------------------- 打包
 file(GLOB LICENSES ${CMAKE_SOURCE_DIR}/ThirdParty/licenses/*)
+file(GLOB FONTS ${CMAKE_SOURCE_DIR}/Packaging/fonts/*.ttf)
 if(APPLE)
     # 第三方库都是静态链接，GacPass.app 自成一体，拷到任意目录都能启动
     set(ICON ${CMAKE_SOURCE_DIR}/Packaging/GacPass.icns)
-    target_sources(GacPass PRIVATE ${ICON} ${LICENSES})
+    target_sources(GacPass PRIVATE ${ICON} ${LICENSES} ${FONTS})
     set_source_files_properties(${ICON} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
     set_source_files_properties(${LICENSES} PROPERTIES MACOSX_PACKAGE_LOCATION Resources/licenses)
+    set_source_files_properties(${FONTS} PROPERTIES MACOSX_PACKAGE_LOCATION Resources/fonts)
     set_target_properties(GacPass PROPERTIES
         MACOSX_BUNDLE TRUE
         MACOSX_BUNDLE_INFO_PLIST ${CMAKE_SOURCE_DIR}/Packaging/Info.plist.in)
@@ -209,8 +226,13 @@ if(APPLE)
 else()
     install(TARGETS GacPass gacpass-bridge RUNTIME DESTINATION bin)
     install(PROGRAMS Bridge/install-native-host.sh DESTINATION share/gacpass)
-    install(FILES Chrome/icon-128.png DESTINATION share/icons/hicolor/128x128/apps RENAME gacpass.png)
+    foreach(size 16 24 32 48 64 128 256 512)
+        install(FILES Packaging/icons/${size}.png DESTINATION share/icons/hicolor/${size}x${size}/apps RENAME gacpass.png)
+    endforeach()
     install(FILES ${LICENSES} DESTINATION share/doc/gacpass)
+    # 直接运行编译结果时也能找到字体
+    file(COPY ${FONTS} DESTINATION ${CMAKE_BINARY_DIR}/fonts)
+    install(FILES ${FONTS} DESTINATION share/gacpass/fonts)
     # .desktop 要写绝对路径，安装时才知道前缀
     install(CODE "configure_file(\"${CMAKE_SOURCE_DIR}/Packaging/GacPass.desktop.in\"
         \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/share/applications/GacPass.desktop\" @ONLY)")

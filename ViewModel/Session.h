@@ -1,14 +1,19 @@
 #pragma once
 #include "GacPass.h"
 #include "Sync/SyncEngine.h"
+#include <exception>
+#include <functional>
 
 // 保险库的锁定状态，由各个 ViewModel 共用。只在界面线程使用
 class Session : public vl::Object
 {
 public:
 	using Clock = int64_t(*)();
+	// 在后台线程执行 work，完成后在界面线程执行 done
+	using Background = std::function<void(std::function<void()> work, std::function<void()> done)>;
 
-	Session(const std::filesystem::path& dir, Clock clock);
+	// 不给出 background 时立即执行，供测试使用
+	Session(const std::filesystem::path& dir, Clock clock, Background background = {});
 
 	const std::filesystem::path& GetDir() const { return dir; }
 	bool IsUnlocked() const { return vault != nullptr; }
@@ -16,7 +21,11 @@ public:
 	Vault& GetVault();
 	SyncEngine& GetSync();
 
+	// 密钥派生要几百毫秒，放在后台做。work 抛出的异常交给 done，没有异常时是空的
+	void Run(std::function<void()> work, std::function<void(std::exception_ptr)> done);
+
 	void Unlock(const std::string& password);
+	void Open(std::unique_ptr<Vault> unlocked);
 	// 关闭数据库（SQLite 会清掉密钥和页缓存），再通知界面清掉条目
 	void Lock();
 
@@ -28,6 +37,10 @@ public:
 	// 由定时器调用，收发同步数据
 	void PollSync();
 
+	int64_t Now() const { return clock(); }
+
+	// 即将锁定，数据库还能用
+	vl::Event<void()> Locking;
 	vl::Event<void()> StateChanged;
 	// 同步改动了条目
 	vl::Event<void()> DataChanged;
@@ -36,6 +49,7 @@ public:
 private:
 	std::filesystem::path dir;
 	Clock clock;
+	Background background;
 	std::unique_ptr<Vault> vault;
 	std::unique_ptr<SyncEngine> sync;	// 与 vault 同时存在
 	int64_t autoLockSeconds = 0;
