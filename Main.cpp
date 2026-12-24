@@ -70,6 +70,7 @@ public:
 
 	void GlobalTimer()override
 	{
+		session->PollSync();
 		int64_t now = MonotonicSeconds();
 		if (now == lastCheck) return;
 		lastCheck = now;

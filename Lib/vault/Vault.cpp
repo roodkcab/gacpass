@@ -198,6 +198,43 @@ namespace
 			throw VaultError(VaultError::Code::WrongPassword, "Wrong password.");
 		}
 	}
+
+	/***********************************************************************
+	编辑
+	***********************************************************************/
+
+	// 把用户的改动（base -> edited）套用到当前内容上
+	Entry ApplyEdit(Entry current, const Entry& base, const Entry& edited)
+	{
+		auto find = [](auto& references, const std::string& id)
+		{
+			return std::find_if(references.begin(), references.end(), [&](const Reference& reference) { return reference.id == id; });
+		};
+
+		for (auto field : { &Entry::title, &Entry::username, &Entry::password, &Entry::googleKey })
+		{
+			if (edited.*field != base.*field) current.*field = edited.*field;
+		}
+		std::erase_if(current.references, [&](const Reference& reference)
+		{
+			return find(base.references, reference.id) != base.references.end() && find(edited.references, reference.id) == edited.references.end();
+		});
+		for (auto& reference : edited.references)
+		{
+			auto before = find(base.references, reference.id);
+			if (before != base.references.end() && before->type == reference.type && before->content == reference.content) continue;
+			auto now = find(current.references, reference.id);
+			if (before == base.references.end() || now == current.references.end())
+			{
+				// 新增的，或者改动期间已在另一台设备上删除：作为新的关联网址保存
+				current.references.push_back({ "", reference.type, reference.content });
+				continue;
+			}
+			if (before->type != reference.type) now->type = reference.type;
+			if (before->content != reference.content) now->content = reference.content;
+		}
+		return current;
+	}
 }
 
 /***********************************************************************
@@ -366,18 +403,26 @@ void Vault::SetMeta(const std::string& name, const std::string& value)
 		.Bind(1, name).Bind(2, value).Run();
 }
 
-// 系统时间倒退时仍保证比之前发出的都大
-Vault::Stamp Vault::NextStamp()
+int64_t Vault::NowMilliseconds()
 {
 	using namespace std::chrono;
-	int64_t now = duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count() << 16;
-	int64_t hlc = std::max(now, static_cast<int64_t>(std::stoll(GetMeta("hlc"))) + 1);
+	return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
+}
+
+// 系统时间倒退时仍保证比之前发出和收到的都大
+Vault::Stamp Vault::NextStamp()
+{
+	int64_t hlc = std::max(NowMilliseconds() << 16, static_cast<int64_t>(std::stoll(GetMeta("hlc"))) + 1);
 	SetMeta("hlc", std::to_string(hlc));
 	return { hlc, GetMeta("device_id") };
 }
 
 void Vault::SaveFields(std::string& recordId, RecordKind kind, const std::vector<std::pair<const char*, std::string>>& fields)
 {
+	for (auto& [name, value] : fields)
+	{
+		if (value.size() > MaxValueSize) throw VaultError(VaultError::Code::InvalidInput, "The " + std::string(name) + " is too long.");
+	}
 	auto stamp = NextStamp();
 	if (recordId.empty())
 	{
@@ -447,11 +492,18 @@ std::vector<std::pair<std::string, Reference>> Vault::ListReferences()
 	return result;
 }
 
-void Vault::Save(Entry& entry)
+void Vault::Save(Entry& entry, const Entry* base)
 {
 	// 出错回滚时调用方的对象也保持原样
 	Entry saved = entry;
 	Transaction transaction(db);
+	if (base)
+	{
+		auto entries = List();
+		auto current = std::find_if(entries.begin(), entries.end(), [&](const Entry& candidate) { return candidate.id == entry.id; });
+		if (current == entries.end()) throw VaultError(VaultError::Code::NotFound, "This entry has been deleted on another device.");
+		saved = ApplyEdit(std::move(*current), *base, entry);
+	}
 	auto removed = saved.id.empty() ? std::vector<std::string>{} : ReferenceIds(saved.id);
 	SaveFields(saved.id, RecordKind::Entry, {
 		{ "title", saved.title },

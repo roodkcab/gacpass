@@ -13,6 +13,8 @@ private:
 	int64_t totpStep = 0;
 
 	void LoadCodes();
+	// 同步改动后更新列表，条目增减之外不影响当前选中项
+	void ReloadCodes();
 	// 执行并把异常显示在界面上
 	void Run(const std::function<void()>& action);
 
@@ -27,8 +29,10 @@ public:
 	vl::WString GetSearch()override;
 	void SetSearch(const vl::WString& value)override;
 	vl::WString GetError()override;
+	vl::WString GetSyncStatus()override;
 	vl::Ptr<gacpass::IEditCodeViewModel> CreateEditCodeViewModel()override;
 	vl::Ptr<gacpass::ISettingsViewModel> CreateSettingsViewModel()override;
+	vl::Ptr<gacpass::ISyncViewModel> CreateSyncViewModel()override;
 	void Lock()override;
 	void AddCode(vl::Ptr<gacpass::ICode> code)override;
 	void UpdateCode(vl::Ptr<gacpass::ICode> code)override;

@@ -138,9 +138,13 @@ add_library(GacPassCore STATIC
     Lib/vault/LegacyImport.cpp
     Lib/vault/Sqlite.cpp
     Lib/vault/Vault.cpp
+    Lib/vault/VaultSync.cpp
+    Sync/Channel.cpp
+    Sync/SyncEngine.cpp
+    Sync/Wire.cpp
 )
-target_include_directories(GacPassCore PUBLIC Lib)
-target_link_libraries(GacPassCore PUBLIC GacUI OpenSSL::Crypto PRIVATE sqlite3mc_static)
+target_include_directories(GacPassCore PUBLIC ${CMAKE_SOURCE_DIR} Lib)
+target_link_libraries(GacPassCore PUBLIC GacUI OpenSSL::SSL OpenSSL::Crypto PRIVATE sqlite3mc_static)
 
 # ---------------------------------------------------------------- 界面
 # UI/Source 由 GacGen 生成；Reflection 只供脚本运行时使用
@@ -154,6 +158,7 @@ add_library(GacPassUI STATIC
     ViewModel/RegisterViewModel.cpp
     ViewModel/Session.cpp
     ViewModel/SettingsViewModel.cpp
+    ViewModel/SyncViewModel.cpp
     ViewModel/ViewModel.cpp
 )
 target_include_directories(GacPassUI PUBLIC ${CMAKE_SOURCE_DIR} UI/Source)
@@ -209,3 +214,10 @@ target_link_libraries(VaultTests PRIVATE GacPassCore)
 
 gacpass_add_tests(ViewModelTests tests/ViewModelTests.cpp)
 target_link_libraries(ViewModelTests PRIVATE GacPassUI)
+
+gacpass_add_tests(SyncTests tests/SyncTests.cpp)
+target_link_libraries(SyncTests PRIVATE GacPassUI)
+
+# 命令行设备，供 tests/two_instances.py 和跨机联调使用
+add_executable(SyncTool tests/SyncTool.cpp)
+target_link_libraries(SyncTool PRIVATE GacPassUI)

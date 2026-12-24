@@ -105,6 +105,11 @@ void Database::Execute(const char* sql)
 	if (sqlite3_exec(db, sql, nullptr, nullptr, nullptr) != SQLITE_OK) Fail(db, "exec");
 }
 
+int64_t Database::ChangeCount()
+{
+	return sqlite3_total_changes64(db);
+}
+
 Transaction::Transaction(Database& _db)
 	: db(_db)
 {

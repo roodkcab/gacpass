@@ -65,6 +65,7 @@ Code::Code(const Entry& entry)
 	, username(FromUtf8(entry.username))
 	, password(FromUtf8(entry.password))
 	, googleKey(FromUtf8(entry.googleKey))
+	, base(entry)
 {
 	for (auto& reference : entry.references) references.Add(Ptr(new CodeReference(reference)));
 }
@@ -151,6 +152,7 @@ void Code::Update(Ptr<gacpass::ICode> code)
 		copy->Update(reference);
 		references.Add(copy);
 	}
+	base = ToEntry();
 }
 
 void Code::AddReference()

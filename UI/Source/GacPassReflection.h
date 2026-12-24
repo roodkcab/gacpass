@@ -53,6 +53,8 @@ namespace vl
 			DECL_TYPE_INFO(::gacpass::IReference)
 			DECL_TYPE_INFO(::gacpass::IRegisterViewModel)
 			DECL_TYPE_INFO(::gacpass::ISettingsViewModel)
+			DECL_TYPE_INFO(::gacpass::ISyncDevice)
+			DECL_TYPE_INFO(::gacpass::ISyncViewModel)
 			DECL_TYPE_INFO(::gacpass::IViewModel)
 			DECL_TYPE_INFO(::gacpass::LoginWindow)
 			DECL_TYPE_INFO(::gacpass::LoginWindowConstructor)
@@ -62,6 +64,8 @@ namespace vl
 			DECL_TYPE_INFO(::gacpass::RegisterWindowConstructor)
 			DECL_TYPE_INFO(::gacpass::SettingsWindow)
 			DECL_TYPE_INFO(::gacpass::SettingsWindowConstructor)
+			DECL_TYPE_INFO(::gacpass::SyncWindow)
+			DECL_TYPE_INFO(::gacpass::SyncWindowConstructor)
 			DECL_TYPE_INFO(::gacpass::TextEditor)
 			DECL_TYPE_INFO(::gacpass::TextEditorConstructor)
 
@@ -143,6 +147,10 @@ namespace vl
 				{
 					INVOKEGET_INTERFACE_PROXY_NOPARAMS(CreateSettingsViewModel);
 				}
+				::vl::Ptr<::gacpass::ISyncViewModel> CreateSyncViewModel() override
+				{
+					INVOKEGET_INTERFACE_PROXY_NOPARAMS(CreateSyncViewModel);
+				}
 				::vl::Ptr<::vl::reflection::description::IValueObservableList> GetCodes() override
 				{
 					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetCodes);
@@ -158,6 +166,10 @@ namespace vl
 				::vl::Ptr<::gacpass::ICode> GetSelectedCode() override
 				{
 					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetSelectedCode);
+				}
+				::vl::WString GetSyncStatus() override
+				{
+					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetSyncStatus);
 				}
 				void Lock() override
 				{
@@ -339,6 +351,104 @@ namespace vl
 					INVOKE_INTERFACE_PROXY(SetNewPassword, __vwsn_value_);
 				}
 			END_INTERFACE_PROXY(::gacpass::ISettingsViewModel)
+
+			BEGIN_INTERFACE_PROXY_NOPARENT_SHAREDPTR(::gacpass::ISyncDevice)
+				::vl::WString GetAddress() override
+				{
+					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetAddress);
+				}
+				::vl::WString GetName() override
+				{
+					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetName);
+				}
+				::vl::WString GetStatus() override
+				{
+					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetStatus);
+				}
+			END_INTERFACE_PROXY(::gacpass::ISyncDevice)
+
+			BEGIN_INTERFACE_PROXY_NOPARENT_SHAREDPTR(::gacpass::ISyncViewModel)
+				void CancelPairing() override
+				{
+					INVOKE_INTERFACE_PROXY_NOPARAMS(CancelPairing);
+				}
+				void ConfirmPairing() override
+				{
+					INVOKE_INTERFACE_PROXY_NOPARAMS(ConfirmPairing);
+				}
+				::vl::WString GetAddresses() override
+				{
+					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetAddresses);
+				}
+				bool GetCanConfirm() override
+				{
+					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetCanConfirm);
+				}
+				::vl::Ptr<::vl::reflection::description::IValueObservableList> GetDevices() override
+				{
+					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetDevices);
+				}
+				bool GetEnabled() override
+				{
+					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetEnabled);
+				}
+				::vl::WString GetMessage() override
+				{
+					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetMessage);
+				}
+				bool GetPairing() override
+				{
+					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetPairing);
+				}
+				::vl::WString GetPairingCode() override
+				{
+					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetPairingCode);
+				}
+				::vl::WString GetPeerAddress() override
+				{
+					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetPeerAddress);
+				}
+				::vl::WString GetPort() override
+				{
+					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetPort);
+				}
+				::vl::Ptr<::gacpass::ISyncDevice> GetSelectedDevice() override
+				{
+					INVOKEGET_INTERFACE_PROXY_NOPARAMS(GetSelectedDevice);
+				}
+				void PairWithPeer() override
+				{
+					INVOKE_INTERFACE_PROXY_NOPARAMS(PairWithPeer);
+				}
+				void RemoveDevice() override
+				{
+					INVOKE_INTERFACE_PROXY_NOPARAMS(RemoveDevice);
+				}
+				void SavePort() override
+				{
+					INVOKE_INTERFACE_PROXY_NOPARAMS(SavePort);
+				}
+				void SetEnabled(bool value) override
+				{
+					INVOKE_INTERFACE_PROXY(SetEnabled, value);
+				}
+				void SetPeerAddress(const ::vl::WString& __vwsn_value_) override
+				{
+					INVOKE_INTERFACE_PROXY(SetPeerAddress, __vwsn_value_);
+				}
+				void SetPort(const ::vl::WString& __vwsn_value_) override
+				{
+					INVOKE_INTERFACE_PROXY(SetPort, __vwsn_value_);
+				}
+				void SetSelectedDevice(::vl::Ptr<::gacpass::ISyncDevice> __vwsn_value_) override
+				{
+					INVOKE_INTERFACE_PROXY(SetSelectedDevice, __vwsn_value_);
+				}
+				void WaitForPairing() override
+				{
+					INVOKE_INTERFACE_PROXY_NOPARAMS(WaitForPairing);
+				}
+			END_INTERFACE_PROXY(::gacpass::ISyncViewModel)
 
 			BEGIN_INTERFACE_PROXY_NOPARENT_SHAREDPTR(::gacpass::IViewModel)
 				::vl::Ptr<::gacpass::ICodeBookViewModel> GetCodeBookViewModel() override
