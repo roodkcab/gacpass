@@ -44,6 +44,14 @@ GacPass --verify-import <旧库路径>
 核对结果只输出条数和不一致的旧 id、字段名；退出码 0 为完全一致，3 为有差异（用 `--set-username` 改过的字段也会列出）。
 macOS 上的程序路径是 `GacPass.app/Contents/MacOS/GacPass`。
 
+### 浏览器插件
+1. 运行安装脚本，为当前用户注册桥接程序（macOS 支持 Chrome、Edge，Linux 支持 Chrome、Chromium）。移动 GacPass 后要重新运行；加 `--uninstall` 卸载。
+   - macOS：`GacPass.app/Contents/Resources/install-native-host.sh`
+   - Linux：`~/.local/share/gacpass/install-native-host.sh`
+2. 在浏览器的扩展管理页打开开发者模式，选择“加载已解压的扩展程序”，指向本仓库的 `Chrome` 目录。
+
+GacPass 解锁后，在登录页按 Ctrl+Y（macOS 为 Command+Y）或点插件按钮填写。只填写主机名与条目网址相同、或是其子域的网站：条目写 `example.com` 时也用于 `login.example.com`，反过来不行。
+
 ### 路线图
 - [x] 设置主密码/登录验证
 - [x] 密码的增删改查
@@ -51,7 +59,7 @@ macOS 上的程序路径是 `GacPass.app/Contents/MacOS/GacPass`。
 - [x] 一个密码多个站点
 - [x] google authenticator 
 - [x] aes加密数据库文件
-- [x] chrome/edge插件（仅旧版可用，新版待重新接入）
+- [x] chrome/edge插件
   - [x] 自动填写密码
   - [x] 自动填写用户名
 - [ ] iTerm/Windows Terminal插件
@@ -107,6 +115,14 @@ GacPass --verify-import <old database>
 Verification prints only counts and the old ids and field names that differ. The exit code is 0 if everything matches and 3 if there are differences (fields changed by `--set-username` are listed too).
 On macOS the program is `GacPass.app/Contents/MacOS/GacPass`.
 
+### Browser extension
+1. Run the install script to register the bridge program for the current user (Chrome and Edge on macOS, Chrome and Chromium on Linux). Run it again after moving GacPass; use `--uninstall` to remove it.
+   - macOS: `GacPass.app/Contents/Resources/install-native-host.sh`
+   - Linux: `~/.local/share/gacpass/install-native-host.sh`
+2. Turn on developer mode on the extensions page of the browser, choose "Load unpacked" and select the `Chrome` directory of this repository.
+
+With GacPass unlocked, press Ctrl+Y (Command+Y on macOS) or click the extension button on a login page. Only sites whose host name equals the website of an entry, or is a subdomain of it, are filled: an entry for `example.com` also works on `login.example.com`, but not the other way round.
+
 ### Roadmap
 - [x] register/login
 - [x] add/delete/edit/search code
@@ -114,7 +130,7 @@ On macOS the program is `GacPass.app/Contents/MacOS/GacPass`.
 - [x] one password multiple site
 - [x] google authenticator 
 - [x] aes encrypt db file
-- [x] chrome/edge plugin (old version only, to be reconnected)
+- [x] chrome/edge plugin
   - [x] input password automatically
   - [x] input username automatically
 - [ ] iTerm/Windows Terminal plugin

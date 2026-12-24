@@ -134,6 +134,9 @@ add_library(GacPassCore STATIC
     Lib/Platform.cpp
     Lib/Totp.cpp
     Lib/Utf8.cpp
+    Lib/bridge/BridgeServer.cpp
+    Lib/bridge/BridgeSocket.cpp
+    Lib/bridge/HostMatch.cpp
     Lib/vault/Crypto.cpp
     Lib/vault/LegacyImport.cpp
     Lib/vault/Sqlite.cpp
@@ -147,6 +150,7 @@ target_link_libraries(GacPassCore PUBLIC GacUI OpenSSL::Crypto PRIVATE sqlite3mc
 add_library(GacPassUI STATIC
     UI/Source/CodeBookWindow.cpp
     UI/Source/GacPassPartialClasses.cpp
+    ViewModel/BrowserRequest.cpp
     ViewModel/Code.cpp
     ViewModel/CodeBookViewModel.cpp
     ViewModel/EditCodeViewModel.cpp
@@ -168,6 +172,14 @@ add_executable(GacPass
 )
 target_link_libraries(GacPass PRIVATE GacPassUI GacPlatform)
 
+# ---------------------------------------------------------------- 浏览器启动的桥接程序
+add_executable(gacpass-bridge
+    Bridge/Main.cpp
+    Lib/Platform.cpp
+    Lib/bridge/BridgeSocket.cpp
+)
+target_include_directories(gacpass-bridge PRIVATE Lib)
+
 # ---------------------------------------------------------------- 打包
 file(GLOB LICENSES ${CMAKE_SOURCE_DIR}/ThirdParty/licenses/*)
 if(APPLE)
@@ -179,11 +191,19 @@ if(APPLE)
     set_target_properties(GacPass PROPERTIES
         MACOSX_BUNDLE TRUE
         MACOSX_BUNDLE_INFO_PLIST ${CMAKE_SOURCE_DIR}/Packaging/Info.plist.in)
+    # 桥接程序和安装脚本放进 GacPass.app，桥接程序变动时也要重新打包签名
+    set(BRIDGE_INSTALLER ${CMAKE_SOURCE_DIR}/Bridge/install-native-host.sh)
+    target_sources(GacPass PRIVATE ${BRIDGE_INSTALLER})
+    set_source_files_properties(${BRIDGE_INSTALLER} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    add_dependencies(GacPass gacpass-bridge)
+    set_property(TARGET GacPass APPEND PROPERTY LINK_DEPENDS $<TARGET_FILE:gacpass-bridge>)
     add_custom_command(TARGET GacPass POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:gacpass-bridge> $<TARGET_FILE_DIR:GacPass>
         COMMAND codesign --force --sign - $<TARGET_BUNDLE_DIR:GacPass>)
     install(TARGETS GacPass BUNDLE DESTINATION .)
 else()
-    install(TARGETS GacPass RUNTIME DESTINATION bin)
+    install(TARGETS GacPass gacpass-bridge RUNTIME DESTINATION bin)
+    install(PROGRAMS Bridge/install-native-host.sh DESTINATION share/gacpass)
     install(FILES Chrome/icon-128.png DESTINATION share/icons/hicolor/128x128/apps RENAME gacpass.png)
     install(FILES ${LICENSES} DESTINATION share/doc/gacpass)
     # .desktop 要写绝对路径，安装时才知道前缀
@@ -209,3 +229,10 @@ target_link_libraries(VaultTests PRIVATE GacPassCore)
 
 gacpass_add_tests(ViewModelTests tests/ViewModelTests.cpp)
 target_link_libraries(ViewModelTests PRIVATE GacPassUI)
+
+gacpass_add_tests(BridgeTests tests/BridgeTests.cpp)
+target_link_libraries(BridgeTests PRIVATE GacPassUI)
+add_dependencies(BridgeTests gacpass-bridge)
+target_compile_definitions(BridgeTests PRIVATE
+    BRIDGE_PATH="$<TARGET_FILE:gacpass-bridge>"
+    INSTALLER_PATH="${CMAKE_SOURCE_DIR}/Bridge/install-native-host.sh")
