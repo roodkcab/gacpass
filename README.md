@@ -33,7 +33,7 @@ Windows 工程（`Gacpass.sln` 等）仅保留，不再维护，不保证能编�
 - `gacpass.db`：整库加密的数据库
 - `vault.json`：用主密码加密的数据密钥，两个文件必须一起备份
 
-忘记主密码无法找回数据。空闲 10 分钟自动锁定，可在 Settings 中修改。
+忘记主密码无法找回数据。空闲 10 分钟自动锁定，可在 Settings 中修改。旧版本创建的保险库可以直接打开，不需要迁移。
 
 ### 导入旧版数据库
 先关闭 GacPass。旧库只读打开，旧的登录密码成为新的主密码；已有保险库时拒绝导入。
@@ -44,6 +44,22 @@ GacPass --verify-import <旧库路径>
 核对结果只输出条数和不一致的旧 id、字段名；退出码 0 为完全一致，3 为有差异（用 `--set-username` 改过的字段也会列出）。
 macOS 上的程序路径是 `GacPass.app/Contents/MacOS/GacPass`。
 
+### 多设备同步
+设备之间直接同步，不经过服务器。每台设备有自己的保险库和主密码，两端都解锁时才会同步。
+
+1. 两台设备都打开 Sync 窗口，勾选“Sync with my other devices”。默认监听 TCP 端口 21847，防火墙要放行。macOS 询问是否允许访问本地网络时选择允许。
+2. 一台点“Wait for Pairing”，另一台填入它的地址（如 `192.0.2.1:21847`）后点“Pair”。
+3. 两端显示的 6 位短码一致时，才在两端都点“Codes Match”。
+
+配对后自动同步，断线后每 10 秒重连一次。需要知道的行为：
+- 地址只能填数字 IP，不支持域名。只有填地址的一端会主动连接；对方 IP 变了，重新配对一次即可更新。
+- 同一条目的不同字段分别合并，同一字段以较晚的修改为准，被覆盖的值留在历史里。
+- 一端删除、另一端修改时，不论先后都算删除。
+- 不要把保险库复制到另一台设备再配对，会被拒绝；要在第二台新建保险库。
+- 从旧备份恢复后，要先同步再编辑，否则备份之后的部分旧改动可能补不回来。
+- 比本机时间快 24 小时以上的改动会被拒收。设备时钟曾经快过这么多并改过数据的，调准后它的新改动仍会被拒收，直到其他设备的时间追上。
+- 单个字段不能超过 1 MiB。
+
 ### 浏览器插件
 1. 运行安装脚本，为当前用户注册桥接程序（macOS 支持 Chrome、Edge，Linux 支持 Chrome、Chromium）。移动 GacPass 后要重新运行；加 `--uninstall` 卸载。
    - macOS：`GacPass.app/Contents/Resources/install-native-host.sh`
@@ -51,6 +67,22 @@ macOS 上的程序路径是 `GacPass.app/Contents/MacOS/GacPass`。
 2. 在浏览器的扩展管理页打开开发者模式，选择“加载已解压的扩展程序”，指向本仓库的 `Chrome` 目录。
 
 GacPass 解锁后，在登录页按 Ctrl+Y（macOS 为 Command+Y）或点插件按钮填写。只填写主机名与条目网址相同、或是其子域的网站：条目写 `example.com` 时也用于 `login.example.com`，反过来不行。
+
+- 公共后缀没有特殊处理：条目网址写成 `com` 或 `github.io` 时，会匹配它下面的所有网站。
+- 中文等国际化域名要写成 `xn--` 开头的形式。
+- 所有类型的关联网址都参与匹配。
+- 从浏览器取密码不算操作，不会推迟自动锁定。
+
+### 安全设计
+- **保险库**：数据库用 SQLite3MultipleCiphers 的 `sqlcipher` 方案整文件加密（AES-256 加 HMAC），密钥是随机生成的 256 位数据密钥。主密码经 Argon2id（256 MiB、3 次迭代）派生出的密钥以 AES-256-GCM 包裹数据密钥。不保存主密码，也不保存它的哈希；改主密码只重新包裹数据密钥。
+- **锁定**：锁定时关闭数据库、断开同步，并清掉内存里的密钥和条目。系统字体库、图形库内部的文字副本清不到。
+- **同步**：每台设备有一张 ML-DSA-65 自签证书，私钥存在加密库内。连接只用 TLS 1.3，密钥交换只允许 `X25519MLKEM768`，双向认证并固定对方证书，未配对的设备一律拒绝。6 位短码由双方证书、先承诺后揭示的随机数和本次 TLS 会话算出，用来发现中间人。
+- **浏览器**：插件经 native messaging 启动桥接程序，再通过数据目录里仅本用户可访问的 Unix socket 连接主程序。未解锁时只回答“已锁定”；取密码时主程序会再次核对主机名。
+- **不能防范**：已经以你的用户身份运行的恶意程序，以及被攻破的操作系统。
+
+### 已知限制
+- macOS 只支持 Apple Silicon，Linux 只支持 Wayland。
+- Linux 上弹出菜单的位置按第一个显示器计算，多显示器或非整数缩放时，菜单可能在下方放得下时也弹到上方。
 
 ### 路线图
 - [x] 设置主密码/登录验证
@@ -68,7 +100,7 @@ GacPass 解锁后，在登录页按 Ctrl+Y（macOS 为 Command+Y）或点插件�
 - [ ] iOS/Android
 - [ ] 多语言
 - [ ] ui
-- [ ] 多设备同步
+- [x] 多设备同步
 
 # GacPass
 GacPass is a local password management software for macOS and Linux.
@@ -104,7 +136,7 @@ Data directory: `~/Library/Application Support/GacPass` on macOS, `${XDG_DATA_HO
 - `gacpass.db`: the fully encrypted database
 - `vault.json`: the data key encrypted by the master password; always back up both files together
 
-Data cannot be recovered without the master password. The vault locks after 10 idle minutes, which can be changed in Settings.
+Data cannot be recovered without the master password. The vault locks after 10 idle minutes, which can be changed in Settings. Vaults created by earlier versions open directly, without migration.
 
 ### Importing an old database
 Close GacPass first. The old database is opened read-only and its login password becomes the new master password. Importing is refused if a vault already exists.
@@ -115,6 +147,22 @@ GacPass --verify-import <old database>
 Verification prints only counts and the old ids and field names that differ. The exit code is 0 if everything matches and 3 if there are differences (fields changed by `--set-username` are listed too).
 On macOS the program is `GacPass.app/Contents/MacOS/GacPass`.
 
+### Syncing devices
+Devices sync directly with each other, without a server. Each device has its own vault and master password, and syncing happens only while both are unlocked.
+
+1. Open the Sync window on both devices and check "Sync with my other devices". The default TCP port is 21847, which firewalls must allow. If macOS asks for access to the local network, allow it.
+2. Click "Wait for Pairing" on one device. On the other, enter the address of the first one (like `192.0.2.1:21847`) and click "Pair".
+3. Click "Codes Match" on both devices only if both show the same 6-digit code.
+
+Paired devices sync automatically and reconnect every 10 seconds after a disconnection. Good to know:
+- Addresses must be numeric IPs; host names are not supported. Only the device on which the address was entered connects actively. Pair again if the IP of the other device changes.
+- Different fields of an entry are merged separately. For the same field the later change wins, and the overwritten value is kept in the history.
+- If one device deletes an entry and another edits it, it is deleted, regardless of the order.
+- Do not copy a vault to another device and pair them, this is refused. Create a new vault on the second device.
+- After restoring an old backup, sync before editing; otherwise some changes made after the backup may not come back.
+- Changes dated more than 24 hours ahead of the local time are rejected. If the clock of a device was ahead by that much while data was edited, its new changes stay rejected even after the clock is corrected, until the time of the other devices catches up.
+- A field cannot be larger than 1 MiB.
+
 ### Browser extension
 1. Run the install script to register the bridge program for the current user (Chrome and Edge on macOS, Chrome and Chromium on Linux). Run it again after moving GacPass; use `--uninstall` to remove it.
    - macOS: `GacPass.app/Contents/Resources/install-native-host.sh`
@@ -122,6 +170,22 @@ On macOS the program is `GacPass.app/Contents/MacOS/GacPass`.
 2. Turn on developer mode on the extensions page of the browser, choose "Load unpacked" and select the `Chrome` directory of this repository.
 
 With GacPass unlocked, press Ctrl+Y (Command+Y on macOS) or click the extension button on a login page. Only sites whose host name equals the website of an entry, or is a subdomain of it, are filled: an entry for `example.com` also works on `login.example.com`, but not the other way round.
+
+- Public suffixes are not treated specially: a website stored as `com` or `github.io` matches every site below it.
+- Internationalized domain names must be stored in their `xn--` form.
+- References of all types are matched.
+- Filling from the browser does not count as activity and does not postpone the auto lock.
+
+### Security design
+- **Vault**: the whole database file is encrypted with the `sqlcipher` scheme of SQLite3MultipleCiphers (AES-256 with HMAC), using a random 256-bit data key. The data key is wrapped with AES-256-GCM by a key derived from the master password with Argon2id (256 MiB, 3 iterations). Neither the master password nor a hash of it is stored. Changing the master password only wraps the data key again.
+- **Locking**: closes the database, disconnects syncing and wipes keys and entries from memory. Copies of text inside the font and graphics libraries of the system cannot be wiped.
+- **Sync**: each device has a self-signed ML-DSA-65 certificate, whose private key is stored in the encrypted database. Connections use TLS 1.3 only, with `X25519MLKEM768` as the only key exchange, mutual authentication and pinned certificates. Devices that are not paired are refused. The 6-digit code is computed from both certificates, random numbers that are committed before being revealed, and the TLS session, in order to detect a man in the middle.
+- **Browser**: the extension starts the bridge program through native messaging, which connects to GacPass over a Unix socket in the data directory that only the current user can access. While locked, GacPass answers only that it is locked. GacPass checks the host name again before returning a password.
+- **Not protected against**: malware already running as your user, or a compromised operating system.
+
+### Known limitations
+- Only Apple Silicon is supported on macOS, and only Wayland on Linux.
+- On Linux, popup menus are positioned for the first monitor. With several monitors or fractional scaling, a menu may open above its control even if there is room below.
 
 ### Roadmap
 - [x] register/login
@@ -139,6 +203,6 @@ With GacPass unlocked, press Ctrl+Y (Command+Y on macOS) or click the extension 
 - [ ] iOS/Android
 - [ ] multi language
 - [ ] ui
-- [ ] sync on multiple device
+- [x] sync on multiple device
 
 ![gacpas](https://user-images.githubusercontent.com/1700820/89509953-89b38800-d802-11ea-9aec-39b655940736.gif)
