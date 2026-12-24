@@ -59,6 +59,14 @@ bool CodeBookViewModel::IsVisible(const Entry& entry)
 
 void CodeBookViewModel::UpdateCodes()
 {
+	// 载入和保存后，条目里都可能有同步或旧库带来的未知类型，界面上当作网站。保存时只写改过的部分，库里的原值不变
+	for (auto& entry : entries)
+	{
+		for (auto& reference : entry.references)
+		{
+			if (reference.type < 0 || reference.type > static_cast<int64_t>(gacpass::HostType::Database)) reference.type = 0;
+		}
+	}
 	vint count = 0;
 	for (auto& entry : entries)
 	{

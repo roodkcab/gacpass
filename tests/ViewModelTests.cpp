@@ -278,6 +278,51 @@ TEST(Search_and_filter)
 	CHECK_EQ(ToUtf8(app.codeBook->GetSelectedCode()->GetTitle()), "c");
 }
 
+TEST(Unknown_type_is_website)
+{
+	App app;
+	app.Register(L"Master-1");
+	app.Login(L"Master-1");
+	app.Add(L"a", L"a.example.com");
+	auto stored = [&] { return app.session->GetVault().List()[0].references[0]; };
+	auto id = stored().id;
+	auto edit = [&](const std::function<void(Ptr<gacpass::ICode>, Ptr<gacpass::IReference>)>& change)
+	{
+		auto editing = app.codeBook->CreateEditCodeViewModel();
+		editing->GetCode()->Update(app.Find(L"a"));
+		auto reference = GetLazyList<Ptr<gacpass::IReference>>(editing->GetCode()->GetReferences()).First();
+		CHECK_EQ(static_cast<int64_t>(reference->GetType()), 0);
+		change(editing->GetCode(), reference);
+		app.codeBook->UpdateCode(editing->GetCode());
+		CHECK_EQ(ToUtf8(app.codeBook->GetError()), "");
+	};
+	for (int64_t type : { -1, 3, 1000000 })
+	{
+		// 来自另一台设备
+		app.session->GetVault().Merge({ { RecordKind::Reference, id, "type", std::to_string(type), app.session->GetVault().VersionsSince({}).back().hlc + 1, "other" } });
+		app.session->DataChanged();
+		CHECK_EQ(stored().type, type);
+		CHECK_EQ(app.codeBook->GetCount({ gacpass::HostType::Website }), 1);
+		CHECK_EQ(app.codeBook->GetCount({ gacpass::HostType::Server }), 0);
+		CHECK_EQ(app.codeBook->GetCount({ gacpass::HostType::Database }), 0);
+		app.codeBook->SetFilter({ gacpass::HostType::Website });
+		CHECK_EQ(app.Titles(), "a,");
+		app.codeBook->SetFilter({});
+
+		auto content = "x" + std::to_string(type) + ".example.com";
+		edit([&](auto code, auto reference)
+		{
+			code->SetUsername(FromUtf8(content));
+			reference->SetContent(FromUtf8(content));
+		});
+		CHECK_EQ(stored().content, content);
+		CHECK_EQ(stored().type, type);
+	}
+	edit([](auto, auto reference) { reference->SetType(gacpass::HostType::Database); });
+	CHECK_EQ(stored().type, 2);
+	CHECK_EQ(app.codeBook->GetCount({ gacpass::HostType::Database }), 1);
+}
+
 TEST(Clipboard_is_cleared)
 {
 	App app;
