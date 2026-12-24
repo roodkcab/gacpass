@@ -120,6 +120,16 @@ MainWindow::MainWindow(Ptr<gacpass::IViewModel> viewModel, const std::filesystem
 		if (codeBook->GetError() != L"") toast.Show(Translate(codeBook->GetError()), 6000, false);
 	});
 
+	// Dock 里的缩略图是最小化那一刻的画面，锁定后不会更新
+	minimizeObserver = OnMinimize([this](bool value)
+	{
+		covered = value;
+		ui.Invalidate();
+		if (!covered) return;
+		ui.Tick(ui.now);
+		GetGraphicsHost()->RenderImmediately();
+	});
+
 	AddAnimation(Ptr(new FrameAnimation([this](double now) { Update(now); })));
 	ForceCalculateSizeImmediately();
 	lockPage.Focus();
@@ -198,6 +208,7 @@ void MainWindow::Lock()
 	lockPage.Reset(false);
 	if (ReduceMotion()) silk.Reset(); else silk.Return();
 	lockPage.Focus();
+	leaving = true;
 }
 
 void MainWindow::StartOpening()
@@ -231,7 +242,14 @@ void MainWindow::Update(double now)
 		login->GetLoggedIn() ? StartOpening() : Lock();
 		ui.Invalidate();
 	}
+	// 窗口看不见时系统不再要求重绘，淡出后要主动提交一帧，否则窗口里一直留着锁定前的内容
+	bool wasLeaving = leaving;
 	ui.Tick(now);
+	if (wasLeaving && !leaving && !GetGraphicsHost()->RenderImmediately())
+	{
+		leaving = true;
+		ui.Invalidate();
+	}
 }
 
 void MainWindow::Build()
@@ -279,6 +297,7 @@ void MainWindow::Build()
 	else if (!ui.drawing)
 	{
 		vault.Clear();
+		leaving = false;
 	}
 
 	double form = ui.Animate("form", !shown, shown ? motion::LockForm : 0);
@@ -299,6 +318,13 @@ void MainWindow::Build()
 
 void MainWindow::BuildTop()
 {
+	if (covered)
+	{
+		ui.SetTopBounds(ui.window);
+		ui.Box(ui.window, 0, ui.palette->bg);
+		Silk::DrawMark(ui.canvas, *ui.palette, GetCenter(), 120);
+		return;
+	}
 	if (phase != Phase::Open) return;
 	toast.Build(GetPanel());
 	edit.BuildTop();

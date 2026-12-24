@@ -1,6 +1,7 @@
 #pragma once
 #include "Theme.h"
 #include "Vlpp.h"
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -112,4 +113,6 @@ namespace view
 	bool ReduceMotion();
 	// 让系统画的标题栏跟随深浅色
 	void SetSystemAppearance(bool dark);
+	// 窗口即将最小化时用 true 调用，返回后立即显示新画面；还原后用 false 调用。返回值销毁后不再调用
+	std::shared_ptr<void> OnMinimize(std::function<void(bool)> handler);
 }

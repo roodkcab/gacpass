@@ -58,6 +58,9 @@ namespace view
 		Phase phase = Phase::Locked;
 		bool loginChanged = false;	// 解锁或锁定了，下一帧处理
 		bool changed = false;		// 条目变了，下一帧重新加载
+		bool leaving = false;		// 锁定后主界面还没有完全淡出
+		bool covered = false;		// 最小化期间盖住全部内容
+		std::shared_ptr<void> minimizeObserver;
 		double silkTime = 0;
 		Rect openingWindow;			// 开锁动画开始时的窗口大小
 		// 分类栏的内容，锁定后淡出时仍要用

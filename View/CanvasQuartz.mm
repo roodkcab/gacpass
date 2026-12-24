@@ -245,3 +245,19 @@ void view::SetSystemAppearance(bool dark)
 {
 	NSApp.appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
 }
+
+std::shared_ptr<void> view::OnMinimize(std::function<void(bool)> handler)
+{
+	auto center = [NSNotificationCenter defaultCenter];
+	id minimizing = [center addObserverForName:NSWindowWillMiniaturizeNotification object:nil queue:nil usingBlock:^(NSNotification* notification)
+	{
+		handler(true);
+		[notification.object display];
+	}];
+	id restored = [center addObserverForName:NSWindowDidDeminiaturizeNotification object:nil queue:nil usingBlock:^(NSNotification*) { handler(false); }];
+	return std::shared_ptr<void>(nullptr, [=](void*)
+	{
+		[center removeObserver:minimizing];
+		[center removeObserver:restored];
+	});
+}

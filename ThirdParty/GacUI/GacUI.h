@@ -27258,6 +27258,9 @@ Host
 				GuiGraphicsComposition*					GetMainComposition();
 				/// <summary>Request rendering.</summary>
 				void									RequestRender();
+				/// <summary>Render and submit a frame immediately, even if the window is minimized, hidden or not refreshing.</summary>
+				/// <returns>Returns false if the frame is not submitted and should be rendered again.</returns>
+				bool									RenderImmediately();
 				/// <summary>Request updating sizes of compositions.</summary>
 				void									RequestUpdateSizeFromNativeWindow();
 				/// <summary>Invoke a specified function after rendering.</summary>

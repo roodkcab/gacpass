@@ -5620,7 +5620,7 @@ GuiGraphicsHost
 				}
 				needRender = false;
 
-				if(hostRecord.nativeWindow && hostRecord.nativeWindow->IsVisible())
+				if(hostRecord.nativeWindow && (forceUpdate || hostRecord.nativeWindow->IsVisible()))
 				{
 					supressPaint = true;
 					{
@@ -5774,6 +5774,12 @@ GuiGraphicsHost
 			void GuiGraphicsHost::RequestRender()
 			{
 				needRender = true;
+			}
+
+			bool GuiGraphicsHost::RenderImmediately()
+			{
+				bool updated = false;
+				return Render(true, true, updated) == RenderTargetFailure::None;
 			}
 
 			void GuiGraphicsHost::RequestUpdateSizeFromNativeWindow()

@@ -10,6 +10,7 @@
 
 除下面几处修复外，以上文件未做修改，编译所需的调整都写在根目录的 `CMakeLists.txt`。
 
+- `GacUI/GacUI.{h,cpp}`：`GuiGraphicsHost` 增加 `RenderImmediately`，窗口最小化、隐藏或还在等帧回调时也立即画出并提交一帧。锁定时靠它清掉窗口里的明文。补丁尚未合入上游。
 - `iGac/Mac/NativeWindow/OSX/ServicesImpl/CocoaScreenService.{h,mm}`：窗口不在任何屏幕上时，`GetScreen` 依次改用父窗口所在的屏幕、主屏幕，不再返回空指针使下拉框崩溃；显示器变化时刷新屏幕列表，已交出去的屏幕指针保持有效。补丁尚未合入上游。
 - `wGac/WGac/` 下的 `WGacNativeWindow.{h,cpp}`、`Wayland/WaylandDisplay.{h,cpp}`、`Services/WGacScreenService.cpp`：弹出菜单的位置改变后通知合成器，屏幕尺寸改读真实输出，使下拉框紧贴控件。取自 https://github.com/roodkcab/wGac 的 `fix/popup-position` 分支，commit `59528546b88d2539c25992586117f2897374d97a`，尚未合入上游。
 
