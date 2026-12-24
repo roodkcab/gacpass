@@ -4,13 +4,116 @@
     <meta charset="utf-8">
     <title>GacPass</title>
     <style>
-      body { min-width: 240px; font: 14px system-ui; }
-      button { display: block; width: 100%; margin: 4px 0; padding: 6px; text-align: left; }
+      :root {
+        color-scheme: dark;
+        --panel: #111317;
+        --card: #16191e;
+        --hover: #1f232a;
+        --line: #262b33;
+        --ink: #f4f6f8;
+        --sub: #969fac;
+        --accent: #6fb4ff;
+        --a1: #4f8fff;
+        --a2: #7de8d0;
+        --warn: #ff8089;
+      }
+      * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
+      body {
+        display: flex; flex-direction: column; gap: 14px;
+        width: 380px; height: 440px; margin: 0; padding: 16px;
+        background: var(--panel); color: var(--ink);
+        font: 14px/1.5 system-ui, 'PingFang SC', 'Noto Sans SC', sans-serif;
+      }
+      h1, p { margin: 0; }
+      :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+      #mark { position: absolute; width: 0; height: 0; }
+      header { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 4px; }
+      header svg { width: 24px; height: 24px; flex: none; }
+      header h1 { font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+      #list { display: flex; flex-direction: column; gap: 14px; flex: 1; min-height: 0; }
+      #entries { display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow-y: auto; }
+      #entries button {
+        display: flex; align-items: center; gap: 12px; flex: none; width: 100%; height: 64px; padding: 0 14px 0 10px;
+        border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; text-align: left;
+        cursor: pointer; transition: background-color 160ms;
+      }
+      #entries button:hover, #entries button.filled { background: var(--hover); }
+      #entries button:focus-visible { outline-offset: -2px; }
+      .tile {
+        display: flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px;
+        border-radius: 11px; font-size: 17px; font-weight: 600;
+      }
+      .tile-0 { background: #213651; color: #b7dbff; }
+      .tile-1 { background: #143e2e; color: #a9e8cb; }
+      .tile-2 { background: #4e2a24; color: #ffc6ba; }
+      .tile-3 { background: #3a2f4d; color: #dfcdff; }
+      .tile-4 { background: #023e40; color: #9be7eb; }
+      .tile-5 { background: #423310; color: #eed49f; }
+      .tile-6 { background: #482a3e; color: #fac5e7; }
+      .tile-7 { background: #2c3b1c; color: #c7e2ae; }
+      .text { flex: 1; min-width: 0; }
+      .text span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .title { font-size: 15px; font-weight: 500; }
+      .username, #note, #code p { color: var(--sub); font-size: 13px; }
+      .done { display: none; align-items: center; gap: 8px; }
+      .filled .done { display: flex; }
+      .done svg { width: 22px; height: 22px; fill: none; stroke: var(--accent); stroke-linecap: round; stroke-linejoin: round; }
+      .done circle { stroke-width: 1.8; stroke-dasharray: 57; animation: draw 300ms cubic-bezier(.3, 0, .2, 1) both; }
+      .done path { stroke-width: 2; stroke-dasharray: 13; animation: draw 180ms ease-out 200ms both; }
+      @keyframes draw { from { stroke-dashoffset: 57; } to { stroke-dashoffset: 0; } }
+
+      #code { padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+      #digits { font: 500 26px/1.3 ui-monospace, Menlo, monospace; }
+      #note { margin: auto 4px 0; }
+      #note.failed { color: var(--warn); }
+
+      #state {
+        display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+        text-align: center;
+      }
+      #state svg { width: 88px; height: 88px; }
+      #state h1 { margin-top: 10px; font-size: 20px; letter-spacing: -0.02em; }
+      #state p { color: var(--sub); }
+      @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
     </style>
   </head>
   <body>
-    <p id="message"></p>
-    <div id="entries"></div>
+    <svg id="mark" aria-hidden="true">
+      <defs>
+        <linearGradient id="ring" x1="20" y1="85" x2="80" y2="15" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="var(--a1)"/><stop offset="1" stop-color="var(--a2)"/>
+        </linearGradient>
+        <symbol id="logo" viewBox="0 0 100 100" fill="none" stroke-linecap="round">
+          <path d="M76.8 27.5A35 35 0 1 0 85 50" stroke="url(#ring)" stroke-width="10"/>
+          <path d="M54 50H70" stroke="var(--ink)" stroke-width="8"/>
+          <circle cx="50" cy="50" r="10" fill="var(--ink)"/>
+        </symbol>
+      </defs>
+    </svg>
+
+    <div id="list" hidden>
+      <header><svg aria-hidden="true"><use href="#logo"/></svg><h1 id="host"></h1></header>
+      <div id="entries"></div>
+      <div id="code" hidden><p id="code-label"></p><div id="digits"></div></div>
+      <p id="note" role="status">只列出网址完全相同，或属于同一域名的条目。</p>
+    </div>
+
+    <div id="state" hidden>
+      <svg aria-hidden="true"><use href="#logo"/></svg>
+      <h1 id="state-title"></h1>
+      <p id="state-text"></p>
+    </div>
+
+    <template id="entry">
+      <button>
+        <span class="tile" aria-hidden="true"></span>
+        <span class="text"><span class="title"></span><span class="username"></span></span>
+        <span class="done"><svg aria-hidden="true" viewBox="0 0 22 22"><circle cx="11" cy="11" r="9"/><path d="M7 11.3l2.8 2.8L15.2 8.5"/></svg>已填入</span>
+      </button>
+    </template>
     <script src="main.js"></script>
   </body>
 </html>

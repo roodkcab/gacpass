@@ -7,7 +7,12 @@
   "minimum_chrome_version": "106",
   "description": "Fill passwords from GacPass.",
   "action": {
-    "default_icon": "icon-128.png",
+    "default_icon": {
+      "16": "toolbar-16.png",
+      "24": "toolbar-24.png",
+      "32": "toolbar-32.png",
+      "48": "toolbar-48.png"
+    },
     "default_title": "GacPass",
     "default_popup": "main.html"
   },
@@ -23,6 +28,9 @@
     "service_worker": "background.js"
   },
   "icons": {
+    "16": "icon-16.png",
+    "32": "icon-32.png",
+    "48": "icon-48.png",
     "128": "icon-128.png"
   },
   "permissions": [

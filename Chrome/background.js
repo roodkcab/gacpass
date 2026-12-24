@@ -1,5 +1,5 @@
 // 弹窗打开后才会工作：查询匹配的条目，把用户选中的那条填进当前标签页。
-// 返回给弹窗的内容不含密码。
+// 返回给弹窗的内容不含密码，验证码要显示和复制，会一起返回。
 
 // 用户按快捷键或点按钮后，浏览器才临时给出当前标签页的网址和脚本权限（activeTab）
 async function getActivePage() {
@@ -52,7 +52,7 @@ function runInPage(target, origin, credentials) {
 async function list() {
   const page = await getActivePage();
   if (!page) return {status: 'unsupported_page'};
-  return askGacPass({cmd: 'list', host: page.host});
+  return {...await askGacPass({cmd: 'list', host: page.host}), host: page.host};
 }
 
 // 重新读取标签页的网址，由主程序再次核对条目与它是否匹配，弹窗打开后页面跳转也不会填错
@@ -68,7 +68,7 @@ async function fill(id) {
   // 只发给刚才检查过的同源文档，跨源框架收不到密码
   const {username, password, code} = reply;
   await runInPage({tabId: page.tabId, documentIds}, page.origin, {username, password, code});
-  return {status: 'filled'};
+  return {status: 'filled', code};
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
