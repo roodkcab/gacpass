@@ -24,7 +24,10 @@ namespace vl {
                 friend class CocoaScreenService;
                 
             protected:
-                NSScreen*    screen;
+                NSScreen*           screen = nil;
+                CGDirectDisplayID   displayId;
+                
+                void SetScreen(NSScreen* _screen);
                 
             public:
                 double GetScalingX() override;
@@ -32,6 +35,7 @@ namespace vl {
                 double GetScalingY() override;
 
                 CocoaScreen(NSScreen* screen);
+                ~CocoaScreen();
 
                 NativeRect      GetBounds() override;
                 NativeRect      GetClientBounds() override;
@@ -45,10 +49,17 @@ namespace vl {
                 
             protected:
                 collections::List<Ptr<CocoaScreen>>			screens;
+                // Callers such as GuiPopup store INativeScreen*, so a screen is never
+                // deleted before this service, even after its display is disconnected.
+                collections::List<Ptr<CocoaScreen>>         knownScreens;
                 HandleRetriver                              handleRetriver;
+                id                                          screenParametersObserver;
+                
+                CocoaScreen*            FindScreen(NSScreen* screen);
                 
             public:
                 CocoaScreenService();
+                ~CocoaScreenService();
                 
                 void                    RefreshScreenInformation();
                 vint                    GetScreenCount() override;

@@ -17,10 +17,27 @@ namespace vl {
         
         namespace osx {
 
-            CocoaScreen::CocoaScreen(NSScreen* _screen):
-                screen(_screen)
+            static CGDirectDisplayID GetDisplayId(NSScreen* screen)
             {
-                
+                return [[[screen deviceDescription] objectForKey:@"NSScreenNumber"] unsignedIntValue];
+            }
+
+            CocoaScreen::CocoaScreen(NSScreen* _screen):
+                displayId(GetDisplayId(_screen))
+            {
+                SetScreen(_screen);
+            }
+
+            CocoaScreen::~CocoaScreen()
+            {
+                [screen release];
+            }
+
+            void CocoaScreen::SetScreen(NSScreen* _screen)
+            {
+                [_screen retain];
+                [screen release];
+                screen = _screen;
             }
             
             NativeRect CocoaScreen::GetBounds()
@@ -70,6 +87,19 @@ namespace vl {
             CocoaScreenService::CocoaScreenService()
             {
                 RefreshScreenInformation();
+                screenParametersObserver = [[NSNotificationCenter defaultCenter]
+                    addObserverForName:NSApplicationDidChangeScreenParametersNotification
+                                object:nil
+                                 queue:nil
+                            usingBlock:^(NSNotification* notification)
+                {
+                    RefreshScreenInformation();
+                }];
+            }
+
+            CocoaScreenService::~CocoaScreenService()
+            {
+                [[NSNotificationCenter defaultCenter] removeObserver:screenParametersObserver];
             }
 
             void CocoaScreenService::RefreshScreenInformation()
@@ -79,8 +109,34 @@ namespace vl {
                 NSArray* nsscreens = [NSScreen screens];
                 [nsscreens enumerateObjectsUsingBlock:^(id obj, NSUInteger idx, BOOL *stop)
                 {
-                    screens.Add(Ptr(new CocoaScreen((NSScreen*)obj)));
+                    NSScreen* nsscreen = (NSScreen*)obj;
+                    CGDirectDisplayID displayId = GetDisplayId(nsscreen);
+                    for(vint i=0;i<knownScreens.Count();i++)
+                    {
+                        if(knownScreens[i]->displayId == displayId)
+                        {
+                            knownScreens[i]->SetScreen(nsscreen);
+                            screens.Add(knownScreens[i]);
+                            return;
+                        }
+                    }
+                    
+                    auto screen = Ptr(new CocoaScreen(nsscreen));
+                    knownScreens.Add(screen);
+                    screens.Add(screen);
                 }];
+            }
+
+            CocoaScreen* CocoaScreenService::FindScreen(NSScreen* screen)
+            {
+                for(vint i=0;i<screens.Count();i++)
+                {
+                    if(screens[i]->screen == screen)
+                    {
+                        return screens[i].Obj();
+                    }
+                }
+                return nullptr;
             }
             
             vint CocoaScreenService::GetScreenCount()
@@ -96,19 +152,19 @@ namespace vl {
             INativeScreen* CocoaScreenService::GetScreen(INativeWindow* window)
             {
                 CocoaWindow* wnd = dynamic_cast<CocoaWindow*>(window);
-                if(wnd)
+                NSScreen* windowScreen = GetWindowScreen(wnd ? wnd->GetNativeWindow() : nil);
+                if(auto screen = FindScreen(windowScreen))
                 {
-                    NSScreen* windowScreen = [wnd->GetNativeWindow() screen];
-                    
-                    for(vint i=0;i<screens.Count();i++)
-                    {
-                        if(screens[i]->screen == windowScreen)
-                        {
-                            return screens[i].Obj();
-                        }
-                    }
+                    return screen;
                 }
-                return 0;
+                
+                // NSScreen objects could have been replaced before the notification arrives.
+                RefreshScreenInformation();
+                if(auto screen = FindScreen(windowScreen))
+                {
+                    return screen;
+                }
+                return screens.Count() > 0 ? screens[0].Obj() : nullptr;
             }
             
         }
