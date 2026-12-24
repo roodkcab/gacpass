@@ -83,10 +83,16 @@ protected:
     bool textInputEnabled;
     bool hasKeyboardFocus;
     uint32_t popupActivationSerial;
+    uint32_t popupRepositionToken;
+    uint32_t popupRepositionedToken;
 
     void RequestFrame();
     void OnFrame();
     bool CreateXdgSurface();
+    void GetPopupPositionInParent(int32_t& x, int32_t& y);
+    xdg_positioner* CreatePopupPositioner();
+    void RepositionPopup();
+    void SetAssumedScreenPosition(int32_t x, int32_t y);
     bool CreateLibdecorFrame();
     void DestroyLibdecorFrame();
     void UpdatePlatformFrame(bool commitState = true);
@@ -126,6 +132,7 @@ public:
     static void xdg_popup_configure(void* data, xdg_popup* popup,
                                      int32_t x, int32_t y, int32_t width, int32_t height);
     static void xdg_popup_done(void* data, xdg_popup* popup);
+    static void xdg_popup_repositioned(void* data, xdg_popup* popup, uint32_t token);
     static void frame_done(void* data, wl_callback* callback, uint32_t time);
     static void popup_sync_done(void* data, wl_callback* callback, uint32_t time);
 

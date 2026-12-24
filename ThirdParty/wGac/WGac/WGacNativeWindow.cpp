@@ -24,6 +24,7 @@ libdecor_frame_interface libdecor_frame_interface_ = {
 const xdg_popup_listener xdg_popup_listener_ = {
     .configure = WGacNativeWindow::xdg_popup_configure,
     .popup_done = WGacNativeWindow::xdg_popup_done,
+    .repositioned = WGacNativeWindow::xdg_popup_repositioned,
 };
 
 const wl_callback_listener frame_listener = {
@@ -82,6 +83,8 @@ WGacNativeWindow::WGacNativeWindow(WaylandDisplay* _display, INativeWindow::Wind
     , textInputEnabled(false)
     , hasKeyboardFocus(false)
     , popupActivationSerial(0)
+    , popupRepositionToken(0)
+    , popupRepositionedToken(0)
 {
 }
 
@@ -540,6 +543,99 @@ void WGacNativeWindow::DismissPopupChildren()
     }
 }
 
+void WGacNativeWindow::GetPopupPositionInParent(int32_t& x, int32_t& y)
+{
+    // GacUI stores normal-window popup positions in content coordinates.
+    // xdg_positioner uses parent window-geometry coordinates, so include the
+    // platform frame offset supplied by libdecor.
+    if (parentWindow->IsPopupMode()) {
+        x = posX;
+        y = posY;
+    } else {
+        x = posX - parentWindow->posX;
+        y = posY - parentWindow->posY;
+        if (parentWindow->libdecorFrame)
+        {
+            libdecor_frame_translate_coordinate(
+                parentWindow->libdecorFrame,
+                x,
+                y,
+                &x,
+                &y);
+        }
+    }
+}
+
+xdg_positioner* WGacNativeWindow::CreatePopupPositioner()
+{
+    xdg_positioner* positioner =
+        xdg_wm_base_create_positioner(display->GetXdgWmBase());
+    if (!positioner) {
+        return nullptr;
+    }
+
+    int32_t relativeX;
+    int32_t relativeY;
+    GetPopupPositionInParent(relativeX, relativeY);
+
+    xdg_positioner_set_size(
+        positioner,
+        currentWidth > 0 ? currentWidth : 100,
+        currentHeight > 0 ? currentHeight : 100);
+    xdg_positioner_set_anchor_rect(
+        positioner,
+        relativeX,
+        relativeY,
+        1,
+        1);
+    xdg_positioner_set_anchor(positioner, XDG_POSITIONER_ANCHOR_TOP_LEFT);
+    xdg_positioner_set_gravity(positioner, XDG_POSITIONER_GRAVITY_BOTTOM_RIGHT);
+    uint32_t adjustment =
+        XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_X |
+        XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_Y;
+    if (parentWindow->IsPopupMode())
+    {
+        adjustment |=
+            XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_X |
+            XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_Y;
+    }
+    // Otherwise GacUI does the flipping, because only it knows the control that
+    // must not be covered. See xdg_popup_configure.
+    xdg_positioner_set_constraint_adjustment(positioner, adjustment);
+    return positioner;
+}
+
+void WGacNativeWindow::RepositionPopup()
+{
+    // The compositor only learns the position and size from the positioner, so
+    // a popup that is already created must be told about every later change.
+    if (!popup || !parentWindow ||
+        xdg_popup_get_version(popup) < XDG_POPUP_REPOSITION_SINCE_VERSION)
+    {
+        return;
+    }
+    if (auto positioner = CreatePopupPositioner())
+    {
+        xdg_popup_reposition(popup, positioner, ++popupRepositionToken);
+        xdg_positioner_destroy(positioner);
+    }
+}
+
+void WGacNativeWindow::SetAssumedScreenPosition(int32_t x, int32_t y)
+{
+    // Opened popups move together, so that they stay in place on the parent.
+    for (auto child : childWindows)
+    {
+        if (child->IsPopupMode())
+        {
+            child->posX += x - posX;
+            child->posY += y - posY;
+        }
+    }
+    posX = x;
+    posY = y;
+}
+
 bool WGacNativeWindow::CreateXdgSurface()
 {
     if (xdgSurface) return true;
@@ -563,54 +659,12 @@ bool WGacNativeWindow::CreateXdgSurface()
     }
     xdg_surface_add_listener(xdgSurface, &xdg_surface_listener_, this);
 
-    xdg_positioner* positioner =
-        xdg_wm_base_create_positioner(display->GetXdgWmBase());
+    xdg_positioner* positioner = CreatePopupPositioner();
     if (!positioner) {
         xdg_surface_destroy(xdgSurface);
         xdgSurface = nullptr;
         return false;
     }
-
-    // GacUI stores normal-window popup positions in content coordinates.
-    // xdg_positioner uses parent window-geometry coordinates, so include the
-    // platform frame offset supplied by libdecor.
-    int32_t relativeX;
-    int32_t relativeY;
-    if (parentWindow->IsPopupMode()) {
-        relativeX = posX;
-        relativeY = posY;
-    } else {
-        relativeX = posX - parentWindow->posX;
-        relativeY = posY - parentWindow->posY;
-        if (parentWindow->libdecorFrame)
-        {
-            libdecor_frame_translate_coordinate(
-                parentWindow->libdecorFrame,
-                relativeX,
-                relativeY,
-                &relativeX,
-                &relativeY);
-        }
-    }
-
-    xdg_positioner_set_size(
-        positioner,
-        currentWidth > 0 ? currentWidth : 100,
-        currentHeight > 0 ? currentHeight : 100);
-    xdg_positioner_set_anchor_rect(
-        positioner,
-        relativeX,
-        relativeY,
-        1,
-        1);
-    xdg_positioner_set_anchor(positioner, XDG_POSITIONER_ANCHOR_TOP_LEFT);
-    xdg_positioner_set_gravity(positioner, XDG_POSITIONER_GRAVITY_BOTTOM_RIGHT);
-    xdg_positioner_set_constraint_adjustment(
-        positioner,
-        XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_X |
-        XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_Y |
-        XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_X |
-        XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_Y);
 
     popup = xdg_surface_get_popup(
         xdgSurface,
@@ -945,14 +999,39 @@ void WGacNativeWindow::xdg_popup_configure(void* data, xdg_popup* /*popup*/,
                                             int32_t x, int32_t y, int32_t width, int32_t height)
 {
     auto* self = static_cast<WGacNativeWindow*>(data);
-    // Note: x/y are relative to parent, but we keep posX/posY in screen coordinates
-    // for GacUI compatibility. Only update size if compositor adjusted it.
-    (void)x;
-    (void)y;
+    // This answers an outdated request when a newer reposition is on its way.
+    if (self->popupRepositionedToken != self->popupRepositionToken) return;
+
     if (width > 0 && height > 0) {
         self->currentWidth = width;
         self->currentHeight = height;
     }
+
+    // Wayland does not expose the position of a normal window. But when a popup
+    // does not fit, the compositor slides it until it touches the screen edge,
+    // which reveals the position. GacUI calculates the popup position again in
+    // the next frame, and is then able to choose the other side of the control.
+    auto parent = self->parentWindow;
+    if (!parent || parent->IsPopupMode()) return;
+    int32_t requestedX;
+    int32_t requestedY;
+    self->GetPopupPositionInParent(requestedX, requestedY);
+    auto screen = GetWGacController()->ScreenService()->GetScreen(self)->GetClientBounds();
+    int32_t parentX = parent->posX;
+    int32_t parentY = parent->posY;
+    if (x < requestedX) {
+        parentX += screen.x2.value - (self->posX + x - requestedX + self->currentWidth);
+    }
+    if (y < requestedY) {
+        parentY += screen.y2.value - (self->posY + y - requestedY + self->currentHeight);
+    }
+    parent->SetAssumedScreenPosition(parentX, parentY);
+}
+
+void WGacNativeWindow::xdg_popup_repositioned(void* data, xdg_popup* /*popup*/, uint32_t token)
+{
+    auto* self = static_cast<WGacNativeWindow*>(data);
+    self->popupRepositionedToken = token;
 }
 
 void WGacNativeWindow::xdg_popup_done(void* data, xdg_popup* /*popup*/)
@@ -1024,6 +1103,7 @@ NativeMargin WGacNativeWindow::Convert(Margin value) { return NativeMargin(value
 
 NativeRect WGacNativeWindow::GetBounds() { return NativeRect(posX, posY, posX + currentWidth, posY + currentHeight); }
 void WGacNativeWindow::SetBounds(const NativeRect& bounds) {
+    const bool boundsChanged = bounds != GetBounds();
     posX = bounds.x1.value;
     posY = bounds.y1.value;
     int32_t newWidth = bounds.Width().value;
@@ -1043,6 +1123,9 @@ void WGacNativeWindow::SetBounds(const NativeRect& bounds) {
         ResizeBufferForCurrentSize();
         UpdatePlatformFrame();
     }
+    if (boundsChanged) {
+        RepositionPopup();
+    }
     for (vint i = 0; i < listeners.Count(); i++) { listeners[i]->Moved(); }
 }
 NativeSize WGacNativeWindow::GetClientSize() {
@@ -1056,6 +1139,7 @@ void WGacNativeWindow::SetClientSize(NativeSize size) {
         !libdecorFrame ||
         !configured ||
         libdecor_frame_is_floating(libdecorFrame);
+    const bool sizeChanged = size != NativeSize(currentWidth, currentHeight);
     if (canApplySize)
     {
         currentWidth = size.x.value;
@@ -1064,6 +1148,9 @@ void WGacNativeWindow::SetClientSize(NativeSize size) {
         lastFloatingHeight = currentHeight;
         ResizeBufferForCurrentSize();
         UpdatePlatformFrame();
+    }
+    if (sizeChanged) {
+        RepositionPopup();
     }
     for (vint i = 0; i < listeners.Count(); i++) { listeners[i]->Moved(); }
 }
@@ -1177,6 +1264,20 @@ void WGacNativeWindow::Show() {
             parentWindow->IsPopupMode())
         {
             popupActivationSerial = parentWindow->popupActivationSerial;
+        }
+        if (parentWindow && !parentWindow->IsPopupMode())
+        {
+            // The window could have been moved since the last popup. Assume that
+            // everything fits until the compositor says otherwise.
+            bool hasOtherPopup = false;
+            for (auto child : parentWindow->childWindows)
+            {
+                hasOtherPopup |= child != this && child->IsPopupMode() && child->visible;
+            }
+            if (!hasOtherPopup)
+            {
+                parentWindow->SetAssumedScreenPosition(0, 0);
+            }
         }
         if (!xdgSurface) {
             if (!popupSyncCallback)
@@ -1346,6 +1447,7 @@ void WGacNativeWindow::HideInternal() {
             xdg_popup_destroy(popup);
             popup = nullptr;
         }
+        popupRepositionedToken = popupRepositionToken;
         if (xdgSurface) {
             xdg_surface_destroy(xdgSurface);
             xdgSurface = nullptr;

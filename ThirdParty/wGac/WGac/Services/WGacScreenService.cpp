@@ -49,14 +49,15 @@ void WGacScreenService::RefreshScreenInformation()
     monitors.Clear();
     // Get scale factor from Wayland display
     double scale = 1.0;
+    NativeRect bounds(0, 0, 1920, 1080);
     WaylandDisplay* display = GetWaylandDisplay();
     if (display) {
         scale = display->GetOutputScale();
+        bounds = NativeRect(0, 0, display->GetOutputWidth(), display->GetOutputHeight());
     }
-    // Add a default screen for now
-    // In a full implementation, this would query Wayland outputs
+    // Only the primary output is exposed for now
     monitors.Add(Ptr(new WGacScreen(
-        NativeRect(0, 0, 1920, 1080),
+        bounds,
         L"Default Monitor",
         true,
         scale

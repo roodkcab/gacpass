@@ -495,7 +495,8 @@ void WaylandDisplay::registry_global(void* data, wl_registry* registry,
     }
     else if (strcmp(interface, xdg_wm_base_interface.name) == 0) {
         self->xdg_wm_base_ = static_cast<xdg_wm_base*>(
-            wl_registry_bind(registry, name, &xdg_wm_base_interface, 1));
+            wl_registry_bind(registry, name, &xdg_wm_base_interface,
+                version < XDG_POPUP_REPOSITION_SINCE_VERSION ? version : XDG_POPUP_REPOSITION_SINCE_VERSION));
         xdg_wm_base_add_listener(self->xdg_wm_base_, &xdg_wm_base_listener_, self);
     }
     else if (strcmp(interface, zxdg_decoration_manager_v1_interface.name) == 0) {
@@ -565,15 +566,31 @@ IWaylandWindow* WaylandDisplay::FindWindowBySurface(wl_surface* surface) {
     return nullptr;
 }
 
-void WaylandDisplay::output_geometry(void* /*data*/, wl_output* /*output*/, int32_t /*x*/, int32_t /*y*/,
+void WaylandDisplay::output_geometry(void* data, wl_output* output, int32_t /*x*/, int32_t /*y*/,
                                       int32_t /*physical_width*/, int32_t /*physical_height*/,
-                                      int32_t /*subpixel*/, const char* /*make*/, const char* /*model*/, int32_t /*transform*/) {
-    // We don't need geometry info for now
+                                      int32_t /*subpixel*/, const char* /*make*/, const char* /*model*/, int32_t transform) {
+    auto* self = static_cast<WaylandDisplay*>(data);
+    if (output == self->primary_output) {
+        self->output_transform = transform;
+    }
 }
 
-void WaylandDisplay::output_mode(void* /*data*/, wl_output* /*output*/, uint32_t /*flags*/,
-                                  int32_t /*width*/, int32_t /*height*/, int32_t /*refresh*/) {
-    // We don't need mode info for now
+void WaylandDisplay::output_mode(void* data, wl_output* output, uint32_t flags,
+                                  int32_t width, int32_t height, int32_t /*refresh*/) {
+    auto* self = static_cast<WaylandDisplay*>(data);
+    if (output == self->primary_output && (flags & WL_OUTPUT_MODE_CURRENT)) {
+        self->output_mode_width = width;
+        self->output_mode_height = height;
+    }
+}
+
+int32_t WaylandDisplay::GetOutputWidth() const {
+    // Odd transforms are the ones rotated by 90 or 270 degrees
+    return (output_transform & 1 ? output_mode_height : output_mode_width) / scale_factor;
+}
+
+int32_t WaylandDisplay::GetOutputHeight() const {
+    return (output_transform & 1 ? output_mode_width : output_mode_height) / scale_factor;
 }
 
 void WaylandDisplay::output_done(void* /*data*/, wl_output* /*output*/) {

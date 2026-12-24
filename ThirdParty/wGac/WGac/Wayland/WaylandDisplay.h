@@ -49,6 +49,10 @@ private:
     // Output scale factor (for HiDPI)
     int32_t scale_factor = 1;
     wl_output* primary_output = nullptr;
+    // Current mode of the primary output, in physical pixels before rotation
+    int32_t output_mode_width = 1920;
+    int32_t output_mode_height = 1080;
+    int32_t output_transform = WL_OUTPUT_TRANSFORM_NORMAL;
 
     OutputAddedCallback output_added_callback;
     OutputRemovedCallback output_removed_callback;
@@ -123,6 +127,10 @@ public:
 
     // Scale factor (for HiDPI)
     int32_t GetOutputScale() const { return scale_factor; }
+
+    // Size of the primary output in surface coordinates
+    int32_t GetOutputWidth() const;
+    int32_t GetOutputHeight() const;
 
     // Callbacks
     void SetOutputAddedCallback(OutputAddedCallback cb) { output_added_callback = std::move(cb); }
