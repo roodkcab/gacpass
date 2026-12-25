@@ -9,8 +9,6 @@ using namespace view;
 
 namespace
 {
-	constexpr int DevicesItem = 4;
-
 	// 每帧调用一次，直到窗口销毁
 	class FrameAnimation : public Object, public IGuiAnimation
 	{
@@ -52,12 +50,17 @@ MainWindow::MainWindow(Ptr<gacpass::IViewModel> viewModel, const std::filesystem
 	, registration(viewModel->GetRegisterViewModel())
 	, login(viewModel->GetLoginViewModel())
 	, codeBook(viewModel->GetCodeBookViewModel())
+	, tags(viewModel->GetTagViewModel())
 	, dataDir(_dataDir)
 	, dark(LoadDarkTheme(_dataDir))
 	, ui(GetContainerComposition(), [this] { Build(); }, [this] { BuildTop(); })
 	, toast(ui)
+	, menu(ui)
+	, tagUndo(toast, tags)
+	, entryTags(ui, tagUndo, codeBook, tags)
+	, sidebar(ui, toast, menu, tagUndo, entryTags, tags)
 	, lockPage(ui)
-	, vault(ui, toast, codeBook)
+	, vault(ui, toast, entryTags, codeBook, tags)
 	, edit(ui, toast, codeBook)
 	, devices(ui, codeBook)
 	, settings(ui, codeBook)
@@ -105,6 +108,20 @@ MainWindow::MainWindow(Ptr<gacpass::IViewModel> viewModel, const std::filesystem
 	};
 	vault.editEntry = [this] { edit.Open(codeBook->GetSelectedCode()); };
 	vault.select = [this] { edit.Close(); };
+	sidebar.showEntries = [this] { return ShowEntries(); };
+	sidebar.openDevices = [this]
+	{
+		ShowEntries();
+		devices.Show(true);
+	};
+	sidebar.toggleTheme = [this] { ToggleTheme(); };
+	sidebar.lock = [this] { codeBook->Lock(); };
+	sidebar.openSettings = [this]
+	{
+		edit.Close();
+		devices.Show(false);
+		settings.Show(!settings.IsShown());
+	};
 	auto reload = [this]
 	{
 		changed = true;
@@ -113,6 +130,15 @@ MainWindow::MainWindow(Ptr<gacpass::IViewModel> viewModel, const std::filesystem
 	codeBook->GetCodes()->ItemChanged.Add([reload](vint, vint, vint) { reload(); });
 	codeBook->SelectedCodeChanged.Add(reload);
 	codeBook->SyncStatusChanged.Add(reload);
+	tags->Changed.Add([=, this]
+	{
+		tagUndo.Refresh();
+		reload();
+	});
+	tags->ErrorChanged.Add([this]
+	{
+		if (tags->GetError() != L"") toast.Show(Translate(tags->GetError()), 6000, false);
+	});
 	codeBook->ErrorChanged.Add([this]
 	{
 		if (codeBook->GetError() != L"") toast.Show(Translate(codeBook->GetError()), 6000, false);
@@ -198,7 +224,10 @@ void MainWindow::SubmitFailed(const WString& message)
 void MainWindow::Lock()
 {
 	phase = Phase::Locked;
-	vault.HidePassword();
+	ui.drag.Cancel();
+	menu.Clear();
+	sidebar.Clear();
+	vault.Clear();
 	edit.Clear();
 	devices.Clear();
 	settings.Clear();
@@ -224,8 +253,7 @@ void MainWindow::StartOpening()
 	silk.Open(GetCenter(), {}, GetCorner());
 	ui.Layout();
 	auto stops = vault.GetStops();
-	bool wide = ui.window.w >= breakpoint::IconRail;
-	stops.push_back({ "nav", { 12 + 10, 76.0 + filter * 46 + 44, (wide ? 204.0 : 68.0) - 24 - 20, 0 }, 0, Silk::Kind::Nav });
+	stops.push_back(sidebar.GetStop());
 	silk.Open(GetCenter(), stops, GetCorner());
 }
 
@@ -269,14 +297,8 @@ void MainWindow::Build()
 		if (login->GetLoggedIn() && std::exchange(changed, false))
 		{
 			vault.Reload();
-			for (int i = 0; i < DevicesItem; i++)
-			{
-				counts[i] = codeBook->GetCount(i == 0 ? gacpass::ICodeBookViewModel::Filter() : static_cast<gacpass::HostType>(i - 1));
-			}
-			auto current = codeBook->GetFilter();
-			filter = current ? static_cast<int>(current.Value()) + 1 : 0;
+			sidebar.Reload();
 		}
-		if (login->GetLoggedIn()) counts[DevicesItem] = devices.GetCount();
 	}
 
 	auto& p = *ui.palette;
@@ -287,14 +309,15 @@ void MainWindow::Build()
 	if (alpha > 0)
 	{
 		ui.interactive = phase == Phase::Open;
-		BuildNav(alpha);
+		canvas.alpha = alpha * silk.GetOpacity("nav");
+		sidebar.Build(devices.IsShown(), devices.GetCount());
 		BuildPages(alpha);
+		sidebar.BuildOverlay();
 		canvas.alpha = 1;
 		ui.interactive = true;
 	}
 	else if (!ui.drawing)
 	{
-		vault.Clear();
 		leaving = false;
 	}
 
@@ -325,48 +348,10 @@ void MainWindow::BuildTop()
 	}
 	if (phase != Phase::Open) return;
 	toast.Build(GetPanel());
-	edit.BuildTop();
-}
-
-void MainWindow::BuildNav(double alpha)
-{
-	auto& p = *ui.palette;
-	bool wide = ui.window.w >= breakpoint::IconRail;
-	double width = (wide ? 204 : 68) - 24;
-	ui.canvas.alpha = alpha * silk.GetOpacity("nav");
-	if (wide) ui.Text(L"GacPass", 62, 16, 44, { Font::SemiBold, 16, p.ink, -0.02 });
-
-	constexpr std::pair<view::Icon, const wchar_t*> Items[] =
-	{
-		{ Icon::All, L"全部" }, { Icon::Web, L"网站" }, { Icon::Server, L"服务器" }, { Icon::Database, L"数据库" }, { Icon::Device, L"设备" },
-	};
-	int current = devices.IsShown() ? DevicesItem : filter;
-	ui.Box({ 12, 76 + ui.Animate("nav", current * 46, motion::Selection), width, 44 }, radius::Button, p.hover);
-	for (int i = 0; i < 5; i++)
-	{
-		auto id = "nav" + std::to_string(i);
-		Rect rect{ 12, 76.0 + i * 46, width, 44 };
-		ui.Hit(id, rect, [this, i] { Pick(i); });
-		auto color = Mix(p.sub, p.ink, ui.Animate(id, i == current, 160));
-		DrawIcon(ui.canvas, Items[i].first, 24, rect.y + 12, color, i == current ? p.hover : p.bg);
-		if (wide)
-		{
-			ui.Text(Items[i].second, 56, rect.y, 44, { Font::Medium, 14, color });
-			ui.TextRight(itow(counts[i]), rect.Right() - 12, rect.y, 44, { Font::Medium, 13, p.sub });
-		}
-		ui.FocusRing(id, rect, radius::Button);
-	}
-
-	// 宽的时候排成一行，窄的时候排成一列
-	auto place = [&](int i) { return wide ? Point{ 12.0 + i * 46, ui.window.h - 60 } : Point{ 12, ui.window.h - 60 - (2 - i) * 46 }; };
-	ui.IconButton("theme", place(0).x, place(0).y, Icon::Theme, p.bg, [this] { ToggleTheme(); });
-	ui.IconButton("lock", place(1).x, place(1).y, Icon::Lock, p.bg, [this] { codeBook->Lock(); });
-	ui.IconButton("gear", place(2).x, place(2).y, Icon::Gear, p.bg, [this]
-	{
-		edit.Close();
-		devices.Show(false);
-		settings.Show(!settings.IsShown());
-	});
+	entryTags.BuildTop();
+	menu.BuildTop();
+	sidebar.BuildTop();
+	ui.drag.DrawGhost();
 }
 
 void MainWindow::BuildPages(double alpha)
@@ -398,16 +383,14 @@ void MainWindow::BuildPages(double alpha)
 	ui.PopClip();
 }
 
-void MainWindow::Pick(int item)
+bool MainWindow::ShowEntries()
 {
+	bool covered = edit.IsOpen() || devices.IsShown() || settings.IsShown();
 	edit.Close();
 	settings.Show(false);
-	devices.Show(item == DevicesItem);
-	if (item == DevicesItem) return;
+	devices.Show(false);
 	vault.ShowDetail(false);
-	codeBook->SetFilter(item == 0 ? gacpass::ICodeBookViewModel::Filter() : static_cast<gacpass::HostType>(item - 1));
-	filter = item;
-	changed = true;
+	return covered;
 }
 
 void MainWindow::ToggleTheme()

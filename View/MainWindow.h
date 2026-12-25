@@ -3,8 +3,7 @@
 #include "EditPage.h"
 #include "LockPage.h"
 #include "SettingsPage.h"
-#include "Silk.h"
-#include "Toast.h"
+#include "Sidebar.h"
 #include "VaultPage.h"
 
 namespace view
@@ -12,7 +11,7 @@ namespace view
 	// 注册只含本程序用到的几个控件的主题。窗口用系统标题栏
 	void RegisterTheme();
 
-	// 唯一的窗口：锁屏、分类栏和主面板
+	// 唯一的窗口：锁屏、侧边栏和主面板
 	class MainWindow : public vl::presentation::controls::GuiWindow
 	{
 	public:
@@ -29,12 +28,12 @@ namespace view
 		void Submit(const vl::WString& password, const vl::WString& confirm);
 		void SubmitFailed(const vl::WString& message);
 		void Lock();
-		void Pick(int item);
+		// 关掉盖住条目列表的页面，返回之前有没有
+		bool ShowEntries();
 		void ToggleTheme();
 
 		void Build();
 		void BuildTop();
-		void BuildNav(double alpha);
 		void BuildPages(double alpha);
 		Rect GetPanel() const;
 		Point GetCenter() const;
@@ -43,11 +42,16 @@ namespace view
 		vl::Ptr<gacpass::IRegisterViewModel> registration;
 		vl::Ptr<gacpass::ILoginViewModel> login;
 		vl::Ptr<gacpass::ICodeBookViewModel> codeBook;
+		vl::Ptr<gacpass::ITagViewModel> tags;
 		std::filesystem::path dataDir;
 		bool dark;
 
 		Ui ui;
 		Toast toast;
+		Menu menu;
+		TagUndo tagUndo;
+		EntryTags entryTags;
+		Sidebar sidebar;
 		LockPage lockPage;
 		VaultPage vault;
 		EditPage edit;
@@ -57,14 +61,11 @@ namespace view
 
 		Phase phase = Phase::Locked;
 		bool loginChanged = false;	// 解锁或锁定了，下一帧处理
-		bool changed = false;		// 条目变了，下一帧重新加载
+		bool changed = false;		// 条目或标签变了，下一帧重新加载
 		bool leaving = false;		// 锁定后主界面还没有完全淡出
 		bool covered = false;		// 最小化期间盖住全部内容
 		std::shared_ptr<void> minimizeObserver;
 		double silkTime = 0;
 		Rect openingWindow;			// 开锁动画开始时的窗口大小
-		// 分类栏的内容，锁定后淡出时仍要用
-		vl::vint counts[5] = {};
-		int filter = 0;
 	};
 }

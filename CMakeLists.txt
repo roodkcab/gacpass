@@ -177,6 +177,7 @@ add_executable(GacPass
     View/DevicePage.cpp
     View/Drag.cpp
     View/EditPage.cpp
+    View/EntryTags.cpp
     View/Glide.cpp
     View/Icons.cpp
     View/LockPage.cpp
@@ -184,8 +185,11 @@ add_executable(GacPass
     View/Menu.cpp
     View/Messages.cpp
     View/SettingsPage.cpp
+    View/Sidebar.cpp
     View/Theme.cpp
     View/Silk.cpp
+    View/TagInput.cpp
+    View/TagUndo.cpp
     View/Toast.cpp
     View/Ui.cpp
     View/VaultPage.cpp

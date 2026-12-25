@@ -7,6 +7,7 @@ GacPass是一个本地密码管理工具。
 
 - 复制的内容 30 秒后从剪贴板清除，锁定和退出时立即清除；期间剪贴板被换成别的内容时不会动它。
 - 删除后 6 秒内可以撤销，过后才真正删除并同步到其他设备。锁定或退出时，等待撤销的删除立即生效。
+- 用标签整理条目：在详情里点“+ 标签”，或把条目拖到侧边栏的标签上。按住 ⌘（Linux 为 Ctrl）点击，可以多选条目或同时按几个标签筛选；搜索框里以 `#` 开头搜标签。
 - 左下角可以切换深色和浅色、锁定、打开设置。
 
 ### 构建
@@ -76,7 +77,7 @@ GacPass 解锁后，在登录页按 Ctrl+Y（macOS 为 Command+Y）或点插件�
 
 - 公共后缀没有特殊处理：条目网址写成 `com` 或 `github.io` 时，会匹配它下面的所有网站。
 - 中文等国际化域名要写成 `xn--` 开头的形式。
-- 所有类型的关联网址都参与匹配。
+- 条目里的每个网址都参与匹配。
 - 从浏览器取密码不算操作，不会推迟自动锁定。
 
 ### 安全设计
@@ -115,6 +116,7 @@ Copying a password is as simple as double clicking an entry, or selecting it wit
 
 - Copied text is cleared from the clipboard after 30 seconds, and immediately when locking or quitting, unless something else has been copied since.
 - Deleting an entry can be undone for 6 seconds; only then is it really deleted and synced. Locking or quitting completes a pending deletion at once.
+- Entries are organized with tags: click “+ 标签” in an entry, or drag entries onto a tag in the sidebar. ⌘-click (Ctrl-click on Linux) selects several entries or filters by several tags; a search starting with `#` looks for tags.
 - The buttons at the bottom left switch between the dark and light theme, lock the vault and open the settings.
 
 ### Building
@@ -184,7 +186,7 @@ With GacPass unlocked, press Ctrl+Y (Command+Y on macOS) or click the extension 
 
 - Public suffixes are not treated specially: a website stored as `com` or `github.io` matches every site below it.
 - Internationalized domain names must be stored in their `xn--` form.
-- References of all types are matched.
+- Every website of an entry is matched.
 - Filling from the browser does not count as activity and does not postpone the auto lock.
 
 ### Security design

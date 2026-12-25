@@ -20,17 +20,6 @@ namespace
 		using namespace std::chrono;
 		return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
 	}
-
-	WString GetTypeName(gacpass::HostType type)
-	{
-		switch (type)
-		{
-		case gacpass::HostType::Server: return L"服务器";
-		case gacpass::HostType::Database: return L"数据库";
-		default: return L"网站";
-		}
-	}
-
 }
 
 const Color& view::GetCharColor(const Palette& palette, wchar_t c)
@@ -61,10 +50,12 @@ void view::DrawTile(Ui& ui, const Rect& rect, double radius, double size, size_t
 	ui.TextCenter(initial, rect.Center().x, rect.y, rect.h, { Font::SemiBold, size, colors.fg });
 }
 
-VaultPage::VaultPage(Ui& _ui, Toast& _toast, Ptr<gacpass::ICodeBookViewModel> _viewModel)
+VaultPage::VaultPage(Ui& _ui, Toast& _toast, EntryTags& _entryTags, Ptr<gacpass::ICodeBookViewModel> _viewModel, Ptr<gacpass::ITagViewModel> _tags)
 	: ui(_ui)
 	, toast(_toast)
+	, entryTags(_entryTags)
 	, viewModel(_viewModel)
+	, tags(_tags)
 	, search(_ui, Font::Regular, 14)
 {
 	search.changed = [this] { viewModel->SetSearch(search.GetText()); };
@@ -97,7 +88,7 @@ VaultPage::VaultPage(Ui& _ui, Toast& _toast, Ptr<gacpass::ICodeBookViewModel> _v
 void VaultPage::Reload()
 {
 	period = NowMilliseconds() / 1000 / TotpPeriod;
-	auto fill = [](Row& row, Ptr<gacpass::ICode> code)
+	auto fill = [this](Row& row, Ptr<gacpass::ICode> code)
 	{
 		row.id = code->GetId();
 		row.title = code->GetTitle();
@@ -105,9 +96,17 @@ void VaultPage::Reload()
 		row.code = code->GetGoogleCode();
 		row.tile = GetTile(ToUtf8(row.id));
 		row.initial = GetInitial(row.title);
+		row.tags = tags->GetCodeTags(code);
 	};
+	loaded = true;
 	rows.clear();
-	for (auto code : GetLazyList<Ptr<gacpass::ICode>>(viewModel->GetCodes())) fill(rows.emplace_back(), code);
+	std::vector<WString> visible;
+	for (auto code : GetLazyList<Ptr<gacpass::ICode>>(viewModel->GetCodes()))
+	{
+		fill(rows.emplace_back(), code);
+		visible.push_back(code->GetId());
+	}
+	entryTags.Reload(visible);
 
 	auto code = viewModel->GetSelectedCode();
 	auto previous = detail.id;
@@ -115,11 +114,12 @@ void VaultPage::Reload()
 	if (code)
 	{
 		fill(detail, code);
+		detail.source = code;
 		detail.password = code->GetPassword();
 		detail.totp = detail.code != L"";
 		for (auto reference : GetLazyList<Ptr<gacpass::IReference>>(code->GetReferences()))
 		{
-			detail.references.push_back({ reference->GetContent(), GetTypeName(reference->GetType()) });
+			detail.references.push_back(reference->GetContent());
 		}
 		detail.history = viewModel->GetHistory(code);
 	}
@@ -134,18 +134,14 @@ void VaultPage::Reload()
 	ui.Invalidate();
 }
 
-void VaultPage::HidePassword()
-{
-	detail.password = L"";
-	passwordShown = false;
-	copied.clear();
-}
-
 void VaultPage::Clear()
 {
+	loaded = false;
 	rows.clear();
 	detail = {};
-	historyShown = false;
+	entryTags.Clear();
+	passwordShown = historyShown = false;
+	copied.clear();
 }
 
 void VaultPage::ShowDetail(bool value)
@@ -253,7 +249,7 @@ void VaultPage::BuildList(const Rect& area, double cover)
 	Part("search");
 	AddStop("search", box, radius::Input);
 	InputStyle style;
-	style.placeholder = L"搜索";
+	style.placeholder = L"搜索，# 开头搜标签";
 	style.left = 41;
 	ui.Input("search", search, box, style);
 	DrawIcon(ui.canvas, Icon::Search, box.x + 13, box.y + 12, p.sub, p.field);
@@ -267,7 +263,10 @@ void VaultPage::BuildList(const Rect& area, double cover)
 	DrawIcon(ui.canvas, Icon::Plus, plus.x + 12, plus.y + 12, p.inverse, fill);
 	ui.FocusRing("plus", plus, radius::Button);
 
-	Rect viewport{ area.x, area.y + 68, width, area.h - 68 };
+	Part("search");
+	double bar = entryTags.BuildBar(area.x + 14, area.y + 68, width - 28);
+	double header = 68 + (bar > 0 ? bar + 10 : 0);
+	Rect viewport{ area.x, area.y + header, width, area.h - header };
 	double top = ui.BeginScroll("list", viewport);
 	for (size_t i = 0; i < rows.size(); i++)
 	{
@@ -291,40 +290,48 @@ void VaultPage::BuildList(const Rect& area, double cover)
 		Part("row." + name);
 		auto& region = ui.Hit("row." + name, rect, [this, id = row.id]
 		{
+			if (ui.IsCombining()) return entryTags.Toggle(id);
+			entryTags.ClearSelection();
 			Select(id);
 			ShowDetail(true);
 		});
 		region.doubleClick = [this]
 		{
-			if (detail.id != L"") Copy("copy.password", detail.password, L"密码");
+			if (detail.id != L"" && !ui.IsCombining()) Copy("copy.password", detail.password, L"密码");
 		};
+		region.lift = [this, id = row.id, title = row.title] { entryTags.Lift(id, title); };
+		if (entryTags.IsSelected(row.id)) ui.canvas.Stroke(Path::Round(rect.Inset(0.75), radius::Row - 0.75), p.accent, 1.5);
 		Rect tile{ rect.x + 10, rect.y + 10, 40, 40 };
 		AddStop("row." + name, tile, radius::Icon);
 		DrawTile(ui, tile, radius::Icon, 17, row.tile, row.initial);
-		double right = rect.Right() - 12;
+		double x = tile.Right() + 12, right = rect.Right() - 12;
+		// 色点靠右居中，有验证码时两个一上一下
+		double dots = entryTags.DrawDots(row.tags, right, row.code == L"" ? rect.Center().y : rect.y + 41.25), code = 0;
 		if (row.code != L"")
 		{
-			TextStyle code{ Font::Mono, 13, p.sub };
+			TextStyle style{ Font::Mono, 13, p.sub };
 			auto text = row.code.Sub(0, 3) + L" " + row.code.Sub(3, 3);
-			ui.TextRight(text, right, rect.y, RowHeight, code);
-			right -= ui.canvas.Measure(text, code) + 12;
+			ui.TextRight(text, right, row.tags.empty() ? rect.y : rect.y + 9, row.tags.empty() ? RowHeight : 22.5, style);
+			code = ui.canvas.Measure(text, style);
 		}
-		double x = tile.Right() + 12;
+		double most = std::max(code, dots);
+		if (most > 0) right -= most + 12;
 		ui.Text(row.title, x, rect.y + 9, 22.5, { Font::Medium, 15, p.ink }, right - x);
 		ui.Text(row.username, x, rect.y + 31.5, 19.5, { Font::Regular, 13, p.sub }, right - x);
 		ui.FocusRing("row." + name, rect, radius::Row);
 	}
 	double bottom = top + rows.size() * RowPitch + 80;
-	if (rows.empty())
+	if (rows.empty() && loaded)
 	{
 		Part("search");
-		bool filtered = viewModel->GetSearch() != L"" || viewModel->GetFilter();
+		auto& filter = tags->GetFilter();
+		bool filtered = viewModel->GetSearch() != L"" || !filter.tags.empty() || filter.group != L"" || filter.untagged;
 		ui.Text(filtered ? L"没有匹配的条目" : L"还没有条目，点右上角的加号新增", area.x + 20, top + 12, 22.5, { Font::Medium, 15, p.ink }, width - 40);
 		if (filtered)
 		{
 			ui.Button("clear", area.x + 20, top + 46.5, L"清除筛选", false, [this]
 			{
-				viewModel->SetFilter(gacpass::ICodeBookViewModel::Filter());
+				tags->ShowAll();
 				viewModel->SetSearch(L"");
 			});
 		}
@@ -382,7 +389,8 @@ void VaultPage::BuildDetail(const Rect& area)
 		ui.Text(DescribeTime(detail.history.front().time, NowMilliseconds()) + L"修改", x + 90, line + 6, 21, { Font::Regular, 14, p.sub });
 	}
 
-	y += headHeight + 28;
+	y += headHeight + 20;
+	y += entryTags.BuildChips(detail.source, detail.tags, x, y + offset, width) + 22;
 	Part("card1");
 	double height = BuildCard(x, y + rise(280), width);
 	y += height + 14;
@@ -494,26 +502,25 @@ double VaultPage::BuildReferences(double x, double y, double width)
 {
 	if (detail.references.empty()) return -14;
 	auto& p = *ui.palette;
-	TextStyle value{ Font::Regular, 15, p.ink }, type{ Font::Regular, 13, p.sub };
-	double left = x + 19, right = x + width - 19;
+	TextStyle value{ Font::Regular, 15, p.ink };
+	double left = x + 19;
 	std::vector<std::vector<WString>> texts;
 	double height = 2 + 28 + 19.5 + 2;
-	for (auto& [content, name] : detail.references)
+	for (auto& content : detail.references)
 	{
-		texts.push_back(ui.canvas.Wrap(content, value, right - left - 12 - ui.canvas.Measure(name, type)));
+		texts.push_back(ui.canvas.Wrap(content, value, width - 38));
 		height += texts.back().size() * 22.5 + 10;
 	}
 	Rect card{ x, y, width, height };
 	AddStop("card2", card, radius::Card);
 	ui.Box(card, radius::Card, p.card, p.line);
 	double top = y + 15;
-	ui.Text(L"网址", left, top, 19.5, type);
+	ui.Text(L"网址", left, top, 19.5, { Font::Regular, 13, p.sub });
 	top += 21.5;
-	for (size_t i = 0; i < texts.size(); i++)
+	for (auto& lines : texts)
 	{
 		top += 5;
-		ui.TextRight(detail.references[i].second, right, top + 1.5, 19.5, type);
-		for (auto& text : texts[i])
+		for (auto& text : lines)
 		{
 			ui.Text(text, left, top, 22.5, value);
 			top += 22.5;

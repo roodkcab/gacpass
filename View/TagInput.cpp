@@ -1,0 +1,147 @@
+#include "TagInput.h"
+#include "Menu.h"
+#include <algorithm>
+#include <cmath>
+
+using namespace vl;
+using namespace view;
+
+namespace
+{
+	constexpr double Padding = 6, RowHeight = 34;
+	constexpr double MinWidth = 190, MaxWidth = 280, MaxHeight = 360, Margin = 8;
+	const std::string Id = "tag.input", ListId = "tag.options";
+}
+
+TagInput::TagInput(Ui& _ui, Ptr<gacpass::ITagViewModel> _tags)
+	: ui(_ui)
+	, tags(_tags)
+	, field(_ui, Font::Regular, 13)
+{
+	field.changed = [this] { current = 0; };
+	field.arrow = [this](int step)
+	{
+		vint count = static_cast<vint>(GetOptions().size());
+		if (count == 0) return;
+		current = (current + count + step) % count;
+		// 选中的滚进可见范围
+		ui.Reveal(ListId + std::to_string(current));
+	};
+	field.enter = [this] { Pick(current); };
+	field.erase = [this] { if (erase) erase(); };
+	field.cancel = [this] { ui.ReleaseFocus(); };
+	field.blur = [this] { Close(); };
+}
+
+void TagInput::Open(const std::string& _owner, Ptr<gacpass::ICode> _code, std::function<void(const WString&)> _pick)
+{
+	owner = _owner;
+	code = _code;
+	pick = std::move(_pick);
+	open = true;
+	Restart();
+	ui.Focus(Id);
+}
+
+void TagInput::Close()
+{
+	if (!open) return;
+	open = false;
+	code = nullptr;
+	pick = {};
+	field.SetText(L"");
+}
+
+void TagInput::Restart()
+{
+	field.SetText(L"");
+	current = 0;
+}
+
+std::vector<TagInput::Option> TagInput::GetOptions()
+{
+	std::vector<Option> options;
+	auto& groups = tags->GetGroups();
+	for (auto& tag : tags->Suggest(field.GetText(), code))
+	{
+		auto group = std::ranges::find(groups, tag.group, &gacpass::TagGroup::id);
+		options.push_back({ tag, group == groups.end() ? WString(L"") : group->name });
+	}
+	if (tags->IsNewName(field.GetText())) options.push_back({});
+	return options;
+}
+
+void TagInput::Pick(size_t index)
+{
+	auto options = GetOptions();
+	if (index >= options.size()) return;
+	auto id = options[index].tag.id;
+	if (id == L"") id = tags->AddTag(field.GetText(), L"");
+	// 没建成时留着输入的内容，错误由主窗口提示
+	if (id == L"") return;
+	auto action = pick;
+	action(id);
+}
+
+void TagInput::Build(double x, double y)
+{
+	Rect rect{ x, y, Width, Height };
+	if (!ui.drawing) box = rect;
+	InputStyle style;
+	style.placeholder = L"标签名";
+	style.left = style.right = 10;
+	style.radius = 9;
+	style.focusRing = false;
+	ui.Input(Id, field, rect, style);
+	ui.canvas.Stroke(Path::Round(rect.Inset(0.5), 8.5), ui.palette->accent, 1);
+}
+
+void TagInput::BuildTop()
+{
+	if (!open || !ui.interactive) return;
+	auto options = GetOptions();
+	if (options.empty()) return;
+	current = std::min(current, options.size() - 1);
+
+	auto& p = *ui.palette;
+	TextStyle style{ Font::Regular, 14, p.ink }, note{ Font::Regular, 13, p.sub };
+	auto getText = [&](const Option& option) { return option.tag.id == L"" ? L"新建「" + field.GetText() + L"」" : option.tag.name; };
+	double width = MinWidth;
+	for (auto& option : options)
+	{
+		width = std::max(width, Padding * 2 + 40 + ui.canvas.Measure(getText(option), style) + 16 + ui.canvas.Measure(option.group, note) + 10);
+	}
+	width = std::ceil(std::min(width, MaxWidth));
+	double top = box.Bottom() + 6;
+	double height = std::min({ options.size() * RowHeight + Padding * 2, MaxHeight, ui.window.h - top - Margin });
+	Rect frame{ std::clamp(box.x, Margin, std::max(Margin, ui.window.w - width - Margin)), top, width, height };
+	ui.SetTopBounds(frame);
+	auto& background = ui.Hit(ListId, frame, {});
+	background.focusable = false;
+	background.keepFocus = true;
+
+	Menu::DrawFrame(ui, frame);
+	double y = ui.BeginScroll(ListId, frame.Inset(1)) + Padding - 1;
+	for (size_t i = 0; i < options.size(); i++)
+	{
+		auto& option = options[i];
+		auto id = ListId + std::to_string(i);
+		Rect row{ frame.x + Padding, y, width - Padding * 2, RowHeight };
+		auto& region = ui.Hit(id, row, [this, i] { Pick(i); });
+		region.focusable = false;
+		region.keepFocus = true;
+		if (i == current || ui.IsHovered(id)) ui.Box(row, 7, p.hover);
+		bool create = option.tag.id == L"";
+		if (create) DrawIcon(ui.canvas, Icon::Plus, row.x + 10, y + 7, p.sub, p.card);
+		else ui.Box({ row.x + 15, y + RowHeight / 2 - 5, 10, 10 }, 4, p.tiles[option.tag.color].fg);
+		double right = row.Right() - 10;
+		if (option.group != L"")
+		{
+			ui.TextRight(option.group, right, y, RowHeight, note);
+			right -= ui.canvas.Measure(option.group, note) + 12;
+		}
+		ui.Text(getText(option), row.x + 40, y, RowHeight, style, right - row.x - 40);
+		y += RowHeight;
+	}
+	ui.EndScroll(y + Padding - 1);
+}

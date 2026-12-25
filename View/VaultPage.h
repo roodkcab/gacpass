@@ -1,8 +1,6 @@
 #pragma once
+#include "EntryTags.h"
 #include "Silk.h"
-#include "Toast.h"
-#include "Ui.h"
-#include "ViewModel/GacPass.h"
 
 namespace view
 {
@@ -17,17 +15,16 @@ namespace view
 	class VaultPage
 	{
 	public:
-		VaultPage(Ui& _ui, Toast& _toast, vl::Ptr<gacpass::ICodeBookViewModel> _viewModel);
+		VaultPage(Ui& _ui, Toast& _toast, EntryTags& _entryTags, vl::Ptr<gacpass::ICodeBookViewModel> _viewModel, vl::Ptr<gacpass::ITagViewModel> _tags);
 
 		std::function<void()> addEntry;
 		std::function<void()> editEntry;
 		// 用户改选了条目
 		std::function<void()> select;
 
-		// 从 ViewModel 取出要显示的内容。锁定后仍按最后的内容淡出，所以不直接引用 ViewModel
+		// 从 ViewModel 取出要显示的内容
 		void Reload();
-		// 锁定时立即丢掉密码；淡出结束后丢掉其余内容
-		void HidePassword();
+		// 锁定时立即丢掉全部内容，只剩空的界面淡出
 		void Clear();
 
 		// 窄窗口里详情单独占一屏
@@ -43,13 +40,15 @@ namespace view
 		{
 			vl::WString id, title, username, code, initial;
 			size_t tile = 0;
+			std::vector<gacpass::Tag> tags;
 		};
 
 		struct Detail : Row
 		{
+			vl::Ptr<gacpass::ICode> source;
 			vl::WString password;
 			bool totp = false;
-			std::vector<std::pair<vl::WString, vl::WString>> references;	// 网址，类型
+			std::vector<vl::WString> references;
 			std::vector<gacpass::Change> history;
 		};
 
@@ -68,9 +67,12 @@ namespace view
 
 		Ui& ui;
 		Toast& toast;
+		EntryTags& entryTags;
 		vl::Ptr<gacpass::ICodeBookViewModel> viewModel;
+		vl::Ptr<gacpass::ITagViewModel> tags;
 		Field search;
 
+		bool loaded = false;
 		std::vector<Row> rows;
 		Detail detail;
 		bool detailShown = false;
