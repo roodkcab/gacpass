@@ -43,6 +43,8 @@ namespace vl {
                 vint                                            mouseDownX = 0;
                 vint                                            mouseDownY = 0;
                 vint                                            mouseHoving = false;
+                double                                          wheelRemainderX = 0;
+                double                                          wheelRemainderY = 0;
                 Interface*                                      graphicsHandler = nullptr;
                 bool                                            customFrameMode = false;
                 bool                                            supressingAlt = false;

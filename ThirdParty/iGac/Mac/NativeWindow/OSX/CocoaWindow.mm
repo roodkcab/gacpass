@@ -1142,6 +1142,23 @@ namespace vl {
                 [nsWindow setFrame:nsBounds  display:YES];
             }
             
+            // GacUI 约定滚轮一格是 120，GacPass 按一格 60 像素滚动
+            static const double WheelPerPoint = 2;  // 触控板 1 点走 1 像素
+            static const double WheelPerLine = 80;  // 普通滚轮 1 行走 40 像素
+            
+            // 取出可以上报的整数部分，不足 1 的留到下次；方向反转时丢掉之前的余数
+            static vint TakeWheel(double& remainder, double delta)
+            {
+                if(remainder * delta < 0)
+                {
+                    remainder = 0;
+                }
+                remainder += delta;
+                vint wheel = (vint)remainder;
+                remainder -= wheel;
+                return wheel;
+            }
+            
             void CocoaWindow::HandleEventInternal(NSEvent* event)
             {
                 switch([event type])
@@ -1284,65 +1301,35 @@ namespace vl {
                     {
                         NativeWindowMouseInfo info = CreateMouseInfo(nsWindow, event);
                         
-                        
-                        if([event respondsToSelector:@selector(scrollingDeltaY)])
+                        if([event phase] == NSEventPhaseBegan)
                         {
-                            double deltaY;
-                            
-#if MAC_OS_X_VERSION_MAX_ALLOWED >= 1070
-                            if (floor(NSAppKitVersionNumber) > NSAppKitVersionNumber10_6)
-                            {
-                                deltaY = [event scrollingDeltaY];
-                                
-                                if ([event hasPreciseScrollingDeltas])
-                                {
-                                    deltaY *= 0.2;
-                                }
-                            }
-                            else
-#endif /*MAC_OS_X_VERSION_MAX_ALLOWED*/
-                            {
-                                deltaY = [event deltaY];
-                            }
-                            
-                            info.wheel = (int)deltaY;
-                            
+                            wheelRemainderX = 0;
+                            wheelRemainderY = 0;
+                        }
+                        
+                        double unit = [event hasPreciseScrollingDeltas] ? WheelPerPoint : WheelPerLine;
+                        // macOS 的 scrollingDeltaX 向左为正，GacUI 向右为正
+                        vint wheelX = TakeWheel(wheelRemainderX, -[event scrollingDeltaX] * unit);
+                        vint wheelY = TakeWheel(wheelRemainderY, [event scrollingDeltaY] * unit);
+                        
+                        if(wheelY != 0)
+                        {
+                            info.wheel = wheelY;
                             for(vint i=0; i<listeners.Count(); ++i)
                             {
                                 listeners[i]->VerticalWheel(info);
                             }
-                            break;
                         }
                         
-                        if([event respondsToSelector:@selector(scrollingDeltaX)])
+                        if(wheelX != 0)
                         {
-                            double deltaX;
-                            
-#if MAC_OS_X_VERSION_MAX_ALLOWED >= 1070
-                            if (floor(NSAppKitVersionNumber) > NSAppKitVersionNumber10_6)
-                            {
-                                deltaX = [event scrollingDeltaY];
-                                
-                                if ([event hasPreciseScrollingDeltas])
-                                {
-                                    deltaX *= 0.2;
-                                }
-                            }
-                            else
-#endif /*MAC_OS_X_VERSION_MAX_ALLOWED*/
-                            {
-                                deltaX = [event deltaY];
-                            }
-                            
-                            info.wheel = (int)deltaX;
-                            
+                            info.wheel = wheelX;
                             for(vint i=0; i<listeners.Count(); ++i)
                             {
                                 listeners[i]->HorizontalWheel(info);
                             }
-                            break;
                         }
-
+                        break;
                     }
                         
                     case NSEventTypeKeyDown:

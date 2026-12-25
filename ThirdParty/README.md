@@ -15,6 +15,7 @@
 - `wGac/WGac/` 下的 `WGacNativeWindow.{h,cpp}`、`Wayland/WaylandDisplay.{h,cpp}`、`Services/WGacScreenService.cpp`：弹出菜单的位置改变后通知合成器，屏幕尺寸改读真实输出，使下拉框紧贴控件。取自 https://github.com/roodkcab/wGac 的 `fix/popup-position` 分支，commit `59528546b88d2539c25992586117f2897374d97a`，尚未合入上游。
 
 - `iGac/Mac/GraphicsElement/CoreGraphics/GuiGraphicsLayoutProviderCoreText.mm`：文本框去掉 `NSTextContainer` 默认的 5 点边距，文字和提示文字才能对齐。补丁尚未合入上游。
+- `iGac/Mac/NativeWindow/OSX/CocoaWindow.{h,mm}`：滚动量按 GacUI 一格 120 的约定换算，不足 1 的部分累计到下次；横向滚动改读横向的值，不再落进键盘分支。原来滚动距离太小，慢滚时完全不动。补丁尚未合入上游。
 - `wGac/WGac/WGacNativeWindow.{h,cpp}`：内容没有变化时不再每帧重绘，只在提交新内容时请求帧回调。原来窗口可见时一直在重绘，空闲时也占用 CPU。补丁尚未合入上游。
 - `wGac/WGac/Services/WGacClipboardService.cpp`：写剪贴板时附带 `x-kde-passwordManagerHint`，剪贴板历史工具据此不记录密码。补丁尚未合入上游。
 
