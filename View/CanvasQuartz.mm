@@ -1,9 +1,13 @@
 #include "Canvas.h"
+#include "NativeWindow/OSX/CocoaBaseView.h"
+#include "NativeWindow/OSX/CocoaWindow.h"
 #include "NativeWindow/OSX/ServicesImpl/CocoaInputService.h"
 #include "Utf8.h"
+#import <Carbon/Carbon.h>
 #import <Cocoa/Cocoa.h>
 #import <CoreText/CoreText.h>
 #include <cmath>
+#include <iostream>
 #include <map>
 #include <tuple>
 
@@ -39,6 +43,35 @@ namespace
 			case 'Z': CGContextClosePath(context); break;
 			}
 		}
+	}
+
+	// 有焦点的密码框所在的窗口
+	NSWindow* passwordWindow = nil;
+	bool secureInput = false;
+
+	// 安全键盘输入对整个系统生效，只在 passwordWindow 能收到按键时打开
+	void UpdateSecureInput(bool front)
+	{
+		bool enable = front && passwordWindow && passwordWindow.keyWindow && NSApp.active;
+		if (enable == secureInput) return;
+		OSStatus status = enable ? EnableSecureEventInput() : DisableSecureEventInput();
+		if (status == noErr) secureInput = enable;
+		else std::cerr << "Cannot switch secure keyboard input: " << status << "\n";
+	}
+
+	void WatchFrontWindow()
+	{
+		auto watch = [](NSNotificationName name, bool front)
+		{
+			[[NSNotificationCenter defaultCenter] addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification* notification)
+			{
+				// 其他窗口关闭时不受影响
+				if (front || notification.object == NSApp || notification.object == passwordWindow) UpdateSecureInput(front);
+			}];
+		};
+		for (auto name : { NSWindowDidBecomeKeyNotification, NSApplicationDidBecomeActiveNotification }) watch(name, true);
+		for (auto name : { NSWindowDidResignKeyNotification, NSWindowDidMiniaturizeNotification, NSWindowWillCloseNotification,
+			NSApplicationDidResignActiveNotification, NSApplicationDidHideNotification, NSApplicationWillTerminateNotification }) watch(name, false);
 	}
 }
 
@@ -278,4 +311,16 @@ std::shared_ptr<void> view::OnMinimize(std::function<void(bool)> handler)
 		[center removeObserver:minimizing];
 		[center removeObserver:restored];
 	});
+}
+
+void view::SetFieldFocus(vl::presentation::INativeWindow* window, bool password)
+{
+	[[maybe_unused]] static bool watching = (WatchFrontWindow(), true);
+	NSWindow* native = vl::presentation::osx::GetNativeWindow(window);
+	auto content = static_cast<CocoaBaseView*>(native.contentView);
+	[content discardMarkedText];
+	// 离开密码框后系统自动换回用户原来的输入法
+	content.inputContext.allowedInputSourceLocales = password ? @[NSAllRomanInputSourcesLocaleIdentifier] : nil;
+	passwordWindow = password ? native : nil;
+	UpdateSecureInput(true);
 }

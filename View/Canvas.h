@@ -6,6 +6,11 @@
 #include <memory>
 #include <vector>
 
+namespace vl::presentation
+{
+	class INativeWindow;
+}
+
 namespace view
 {
 	struct Point
@@ -123,4 +128,7 @@ namespace view
 	void SetSystemAppearance(bool dark);
 	// 窗口即将最小化时用 true 调用，返回后立即显示新画面；还原后用 false 调用。返回值销毁后不再调用
 	std::shared_ptr<void> OnMinimize(std::function<void(bool)> handler);
+	// 输入框得到或失去焦点时调用，丢掉没上完的字。password 表示密码框得到焦点：只收英文输入源，
+	// 窗口在前台时打开安全键盘输入。只对 macOS 有效
+	void SetFieldFocus(vl::presentation::INativeWindow* window, bool password);
 }

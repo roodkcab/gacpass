@@ -112,7 +112,12 @@ Field::Field(Ui& _ui, Font _font, int _size, bool password)
 	box->GetFocusableComposition()->GetEventReceiver()->gotFocus.AttachLambda([this](GuiGraphicsComposition*, GuiEventArgs&)
 	{
 		ui.focused = id;
+		SetFieldFocus(ui.container->GetRelatedControlHost()->GetNativeWindow(), box->GetPasswordChar() != 0);
 		ui.Invalidate();
+	});
+	box->GetFocusableComposition()->GetEventReceiver()->lostFocus.AttachLambda([this](GuiGraphicsComposition*, GuiEventArgs&)
+	{
+		SetFieldFocus(ui.container->GetRelatedControlHost()->GetNativeWindow(), false);
 	});
 	ui.fields.push_back(this);
 	// 先注册到界面再套用颜色，运行中新建的输入框也要有
