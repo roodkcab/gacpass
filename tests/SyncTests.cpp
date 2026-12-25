@@ -393,6 +393,191 @@ TEST(Merge_three_devices_converge)
 	}
 }
 
+namespace
+{
+	std::string DescribeTags(Vault& vault)
+	{
+		std::map<std::string, std::string> names{ { "", "" } };
+		std::string result;
+		for (auto& group : vault.ListGroups()) result += "[" + (names[group.id] = group.name) + "]";
+		auto tags = vault.ListTags();
+		for (auto& tag : tags) result += tag.name + "@" + names.at(tag.group) + " ";
+		auto entryTags = vault.ListEntryTags();
+		for (auto& entry : vault.List())
+		{
+			result += entry.title + ":";
+			// 已删除的标签也不该出现在这里
+			auto own = entryTags.at(entry.id);
+			for (auto& tag : tags) if (own.erase(tag.id)) result += tag.name + "+";
+			result += own.empty() ? ";" : "?;";
+		}
+		return result;
+	}
+
+	void Pause()
+	{
+		std::this_thread::sleep_for(std::chrono::milliseconds(3));
+	}
+}
+
+TEST(Merge_tags_added_on_both_devices)
+{
+	Node a, b;
+	auto id = AddEntry(a.Data(), "t");
+	auto x = a.Data().AddTag("x", 0, ""), y = a.Data().AddTag("y", 1, "");
+	Send(a.Data(), b.Data());
+	a.Data().SetTagged({ id }, x, true);
+	Pause();
+	b.Data().SetTagged({ id }, y, true);
+	// 同时在改标题
+	Edit(b.Data(), id, [](Entry& entry) { entry.title = "t2"; });
+	Send(a.Data(), b.Data());
+	Send(b.Data(), a.Data());
+	CHECK_EQ(DescribeTags(a.Data()), "x@ y@ t2:x+y+;");
+	CHECK_EQ(DescribeTags(b.Data()), "x@ y@ t2:x+y+;");
+	CHECK_EQ(Dump(a.Data()), Dump(b.Data()));
+
+	// 各自新建的同名标签都保留，改名合并后只剩一个
+	a.Data().AddTag("同名", 0, "");
+	b.Data().AddTag("同名", 0, "");
+	Send(a.Data(), b.Data());
+	Send(b.Data(), a.Data());
+	auto tags = a.Data().ListTags();
+	CHECK_EQ(tags.size(), 4u);
+	CHECK_EQ(tags[2].name + tags[3].name, "同名同名");
+	a.Data().MergeTag(tags[2].id, tags[3].id);
+	Send(a.Data(), b.Data());
+	CHECK_EQ(DescribeTags(b.Data()), "x@ y@ 同名@ t2:x+y+;");
+}
+
+TEST(Merge_tag_removed_while_used)
+{
+	// 删除在前或在后都一样
+	for (bool removeFirst : { true, false })
+	{
+		Node a, b;
+		auto id = AddEntry(a.Data(), "t");
+		auto group = a.Data().AddGroup("G");
+		auto x = a.Data().AddTag("x", 0, group), y = a.Data().AddTag("y", 1, "");
+		Send(a.Data(), b.Data());
+		auto remove = [&] { a.Data().RemoveTag(x); a.Data().RemoveGroup(group); Pause(); };
+		if (removeFirst) remove();
+		b.Data().SetTagged({ id }, x, true);
+		b.Data().MoveTag(y, group, "");
+		Pause();
+		if (!removeFirst) remove();
+		Send(b.Data(), a.Data());
+		Send(a.Data(), b.Data());
+		CHECK_EQ(DescribeTags(a.Data()), "y@ t:;");
+		CHECK_EQ(DescribeTags(b.Data()), "y@ t:;");
+		CHECK_EQ(Dump(a.Data()), Dump(b.Data()));
+	}
+}
+
+TEST(Merge_tags_converge_in_any_order)
+{
+	Node nodes[3];
+	auto data = [&](int i) -> Vault& { return nodes[i].Data(); };
+	auto first = AddEntry(data(0), "one"), second = AddEntry(data(0), "two");
+	auto g = data(0).AddGroup("G"), h = data(0).AddGroup("H");
+	auto x = data(0).AddTag("x", 0, g), y = data(0).AddTag("y", 1, ""), z = data(0).AddTag("z", 2, "");
+	Send(data(0), data(1));
+	Send(data(0), data(2));
+
+	data(0).SetTagged({ first, second }, x, true);
+	Pause();
+	data(1).SetTagged({ first }, y, true);
+	Pause();
+	data(1).RenameTag(y, "y1");
+	Pause();
+	data(2).RenameTag(y, "y2");
+	Pause();
+	data(2).MoveTag(x, h, "");
+	Pause();
+	data(2).SetTagged({ second }, z, true);
+	Pause();
+	data(0).SetTagged({ second }, x, false);
+	Pause();
+	data(1).MergeTag(z, x);
+	Pause();
+	data(0).RemoveGroup(g);
+
+	std::vector<Version> all;
+	for (int i = 0; i < 3; i++) for (auto& version : data(i).VersionsSince({})) all.push_back(version);
+	std::mt19937 random(20261225);
+	for (int i = 0; i < 3; i++)
+	{
+		std::shuffle(all.begin(), all.end(), random);
+		for (size_t start = 0; start < all.size(); start += 7)
+		{
+			data(i).Merge({ all.begin() + start, all.begin() + std::min(start + 7, all.size()) });
+		}
+	}
+	for (int i = 0; i < 3; i++)
+	{
+		CHECK_EQ(DescribeTags(data(i)), "[H]y2@ x@H one:y2+x+;two:;");
+		CHECK_EQ(Dump(data(i)), Dump(data(0)));
+	}
+}
+
+TEST(Tag_fields_are_checked)
+{
+	Node node;
+	auto deviceId = node.Data().GetDeviceId();
+	auto decode = [&](RecordKind kind, const std::string& name, const std::string& value)
+	{
+		try
+		{
+			auto version = DecodeVersions(EncodeVersions({ { kind, NewUuid(), name, value, 1, deviceId } }).at(0)).at(0);
+			return version.kind == kind && version.name == name && version.value == value ? std::string("ok") : "changed";
+		}
+		catch (const ProtocolError& e)
+		{
+			return std::string(e.what());
+		}
+	};
+	auto uuid = NewUuid();
+	auto upper = uuid;
+	upper[0] = 'A';
+	const std::string bad = "Received an invalid field.", tooLong = "Received a field that is too long.";
+	const struct { RecordKind kind; std::string name; std::string value; std::string expected; } cases[] = {
+		{ RecordKind::Entry, "tag:" + uuid, "1", "ok" },
+		{ RecordKind::Entry, "tag:" + uuid, "", "ok" },
+		{ RecordKind::Entry, "tag:" + uuid, "0", bad },
+		{ RecordKind::Entry, "tag:" + uuid, "11", bad },
+		{ RecordKind::Entry, "tag:" + upper, "1", bad },
+		{ RecordKind::Entry, "tag:" + uuid.substr(1), "1", bad },
+		{ RecordKind::Entry, "tag:", "1", bad },
+		{ RecordKind::Entry, "tag:" + uuid + "x", "1", tooLong },
+		{ RecordKind::Reference, "tag:" + uuid, "1", bad },
+		{ RecordKind::Tag, "tag:" + uuid, "1", bad },
+		{ RecordKind::Tag, "name", "名字", "ok" },
+		{ RecordKind::Tag, "color", "0", "ok" },
+		{ RecordKind::Tag, "color", "7", "ok" },
+		{ RecordKind::Tag, "color", "8", bad },
+		{ RecordKind::Tag, "color", "-1", bad },
+		{ RecordKind::Tag, "color", "", bad },
+		{ RecordKind::Tag, "color", "1x", bad },
+		{ RecordKind::Tag, "group", "", "ok" },
+		{ RecordKind::Tag, "group", uuid, "ok" },
+		{ RecordKind::Tag, "group", "G", bad },
+		{ RecordKind::Tag, "position", "-3", "ok" },
+		{ RecordKind::Tag, "position", "1.5", bad },
+		{ RecordKind::Tag, "position", "", bad },
+		{ RecordKind::Tag, "position", "9223372036854775808", bad },
+		{ RecordKind::Tag, "title", "x", bad },
+		{ RecordKind::Tag, "", "", "ok" },
+		{ RecordKind::Tag, "", "x", bad },
+		{ RecordKind::Group, "name", "G", "ok" },
+		{ RecordKind::Group, "position", "2", "ok" },
+		{ RecordKind::Group, "position", "x", bad },
+		{ RecordKind::Group, "color", "1", bad },
+		{ RecordKind::Group, "group", "", bad },
+		{ RecordKind::Group, "", "", "ok" },
+	};
+	for (auto& item : cases) CHECK_EQ(item.name + "=" + item.value + " " + decode(item.kind, item.name, item.value), item.name + "=" + item.value + " " + item.expected);
+}
+
 TEST(Merge_rejects_clock_ahead)
 {
 	Node a, b;
@@ -790,6 +975,132 @@ TEST(Devices_sync_and_reconnect)
 	CHECK_EQ(a.Status(), "Connected;");
 }
 
+TEST(Tags_sync_between_devices)
+{
+	Node a, b;
+	a.Enable();
+	b.Enable();
+	PairNodes(b, a);
+	// 一批超过一条消息能装的条数
+	std::vector<std::string> ids;
+	{
+		Transaction transaction(VaultTestAccess::Db(a.Data()));
+		for (int i = 0; i < 1100; i++) ids.push_back(AddEntry(a.Data(), "e" + std::to_string(i)));
+		transaction.Commit();
+	}
+	auto tag = a.Data().AddTag("x", 0, a.Data().AddGroup("G"));
+	a.Data().SetTagged(ids, tag, true);
+	PUMP_UNTIL(Dump(a.Data()) == Dump(b.Data()), &a, &b);
+	size_t tagged = 0;
+	for (auto& [_, tags] : b.Data().ListEntryTags()) tagged += tags.contains(tag);
+	CHECK_EQ(tagged, 1100u);
+	b.Data().MergeTag(tag, b.Data().AddTag("y", 1, ""));
+	PUMP_UNTIL(Dump(a.Data()) == Dump(b.Data()), &a, &b);
+	CHECK_EQ(a.Data().ListTags().size(), 1u);
+	CHECK_EQ(a.Data().ListTags()[0].name, "y");
+	CHECK_EQ(a.Status() + b.Status(), "Connected;Connected;");
+}
+
+namespace
+{
+	// 版本 1 的一端，步骤与旧程序相同：连上后先准备问候，再读，最后才写；读到不兼容的问候立即断开
+	struct VersionOnePeer
+	{
+		std::unique_ptr<Channel> channel;
+		std::string hello;
+		bool open = false;
+		std::string status;
+
+		void Step()
+		{
+			if (!channel || !channel->Open()) return;
+			if (!open) channel->Send(MessageType::Hello, hello);
+			open = true;
+			try
+			{
+				if (auto message = channel->Receive())
+				{
+					status = message->type == MessageType::Hello && message->body.substr(0, 4) != hello.substr(0, 4) ? "incompatible" : "unexpected";
+					channel.reset();
+					return;
+				}
+				channel->Flush();
+			}
+			catch (const ConnectionError& e)
+			{
+				status = e.what();
+				channel.reset();
+			}
+		}
+	};
+}
+
+TEST(Version_one_is_incompatible_on_both_sides)
+{
+	const std::string Incompatible = "Offline: The other device runs an incompatible version of GacPass.;";
+	// 旧版连过来，和连到旧版
+	for (bool incoming : { true, false })
+	{
+		Node node, old;
+		node.Enable();
+		old.Enable();
+		if (incoming) PairNodes(node, old);
+		else PairNodes(old, node);
+		auto id = AddEntry(node.Data(), "t");
+		node.Data().SetTagged({ id }, node.Data().AddTag("x", 0, ""), true);
+		PUMP_UNTIL(Dump(node.Data()) == Dump(old.Data()), &node, &old);
+		Raw raw(old.GetIdentity());
+		auto hello = EncodeHello({ old.Data().GetDeviceId(), {} });
+		hello[3] = 1;
+		old.session->Lock();
+		PUMP_UNTIL(node.Status().starts_with("Offline"), &node);
+		AddEntry(node.Data(), "not sent");
+		auto before = Dump(node.Data());
+
+		int listener = -1;
+		if (!incoming)
+		{
+			listener = socket(AF_INET, SOCK_STREAM, 0);
+			int on = 1;
+			setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
+			sockaddr_in address{};
+			address.sin_family = AF_INET;
+			address.sin_port = htons(static_cast<uint16_t>(old.port));
+			address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+			CHECK_EQ(bind(listener, reinterpret_cast<sockaddr*>(&address), sizeof(address)), 0);
+			CHECK_EQ(listen(listener, 1), 0);
+		}
+		int notified = 0;
+		for (int i = 0; i < 10; i++)
+		{
+			VersionOnePeer peer{ nullptr, hello };
+			now += 10;
+			if (incoming)
+			{
+				sockaddr_in address{};
+				address.sin_family = AF_INET;
+				address.sin_port = htons(static_cast<uint16_t>(node.port));
+				address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+				peer.channel = Channel::Connect(raw.context, reinterpret_cast<sockaddr*>(&address), sizeof(address), Purpose::Sync, "");
+			}
+			else
+			{
+				node.session->PollSync();
+				peer.channel = Channel::Accept(raw.context, accept(listener, nullptr, nullptr));
+			}
+			PUMP_UNTIL((peer.Step(), !peer.status.empty()), &node);
+			PumpFor({ &node }, 5);
+			CHECK_EQ(peer.status, "incompatible");
+			CHECK_EQ(node.Status(), Incompatible);
+			// 之后反复连接时状态不再变化，界面不会闪
+			if (i == 0) node.session->SyncChanged.Add([&] { notified++; });
+		}
+		CHECK_EQ(notified, 0);
+		CHECK_EQ(Dump(node.Data()) == before, true);
+		if (listener != -1) close(listener);
+	}
+}
+
 TEST(Silent_connection_is_dropped)
 {
 	Node server, peer;
@@ -867,7 +1178,7 @@ TEST(Malformed_messages_only_disconnect)
 	};
 	const Case cases[] = {
 		{ false, MessageType::Versions, valid, "Received an unexpected message." },
-		{ false, MessageType::Hello, number(2) + hello.substr(4), "The other device runs an incompatible version of GacPass." },
+		{ false, MessageType::Hello, number(1) + hello.substr(4), "The other device runs an incompatible version of GacPass." },
 		{ false, MessageType::Hello, manyDevices, "Received too many items." },
 		{ true, MessageType::Hello, hello, "Received an unexpected message." },
 		{ true, MessageType::PairCommit, std::string(32, 'x'), "Received an unexpected message." },
@@ -877,7 +1188,7 @@ TEST(Malformed_messages_only_disconnect)
 		{ true, MessageType::Versions, valid + "x", "Received unexpected data." },
 		{ true, MessageType::Versions, number(MaxVersionsPerMessage + 1) + valid.substr(4), "Received too many items." },
 		{ true, MessageType::Versions, number(0xFFFFFFFF) + valid.substr(4), "Received too many items." },
-		{ true, MessageType::Versions, encode([](Version& v) { v.kind = static_cast<RecordKind>(3); }), "Received an unknown kind of record." },
+		{ true, MessageType::Versions, encode([](Version& v) { v.kind = static_cast<RecordKind>(5); }), "Received an unknown kind of record." },
 		{ true, MessageType::Versions, encode([](Version& v) { v.recordId = "../../etc"; }), "Received an invalid id." },
 		{ true, MessageType::Versions, encode([](Version& v) { v.deviceId[0] = 'X'; }), "Received an invalid id." },
 		{ true, MessageType::Versions, encode([](Version& v) { v.name = "unknown"; }), "Received an invalid field." },

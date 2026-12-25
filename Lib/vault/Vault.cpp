@@ -273,6 +273,7 @@ std::unique_ptr<Vault> Vault::Create(const fs::path& dir, const std::string& pas
 		Transaction transaction(vault.db);
 		vault.CreateSchema();
 		if (fill) fill(vault);
+		vault.MigrateHostTypes();
 		transaction.Commit();
 	}
 	catch (...)
@@ -290,16 +291,18 @@ std::unique_ptr<Vault> Vault::Unlock(const fs::path& dir, const std::string& pas
 	auto keyFile = ReadKeyFile(dir);
 	Key256 dataKey;
 	Unwrap(keyFile, password, dataKey);
+	std::unique_ptr<Vault> vault;
 	try
 	{
-		std::unique_ptr<Vault> vault(new Vault(dir / DatabaseFileName, Database::Mode::ReadWrite, dataKey));
+		vault.reset(new Vault(dir / DatabaseFileName, Database::Mode::ReadWrite, dataKey));
 		vault->VerifyAllPages();
-		return vault;
 	}
 	catch (const SqliteError& error)
 	{
 		throw VaultError(VaultError::Code::Corrupted, "gacpass.db is missing, damaged or has been modified (" + std::string(error.what()) + ").");
 	}
+	vault->MigrateHostTypes();
+	return vault;
 }
 
 void Vault::ChangePassword(const fs::path& dir, const std::string& oldPassword, const std::string& newPassword)
@@ -329,7 +332,7 @@ void Vault::CreateSchema()
 			value TEXT NOT NULL
 		) WITHOUT ROWID;
 
-		-- 条目与关联网址共用，id 是 UUID
+		-- 条目、关联网址、标签、分组共用，id 是 UUID
 		CREATE TABLE records (
 			id TEXT PRIMARY KEY,
 			kind INTEGER NOT NULL

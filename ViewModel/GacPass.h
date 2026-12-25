@@ -179,7 +179,7 @@ namespace gacpass
 		// 符合搜索和分类的条目，元素是 ICode
 		virtual vl::Ptr<ObservableList> GetCodes() = 0;
 		virtual vl::vint GetCount(Filter type) = 0;
-		// 在名称、用户名、网址里查找，不分大小写
+		// 用空白分开的各个词要同时满足，不分大小写：# 开头的在标签名里查找，其余在名称、用户名、网址里查找
 		virtual vl::WString GetSearch() = 0;
 		virtual void SetSearch(const vl::WString& value) = 0;
 		virtual Filter GetFilter() = 0;
@@ -206,11 +206,89 @@ namespace gacpass
 		virtual bool Copy(const vl::WString& text) = 0;
 	};
 
+	struct Tag
+	{
+		vl::WString id;
+		vl::WString name;
+		vl::vint color = 0;			// 图标配色的序号，0 到 7
+		vl::WString group;			// 空表示不分组
+		vl::vint count = 0;			// 条目数
+	};
+
+	struct TagGroup
+	{
+		vl::WString id;
+		vl::WString name;
+		vl::vint count = 0;			// 有组内任一标签的条目数
+		bool collapsed = false;		// 只记在这台设备上
+	};
+
+	// 最多一项有值，都没有表示全部
+	struct TagFilter
+	{
+		std::vector<vl::WString> tags;		// 同时满足
+		vl::WString group;					// 有组内任一标签
+		bool untagged = false;
+	};
+
+	class ITagViewModel : public Interface<ITagViewModel>
+	{
+	public:
+		// 标签、分组、筛选、条目数、撤销，任何一项可能变了
+		vl::Event<void()> Changed;
+		vl::Event<void()> ErrorChanged;
+
+		// 按侧边栏的顺序。下一次 Changed 后引用的内容会变
+		virtual const std::vector<Tag>& GetTags() = 0;
+		virtual const std::vector<TagGroup>& GetGroups() = 0;
+		virtual vl::vint GetTotalCount() = 0;
+		virtual vl::vint GetUntaggedCount() = 0;
+		virtual std::vector<Tag> GetCodeTags(vl::Ptr<ICode> code) = 0;
+
+		virtual const TagFilter& GetFilter() = 0;
+		virtual void ShowAll() = 0;
+		// 以下三个再调用一次就取消，换成别的条件时原来的失效
+		virtual void ShowUntagged() = 0;
+		// combine 表示保留已选的标签，同时满足
+		virtual void ShowTag(const vl::WString& id, bool combine) = 0;
+		virtual void ShowGroup(const vl::WString& id) = 0;
+
+		// 输入标签名时的候选，不含条目已有的；code 为空表示批量加标签
+		virtual std::vector<Tag> Suggest(const vl::WString& text, vl::Ptr<ICode> code) = 0;
+		// 能不能用这个名称新建
+		virtual bool IsNewName(const vl::WString& text) = 0;
+		// 颜色自动选。已有同名标签时返回它的 id，没建成时返回空
+		virtual vl::WString AddTag(const vl::WString& name, const vl::WString& group) = 0;
+		// 改成别的标签的名称就是合并过去，可以撤销
+		virtual void RenameTag(const vl::WString& id, const vl::WString& name) = 0;
+		virtual void SetTagColor(const vl::WString& id, vl::vint color) = 0;
+		// before 是同一分组里的标签，排到它前面；为空则排在最后
+		virtual void MoveTag(const vl::WString& id, const vl::WString& group, const vl::WString& before) = 0;
+		virtual void RemoveTag(const vl::WString& id) = 0;
+		// 给一个条目加或去掉标签，立即生效
+		virtual void SetTagged(vl::Ptr<ICode> code, const vl::WString& id, bool tagged) = 0;
+		// 给一批条目加标签，可以撤销
+		virtual void TagCodes(const std::vector<vl::Ptr<ICode>>& codes, const vl::WString& id) = 0;
+
+		virtual vl::WString AddGroup(const vl::WString& name) = 0;
+		virtual void RenameGroup(const vl::WString& id, const vl::WString& name) = 0;
+		virtual void MoveGroup(const vl::WString& id, bool up) = 0;
+		virtual void SetCollapsed(const vl::WString& id, bool collapsed) = 0;
+		// 解散，标签还在
+		virtual void RemoveGroup(const vl::WString& id) = 0;
+
+		// 可以撤销的操作先不写库，过了撤销时间、锁定、退出、或又改了标签和分组时才写。没有可撤销的操作时为空
+		virtual vl::WString GetUndoMessage() = 0;
+		virtual void Undo() = 0;
+		virtual vl::WString GetError() = 0;
+	};
+
 	class IViewModel : public Interface<IViewModel>
 	{
 	public:
 		virtual vl::Ptr<IRegisterViewModel> GetRegisterViewModel() = 0;
 		virtual vl::Ptr<ILoginViewModel> GetLoginViewModel() = 0;
 		virtual vl::Ptr<ICodeBookViewModel> GetCodeBookViewModel() = 0;
+		virtual vl::Ptr<ITagViewModel> GetTagViewModel() = 0;
 	};
 }

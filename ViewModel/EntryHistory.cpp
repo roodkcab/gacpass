@@ -42,7 +42,8 @@ std::vector<gacpass::Change> EntryHistory(const std::vector<Version>& versions, 
 	std::map<std::pair<std::string, std::string>, std::string> values;
 	for (auto& version : versions)
 	{
-		if (!records.contains(version.recordId)) continue;
+		// 标签增减不算条目的修改
+		if (!records.contains(version.recordId) || version.name.starts_with(TagFieldPrefix)) continue;
 		auto [value, isNew] = values.try_emplace({ version.recordId, version.name });
 		auto change = Describe(version, isNew ? nullptr : &value->second);
 		value->second = version.value;

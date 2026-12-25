@@ -1,10 +1,32 @@
 #include "Wire.h"
 #include <algorithm>
 #include <charconv>
+#include <optional>
 
 namespace
 {
-	constexpr uint32_t ProtocolVersion = 1;
+	constexpr uint32_t ProtocolVersion = 2;
+	constexpr size_t MaxFieldNameSize = 40;	// tag: 加 UUID
+
+	bool IsUuid(std::string_view text)
+	{
+		if (text.size() != 36) return false;
+		for (size_t i = 0; i < text.size(); i++)
+		{
+			bool dash = i == 8 || i == 13 || i == 18 || i == 23;
+			if (dash ? text[i] != '-' : !(text[i] >= '0' && text[i] <= '9') && !(text[i] >= 'a' && text[i] <= 'f')) return false;
+		}
+		return true;
+	}
+
+	std::optional<int64_t> ParseInteger(const std::string& text)
+	{
+		int64_t value = 0;
+		auto end = text.data() + text.size();
+		auto parsed = std::from_chars(text.data(), end, value);
+		if (parsed.ec != std::errc() || parsed.ptr != end) return {};
+		return value;
+	}
 
 	class Writer
 	{
@@ -48,13 +70,7 @@ namespace
 		std::string Uuid()
 		{
 			auto text = Text(36);
-			bool valid = text.size() == 36;
-			for (size_t i = 0; valid && i < text.size(); i++)
-			{
-				bool dash = i == 8 || i == 13 || i == 18 || i == 23;
-				valid = dash ? text[i] == '-' : (text[i] >= '0' && text[i] <= '9') || (text[i] >= 'a' && text[i] <= 'f');
-			}
-			if (!valid) throw ProtocolError("Received an invalid id.");
+			if (!IsUuid(text)) throw ProtocolError("Received an invalid id.");
 			return text;
 		}
 		int64_t Hlc()
@@ -79,21 +95,37 @@ namespace
 		std::string_view data;
 	};
 
-	void CheckField(const Version& version)
+	bool IsValidField(const Version& version)
 	{
 		auto& name = version.name;
-		bool valid = version.kind == RecordKind::Entry
-			? name.empty() || name == "title" || name == "username" || name == "password" || name == "google_key"
-			: name.empty() || name == "entry" || name == "type" || name == "content";
-		if (valid && name.empty()) valid = version.value.empty();
-		if (valid && name == "type")
+		auto& value = version.value;
+		if (name.empty()) return value.empty();
+		switch (version.kind)
 		{
-			int64_t type = 0;
-			auto end = version.value.data() + version.value.size();
-			auto parsed = std::from_chars(version.value.data(), end, type);
-			valid = parsed.ec == std::errc() && parsed.ptr == end;
+		case RecordKind::Entry:
+			if (name.starts_with(TagFieldPrefix)) return IsUuid(std::string_view(name).substr(TagFieldPrefix.size())) && (value.empty() || value == "1");
+			return name == "title" || name == "username" || name == "password" || name == "google_key";
+		case RecordKind::Reference:
+			if (name == "type") return ParseInteger(value).has_value();
+			return name == "entry" || name == "content";
+		case RecordKind::Tag:
+			if (name == "color")
+			{
+				auto color = ParseInteger(value);
+				return color && *color >= 0 && *color < TagColorCount;
+			}
+			if (name == "group") return value.empty() || IsUuid(value);
+			[[fallthrough]];
+		case RecordKind::Group:
+			if (name == "position") return ParseInteger(value).has_value();
+			return name == "name";
 		}
-		if (!valid) throw ProtocolError("Received an invalid field.");
+		return false;
+	}
+
+	void CheckField(const Version& version)
+	{
+		if (!IsValidField(version)) throw ProtocolError("Received an invalid field.");
 	}
 }
 
@@ -175,10 +207,10 @@ std::vector<Version> DecodeVersions(std::string_view body)
 	{
 		Version version;
 		auto kind = reader.Number(1);
-		if (kind != 1 && kind != 2) throw ProtocolError("Received an unknown kind of record.");
+		if (kind < 1 || kind > 4) throw ProtocolError("Received an unknown kind of record.");
 		version.kind = static_cast<RecordKind>(kind);
 		version.recordId = reader.Uuid();
-		version.name = reader.Text(32);
+		version.name = reader.Text(MaxFieldNameSize);
 		version.hlc = reader.Hlc();
 		version.deviceId = reader.Uuid();
 		version.value = reader.Text(MaxValueSize);

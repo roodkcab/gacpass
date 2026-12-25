@@ -7,7 +7,8 @@ using namespace vl;
 ViewModel::ViewModel(Ptr<Session> session, Ptr<IClipboard> clipboard)
 	: registerViewModel(Ptr(new RegisterViewModel(session)))
 	, loginViewModel(Ptr(new LoginViewModel(session)))
-	, codeBookViewModel(Ptr(new CodeBookViewModel(session, clipboard)))
+	, tagViewModel(Ptr(new TagViewModel(session)))
+	, codeBookViewModel(Ptr(new CodeBookViewModel(session, clipboard, tagViewModel)))
 {
 }
 
@@ -18,6 +19,7 @@ void ViewModel::RefreshGoogleCodes(int64_t unixTime)
 
 void ViewModel::CheckTime()
 {
+	tagViewModel->CheckTime();
 	codeBookViewModel->CheckTime();
 }
 
@@ -34,4 +36,9 @@ Ptr<gacpass::ILoginViewModel> ViewModel::GetLoginViewModel()
 Ptr<gacpass::ICodeBookViewModel> ViewModel::GetCodeBookViewModel()
 {
 	return codeBookViewModel;
+}
+
+Ptr<gacpass::ITagViewModel> ViewModel::GetTagViewModel()
+{
+	return tagViewModel;
 }

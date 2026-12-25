@@ -82,6 +82,7 @@ private:
 		int64_t lastReceived = 0;
 		int64_t lastPing = 0;
 		bool open = false;
+		bool helloSent = false;
 		bool greeted = false;				// 已收到 Hello
 		bool finishing = false;				// 发完剩余数据就断开
 		VersionVector known;				// 对方已有的版本
@@ -110,10 +111,12 @@ private:
 	void Dial(int64_t now);
 	void Step(Connection& connection, int64_t now);
 	void Drop(Connection& connection, const std::string& reason);
+	void SetOffline(const Channel& channel, const std::string& reason);
 	void SetStatus(const std::string& id, bool connected, const std::string& status);
 	void SavePeer(const std::string& id, const Peer* peer);
 
 	void HandleSync(Connection& connection, const Message& message);
+	void SendHello(Connection& connection);
 	void SendChanges(Connection& connection);
 
 	void StartPairing(PairingStage stage, const std::string& address);

@@ -3,6 +3,8 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -37,7 +39,27 @@ struct Entry
 	std::vector<Reference> references;
 };
 
-enum class RecordKind : int64_t { Entry = 1, Reference = 2 };
+// 图标配色的组数，标签的颜色是其中一组的序号
+constexpr int64_t TagColorCount = 8;
+
+struct Tag
+{
+	std::string id;
+	std::string name;
+	int64_t color = 0;
+	std::string group;		// 空表示不分组
+};
+
+struct TagGroup
+{
+	std::string id;
+	std::string name;
+};
+
+enum class RecordKind : int64_t { Entry = 1, Reference = 2, Tag = 3, Group = 4 };
+
+// 条目的每个标签各占一个字段，名字是这个前缀加标签 id，值为 1 表示有、空表示没有
+constexpr std::string_view TagFieldPrefix = "tag:";
 
 // 单个字段值的字节数上限，同步消息的上限据此确定
 constexpr size_t MaxValueSize = 1024 * 1024;
@@ -81,6 +103,30 @@ public:
 	// 给出 base（开始编辑时的内容）时只写相对它改过的部分，期间同步来的改动不会被盖掉
 	void Save(Entry& entry, const Entry* base = nullptr);
 	void Remove(const std::string& entryId);
+
+	// 标签和分组。列表按排序；指向已删除标签或分组的引用当作没有
+	std::vector<Tag> ListTags();
+	std::vector<TagGroup> ListGroups();
+	// 每个条目的标签 id，没有标签的条目也在内
+	std::map<std::string, std::set<std::string>> ListEntryTags();
+	// 新建的排在最后，返回分配的 id。标签不能同名，不分大小写
+	std::string AddTag(const std::string& name, int64_t color, const std::string& group);
+	void RenameTag(const std::string& id, const std::string& name);
+	void SetTagColor(const std::string& id, int64_t color);
+	// 放进分组并排在 before 前面，before 为空则排在最后
+	void MoveTag(const std::string& id, const std::string& group, const std::string& before);
+	// 条目改挂 target，再删除 id
+	void MergeTag(const std::string& id, const std::string& target);
+	void RemoveTag(const std::string& id);
+	void SetTagged(const std::vector<std::string>& entryIds, const std::string& tagId, bool tagged);
+	std::string AddGroup(const std::string& name);
+	void RenameGroup(const std::string& id, const std::string& name);
+	void MoveGroup(const std::string& id, const std::string& before);
+	// 组内的标签变成不分组
+	void RemoveGroup(const std::string& id);
+	// 折叠状态只属于这台设备，不同步
+	std::set<std::string> ListCollapsedGroups();
+	void SetGroupCollapsed(const std::string& id, bool collapsed);
 
 	int64_t GetAutoLockMinutes();
 	void SetAutoLockMinutes(int64_t minutes);
@@ -126,6 +172,11 @@ private:
 	void SaveFields(std::string& recordId, RecordKind kind, const std::vector<std::pair<const char*, std::string>>& fields);
 	void AddTombstone(const std::string& recordId);
 	std::vector<std::string> ReferenceIds(const std::string& entryId);
+	void MigrateHostTypes();
+	void RequireTag(const std::string& id);
+	void RequireGroup(const std::string& id);
+	void CheckTagName(const std::string& id, const std::string& name);
+	void SaveOrder(RecordKind kind, const std::vector<std::string>& ids);
 
 	Database db;
 };

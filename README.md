@@ -38,7 +38,7 @@ Windows 工程（`Gacpass.sln` 等）仅保留，不再维护，不保证能编�
 - `vault.json`：用主密码加密的数据密钥，两个文件必须一起备份
 - `theme`：选用的深色或浅色主题
 
-忘记主密码无法找回数据。空闲 10 分钟自动锁定，可在设置中修改。旧版本创建的保险库可以直接打开，不需要迁移。
+忘记主密码无法找回数据。空闲 10 分钟自动锁定，可在设置中修改。旧版本创建的保险库可以直接打开。第一次解锁时，有“服务器”或“数据库”类型网址的条目会加上同名标签。
 
 ### 导入旧版数据库
 先关闭 GacPass。旧库只读打开，旧的登录密码成为新的主密码；已有保险库时拒绝导入。
@@ -57,6 +57,7 @@ macOS 上的程序路径是 `GacPass.app/Contents/MacOS/GacPass`。
 3. 两端显示的 6 位短码一致时，才在两端都点“两边一致”。
 
 配对后自动同步，断线后每 10 秒重连一次。需要知道的行为：
+- 配对的设备要一起升级。同步协议版本不同的设备之间不同步，数据不受影响，都升级后自动恢复。
 - 地址只能填数字 IP，不支持域名。只有填地址的一端会主动连接；对方 IP 变了，重新配对一次即可更新。
 - 同一条目的不同字段分别合并，同一字段以较晚的修改为准，被覆盖的值留在历史里。
 - 一端删除、另一端修改时，不论先后都算删除。
@@ -145,7 +146,7 @@ Data directory: `~/Library/Application Support/GacPass` on macOS, `${XDG_DATA_HO
 - `vault.json`: the data key encrypted by the master password; always back up both files together
 - `theme`: the chosen dark or light theme
 
-Data cannot be recovered without the master password. The vault locks after 10 idle minutes, which can be changed in the settings (设置). Vaults created by earlier versions open directly, without migration.
+Data cannot be recovered without the master password. The vault locks after 10 idle minutes, which can be changed in the settings (设置). Vaults created by earlier versions open directly. On the first unlock, entries with a website of the server or database type get a tag of that name (服务器, 数据库).
 
 ### Importing an old database
 Close GacPass first. The old database is opened read-only and its login password becomes the new master password. Importing is refused if a vault already exists.
@@ -164,6 +165,7 @@ Devices sync directly with each other, without a server. Each device has its own
 3. Click "两边一致" (codes match, pair) on both devices only if both show the same 6-digit code.
 
 Paired devices sync automatically and reconnect every 10 seconds after a disconnection. Good to know:
+- Upgrade all paired devices together. Devices with different versions of the sync protocol do not sync; no data is affected, and syncing resumes once all are upgraded.
 - Addresses must be numeric IPs; host names are not supported. Only the device on which the address was entered connects actively. Pair again if the IP of the other device changes.
 - Different fields of an entry are merged separately. For the same field the later change wins, and the overwritten value is kept in the history.
 - If one device deletes an entry and another edits it, it is deleted, regardless of the order.

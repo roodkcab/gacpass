@@ -395,9 +395,12 @@ void SyncEngine::Step(Connection& connection, int64_t now)
 	{
 		connection.open = true;
 		connection.lastReceived = connection.lastPing = now;
-		if (channel.GetPurpose() == Purpose::Pair) OpenPairing(connection);
-		else channel.Send(MessageType::Hello, EncodeHello({ vault.GetDeviceId(), vault.GetVersionVector() }));
+		if (pair) OpenPairing(connection);
+		// 版本 1 刚连上时先读后写，读到不兼容的问候就断开，自己的问候没发出来，本机就不知道原因。
+		// 所以本机晚发：监听方等下一次，连接方等收到对方的问候
+		else return;
 	}
+	if (!pair && !channel.IsOutgoing()) SendHello(connection);
 	if (!connection.finishing)
 	{
 		if (auto message = channel.Receive())
@@ -443,13 +446,18 @@ void SyncEngine::Drop(Connection& connection, const std::string& reason)
 	}
 	else if (channel->GetPurpose() == Purpose::Sync)
 	{
-		auto id = channel->IsOutgoing() ? channel->GetExpectedPeer() : Fingerprint(channel->GetPeerCertificate());
-		bool connected = std::any_of(connections.begin(), connections.end(), [&](const Connection& other)
-		{
-			return other.channel && other.greeted && Fingerprint(other.channel->GetPeerCertificate()) == id;
-		});
-		if (!connected) SetStatus(id, false, "Offline: " + reason);
+		SetOffline(*channel, reason);
 	}
+}
+
+void SyncEngine::SetOffline(const Channel& channel, const std::string& reason)
+{
+	auto id = channel.IsOutgoing() ? channel.GetExpectedPeer() : Fingerprint(channel.GetPeerCertificate());
+	bool connected = std::any_of(connections.begin(), connections.end(), [&](const Connection& other)
+	{
+		return other.channel && other.greeted && Fingerprint(other.channel->GetPeerCertificate()) == id;
+	});
+	if (!connected) SetStatus(id, false, "Offline: " + reason);
 }
 
 /***********************************************************************
@@ -462,9 +470,20 @@ void SyncEngine::HandleSync(Connection& connection, const Message& message)
 	auto& peer = peers.at(id);
 	if (message.type == MessageType::Hello && !connection.greeted)
 	{
-		auto hello = DecodeHello(message.body);
-		if (hello.deviceId == vault.GetDeviceId()) throw ProtocolError("The other device uses a copy of this vault.");
-		connection.known = std::move(hello.known);
+		SendHello(connection);
+		try
+		{
+			auto hello = DecodeHello(message.body);
+			if (hello.deviceId == vault.GetDeviceId()) throw ProtocolError("The other device uses a copy of this vault.");
+			connection.known = std::move(hello.known);
+		}
+		catch (const ProtocolError& e)
+		{
+			// 本机的问候发完再断开，对方才能看到同样的原因
+			SetOffline(*connection.channel, e.what());
+			connection.finishing = true;
+			return;
+		}
 		connection.greeted = true;
 		peer.warning.clear();
 		SetStatus(id, true, "Connected");
@@ -489,6 +508,13 @@ void SyncEngine::HandleSync(Connection& connection, const Message& message)
 	{
 		throw ProtocolError("Received an unexpected message.");
 	}
+}
+
+void SyncEngine::SendHello(Connection& connection)
+{
+	if (connection.helloSent) return;
+	connection.channel->Send(MessageType::Hello, EncodeHello({ vault.GetDeviceId(), vault.GetVersionVector() }));
+	connection.helloSent = true;
 }
 
 void SyncEngine::SendChanges(Connection& connection)

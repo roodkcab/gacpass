@@ -29,6 +29,7 @@ namespace
 		Ptr<gacpass::IRegisterViewModel> registration = viewModel->GetRegisterViewModel();
 		Ptr<gacpass::ILoginViewModel> login = viewModel->GetLoginViewModel();
 		Ptr<gacpass::ICodeBookViewModel> codeBook = viewModel->GetCodeBookViewModel();
+		Ptr<gacpass::ITagViewModel> tags = viewModel->GetTagViewModel();
 
 		void Register(const wchar_t* password)
 		{
@@ -414,6 +415,373 @@ TEST(Remove_can_be_undone)
 	CHECK_EQ(stored(), 0u);
 }
 
+/***********************************************************************
+标签和分组
+***********************************************************************/
+
+namespace
+{
+	// 和原型里“用了一阵”差不多的数据
+	struct TagApp : App
+	{
+		WString own, infra, common, work, live, test;
+
+		TagApp()
+		{
+			Register(L"Master-1");
+			Login(L"Master-1");
+			for (auto title : { L"GitHub", L"MySQL", L"NAS", L"Steam" }) Add(title, L"x.example.com");
+			own = tags->AddGroup(L"归属");
+			infra = tags->AddGroup(L"设施");
+			common = tags->AddTag(L" 常用　", L"");
+			work = tags->AddTag(L"Work", own);
+			live = tags->AddTag(L"生产", infra);
+			test = tags->AddTag(L"测试", infra);
+			tags->SetTagged(Find(L"GitHub"), common, true);
+			tags->SetTagged(Find(L"GitHub"), work, true);
+			tags->SetTagged(Find(L"MySQL"), work, true);
+			tags->SetTagged(Find(L"MySQL"), live, true);
+			tags->SetTagged(Find(L"NAS"), test, true);
+			CHECK_EQ(Sidebar(), Start);
+		}
+
+		// 例：全部4 常用0:1 [归属1 Work1:1] 没有标签的1
+		std::string Sidebar()
+		{
+			auto row = [](const gacpass::Tag& tag) { return " " + ToUtf8(tag.name) + std::to_string(tag.color) + ":" + std::to_string(tag.count); };
+			std::string result = "全部" + std::to_string(tags->GetTotalCount());
+			for (auto& tag : tags->GetTags()) if (tag.group == L"") result += row(tag);
+			for (auto& group : tags->GetGroups())
+			{
+				result += " [" + ToUtf8(group.name) + std::to_string(group.count) + (group.collapsed ? "…" : "");
+				for (auto& tag : tags->GetTags()) if (tag.group == group.id) result += row(tag);
+				result += "]";
+			}
+			return result + " 没有标签的" + std::to_string(tags->GetUntaggedCount());
+		}
+		std::string TagsOn(const wchar_t* title)
+		{
+			std::string result;
+			for (auto& tag : tags->GetCodeTags(Find(title))) result += ToUtf8(tag.name) + ",";
+			return result;
+		}
+		std::string Undoable() { return ToUtf8(tags->GetUndoMessage()); }
+		// 只看库里的内容
+		std::string Stored()
+		{
+			std::string result;
+			auto& vault = session->GetVault();
+			auto all = vault.ListTags();
+			for (auto& tag : all) result += tag.name + (tag.group.empty() ? "" : "*") + " ";
+			for (auto& [id, own] : vault.ListEntryTags()) result += std::to_string(own.size());
+			std::sort(result.end() - 4, result.end());
+			return result;
+		}
+		void Wait(int64_t seconds)
+		{
+			now += seconds;
+			viewModel->CheckTime();
+		}
+
+		static constexpr const char* Start = "全部4 常用0:1 [归属2 Work1:2] [设施2 生产2:1 测试3:1] 没有标签的1";
+		static constexpr const char* StartStored = "常用 Work* 生产* 测试* 0122";
+	};
+}
+
+TEST(Tag_filter)
+{
+	TagApp app;
+	auto& tags = app.tags;
+	CHECK_EQ(app.Titles(), "GitHub,MySQL,NAS,Steam,");
+	tags->ShowTag(app.work, false);
+	CHECK_EQ(app.Titles(), "GitHub,MySQL,");
+	// 同时满足
+	tags->ShowTag(app.live, true);
+	CHECK_EQ(app.Titles(), "MySQL,");
+	CHECK_EQ(tags->GetFilter().tags.size(), 2u);
+	tags->ShowTag(app.work, true);
+	CHECK_EQ(app.Titles(), "MySQL,");
+	CHECK_EQ(tags->GetFilter().tags.size(), 1u);
+	// 不保留时换成只看这一个，再点取消
+	tags->ShowTag(app.work, true);
+	tags->ShowTag(app.work, false);
+	CHECK_EQ(app.Titles(), "GitHub,MySQL,");
+	tags->ShowTag(app.work, false);
+	CHECK_EQ(app.Titles(), "GitHub,MySQL,NAS,Steam,");
+
+	tags->ShowGroup(app.infra);
+	CHECK_EQ(app.Titles(), "MySQL,NAS,");
+	CHECK_EQ(tags->GetFilter().group == app.infra, true);
+	tags->ShowTag(app.common, true);
+	CHECK_EQ(app.Titles(), "GitHub,");
+	tags->ShowGroup(app.infra);
+	tags->ShowGroup(app.infra);
+	CHECK_EQ(app.Titles(), "GitHub,MySQL,NAS,Steam,");
+	tags->ShowUntagged();
+	CHECK_EQ(app.Titles(), "Steam,");
+	tags->ShowUntagged();
+	CHECK_EQ(app.Titles(), "GitHub,MySQL,NAS,Steam,");
+	tags->ShowUntagged();
+	tags->ShowAll();
+	CHECK_EQ(app.Titles(), "GitHub,MySQL,NAS,Steam,");
+
+	// 筛选的标签没有了就不再筛选；新建的条目要看得见
+	tags->ShowTag(app.common, false);
+	tags->RemoveTag(app.common);
+	CHECK_EQ(app.Titles(), "GitHub,MySQL,NAS,Steam,");
+	tags->ShowGroup(app.own);
+	tags->RemoveGroup(app.own);
+	CHECK_EQ(app.Titles(), "GitHub,MySQL,NAS,Steam,");
+	tags->ShowTag(app.live, false);
+	app.Add(L"new", L"x");
+	CHECK_EQ(app.Titles(), "GitHub,MySQL,NAS,Steam,new,");
+}
+
+TEST(Tag_counts_follow_entries)
+{
+	TagApp app;
+	app.codeBook->RemoveCode(app.Find(L"MySQL"));
+	const std::string removed = "全部3 常用0:1 [归属1 Work1:1] [设施1 生产2:0 测试3:1] 没有标签的1";
+	CHECK_EQ(app.Sidebar(), removed);
+	app.session->DataChanged();
+	CHECK_EQ(app.Sidebar(), removed);
+	// 撤销删除后标签都在
+	app.codeBook->UndoRemove();
+	CHECK_EQ(app.Sidebar(), TagApp::Start);
+	CHECK_EQ(app.TagsOn(L"MySQL"), "Work,生产,");
+	app.codeBook->RemoveCode(app.Find(L"MySQL"));
+	app.Wait(7);
+	CHECK_EQ(app.Sidebar(), removed);
+	app.Add(L"new", L"x");
+	CHECK_EQ(app.Sidebar(), "全部4 常用0:1 [归属1 Work1:1] [设施1 生产2:0 测试3:1] 没有标签的2");
+}
+
+TEST(Tag_search)
+{
+	TagApp app;
+	const std::pair<const wchar_t*, const char*> cases[] = {
+		{ L"#wORk", "GitHub,MySQL," },
+		{ L"#生", "MySQL," },
+		{ L"#work #常", "GitHub," },
+		{ L"  sql　#work ", "MySQL," },
+		{ L"git sql", "" },
+		{ L"g t", "GitHub," },
+		{ L"#", "GitHub,MySQL,NAS," },
+		{ L"#sql", "" },
+		{ L"work", "" },
+		{ L"example.com", "GitHub,MySQL,NAS,Steam," },
+	};
+	for (auto& [text, expected] : cases)
+	{
+		app.codeBook->SetSearch(text);
+		CHECK_EQ(ToUtf8(text) + "=" + app.Titles(), ToUtf8(text) + "=" + expected);
+	}
+	// 和筛选同时起作用
+	app.tags->ShowTag(app.live, false);
+	app.codeBook->SetSearch(L"#work");
+	CHECK_EQ(app.Titles(), "MySQL,");
+}
+
+TEST(Tag_edit)
+{
+	TagApp app;
+	auto& tags = app.tags;
+	tags->RenameTag(app.live, L" 线上 ");
+	tags->RenameTag(app.live, L"  ");
+	tags->SetTagColor(app.live, 7);
+	tags->RenameGroup(app.infra, L"机房");
+	CHECK_EQ(app.Sidebar(), "全部4 常用0:1 [归属2 Work1:2] [机房2 线上7:1 测试3:1] 没有标签的1");
+	tags->MoveTag(app.test, app.infra, app.live);
+	tags->MoveTag(app.common, app.own, L"");
+	CHECK_EQ(app.Sidebar(), "全部4 [归属2 Work1:2 常用0:1] [机房2 测试3:1 线上7:1] 没有标签的1");
+	tags->MoveGroup(app.infra, false);
+	tags->MoveGroup(app.infra, true);
+	tags->MoveGroup(app.infra, true);
+	auto third = tags->AddGroup(L"三");
+	tags->MoveGroup(app.infra, false);
+	CHECK_EQ(app.Sidebar(), "全部4 [归属2 Work1:2 常用0:1] [机房2 测试3:1 线上7:1] [三0] 没有标签的1");
+	tags->MoveGroup(app.infra, false);
+	tags->SetCollapsed(third, true);
+	CHECK_EQ(app.Sidebar(), "全部4 [归属2 Work1:2 常用0:1] [三0…] [机房2 测试3:1 线上7:1] 没有标签的1");
+	tags->SetTagged(app.Find(L"MySQL"), app.live, false);
+	CHECK_EQ(app.TagsOn(L"MySQL"), "Work,");
+
+	// 已有同名的不另建，新建的自动选没用过的颜色，用完了用最后一种
+	CHECK_EQ(tags->AddTag(L"wORK", L"") == app.work, true);
+	CHECK_EQ(ToUtf8(tags->AddTag(L" ", L"")), "");
+	std::string colors;
+	for (auto name : { L"1", L"2", L"3", L"4", L"5", L"6" }) tags->AddTag(name, third);
+	for (auto& tag : tags->GetTags()) if (tag.group == third) colors += std::to_string(tag.color);
+	CHECK_EQ(colors, "245677");
+
+	// 重新登录后都在
+	auto before = app.Sidebar();
+	app.codeBook->Lock();
+	app.Login(L"Master-1");
+	CHECK_EQ(app.Sidebar(), before);
+}
+
+TEST(Tag_suggest)
+{
+	TagApp app;
+	auto suggest = [&](const wchar_t* text, Ptr<gacpass::ICode> code)
+	{
+		std::string result;
+		for (auto& tag : app.tags->Suggest(text, code)) result += ToUtf8(tag.name) + ",";
+		return result + (app.tags->IsNewName(text) ? "+" : "");
+	};
+	CHECK_EQ(suggest(L"", app.Find(L"GitHub")), "生产,测试,");
+	CHECK_EQ(suggest(L"", nullptr), "常用,Work,生产,测试,");
+	CHECK_EQ(suggest(L" wo", nullptr), "Work,+");
+	CHECK_EQ(suggest(L"WORK ", nullptr), "Work,");
+	CHECK_EQ(suggest(L"账", nullptr), "+");
+}
+
+TEST(Tag_undo)
+{
+	struct { std::function<void(TagApp&)> action; std::string message; std::string after; std::string stored; } const cases[] = {
+		{ [](TagApp& app) { app.tags->RemoveTag(app.work); }, "已删除标签「Work」，条目都还在",
+			"全部4 常用0:1 [归属0] [设施2 生产2:1 测试3:1] 没有标签的1", "常用 生产* 测试* 0111" },
+		{ [](TagApp& app) { app.tags->RemoveGroup(app.infra); }, "已解散分组，标签都还在",
+			"全部4 常用0:1 生产2:1 测试3:1 [归属2 Work1:2] 没有标签的1", "常用 Work* 生产 测试 0122" },
+		{ [](TagApp& app) { app.tags->RenameTag(app.common, L"work "); }, "已合并到「Work」",
+			"全部4 [归属2 Work1:2] [设施2 生产2:1 测试3:1] 没有标签的1", "Work* 生产* 测试* 0112" },
+		{ [](TagApp& app) { app.tags->TagCodes({ app.Find(L"GitHub"), app.Find(L"Steam"), app.Find(L"NAS") }, app.test); }, "已给 3 条加上「测试」",
+			"全部4 常用0:1 [归属2 Work1:2] [设施4 生产2:1 测试3:3] 没有标签的0", "常用 Work* 生产* 测试* 1123" },
+	};
+	for (auto& item : cases)
+	{
+		TagApp app;
+		auto versions = [&] { return app.session->GetVault().VersionsSince({}).size(); };
+		auto before = versions();
+		CHECK_EQ(app.Undoable(), "");
+
+		// 6 秒内撤销，库里什么都没写过
+		item.action(app);
+		CHECK_EQ(app.Undoable(), item.message);
+		CHECK_EQ(app.Sidebar(), item.after);
+		app.Wait(6);
+		CHECK_EQ(app.Undoable(), item.message);
+		app.session->DataChanged();
+		CHECK_EQ(app.Sidebar(), item.after);
+		CHECK_EQ(versions(), before);
+		app.tags->Undo();
+		CHECK_EQ(app.Undoable(), "");
+		CHECK_EQ(app.Sidebar(), TagApp::Start);
+		app.Wait(100);
+		CHECK_EQ(versions(), before);
+		CHECK_EQ(app.Stored(), TagApp::StartStored);
+
+		// 过了 6 秒写库，不能再撤销
+		item.action(app);
+		app.Wait(7);
+		CHECK_EQ(app.Undoable(), "");
+		app.tags->Undo();
+		CHECK_EQ(app.Sidebar(), item.after);
+		CHECK_EQ(app.Stored(), item.stored);
+	}
+
+	// 等待期间锁定，退出时也走锁定，按已执行处理
+	for (auto& item : cases)
+	{
+		TagApp app;
+		item.action(app);
+		app.codeBook->Lock();
+		CHECK_EQ(app.Undoable(), "");
+		app.Login(L"Master-1");
+		CHECK_EQ(app.Stored(), item.stored);
+	}
+}
+
+TEST(Tag_undo_covers_last_operation)
+{
+	TagApp app;
+	// 又改了标签，前一个操作立即生效，新操作以它的结果为准
+	app.tags->RemoveTag(app.work);
+	auto created = app.tags->AddTag(L"work", L"");
+	CHECK_EQ(created == app.work, false);
+	CHECK_EQ(app.Undoable(), "");
+	CHECK_EQ(app.Stored(), "常用 生产* 测试* work 0111");
+	app.tags->TagCodes({ app.Find(L"Steam") }, created);
+	app.tags->SetTagged(app.Find(L"Steam"), created, false);
+	app.Wait(100);
+	CHECK_EQ(app.TagsOn(L"Steam"), "");
+	app.tags->RemoveTag(app.common);
+	app.tags->RemoveTag(app.test);
+	app.tags->Undo();
+	CHECK_EQ(app.Stored(), "生产* 测试* work 0011");
+	// 折叠不影响撤销
+	app.tags->RemoveTag(app.test);
+	app.tags->SetCollapsed(app.infra, true);
+	CHECK_EQ(app.Undoable(), "已删除标签「测试」，条目都还在");
+}
+
+TEST(Tag_undo_meets_other_device)
+{
+	// 等着撤销时，另一台设备删除了相关的标签
+	auto removeElsewhere = [](TagApp& app, const WString& id)
+	{
+		app.session->GetVault().RemoveTag(ToUtf8(id));
+		app.session->DataChanged();
+	};
+	{
+		// 合并的目标没有了就不合并，条目还留着原来的标签
+		TagApp app;
+		app.tags->RenameTag(app.common, L"work");
+		removeElsewhere(app, app.work);
+		CHECK_EQ(app.Undoable(), "");
+		app.Wait(7);
+		CHECK_EQ(ToUtf8(app.tags->GetError()), "");
+		CHECK_EQ(app.TagsOn(L"GitHub"), "常用,");
+	}
+	{
+		TagApp app;
+		app.tags->RemoveTag(app.work);
+		removeElsewhere(app, app.work);
+		app.Wait(7);
+		CHECK_EQ(ToUtf8(app.tags->GetError()), "");
+		CHECK_EQ(app.Stored(), "常用 生产* 测试* 0111");
+	}
+	{
+		// 期间收到的条目和标签改动也算进来
+		TagApp app;
+		app.tags->RemoveTag(app.work);
+		auto& vault = app.session->GetVault();
+		vault.SetTagged({ ToUtf8(app.Find(L"Steam")->GetId()) }, ToUtf8(app.work), true);
+		app.session->DataChanged();
+		CHECK_EQ(app.TagsOn(L"Steam"), "");
+		app.tags->Undo();
+		CHECK_EQ(app.TagsOn(L"Steam"), "Work,");
+	}
+}
+
+TEST(Lock_clears_tags)
+{
+	TagApp app;
+	auto code = app.Find(L"GitHub");
+	app.tags->ShowTag(app.work, false);
+	app.tags->RemoveTag(app.common);
+	std::string seen;
+	app.tags->Changed.Add([&] { seen = app.Sidebar(); });
+	app.codeBook->Lock();
+	CHECK_EQ(app.tags->GetTags().size(), 0u);
+	CHECK_EQ(app.tags->GetGroups().size(), 0u);
+	CHECK_EQ(app.tags->GetCodeTags(code).size(), 0u);
+	CHECK_EQ(app.tags->GetFilter().tags.size(), 0u);
+	CHECK_EQ(app.Undoable(), "");
+	// 界面收到了清空的通知
+	CHECK_EQ(seen, "全部0 没有标签的0");
+
+	// 锁定后的操作报错，也不留下等待撤销的操作
+	CHECK_EQ(ToUtf8(app.tags->AddTag(L"x", L"")), "");
+	CHECK_EQ(ToUtf8(app.tags->GetError()), "The vault is locked.");
+	app.tags->RemoveGroup(app.own);
+	CHECK_EQ(app.Undoable(), "");
+	app.Login(L"Master-1");
+	CHECK_EQ(app.Sidebar(), "全部4 [归属2 Work1:2] [设施2 生产2:1 测试3:1] 没有标签的1");
+	CHECK_EQ(app.Titles(), "GitHub,MySQL,NAS,Steam,");
+}
+
 TEST(Generator_range)
 {
 	App app;
@@ -470,7 +838,17 @@ TEST(History_names_changed_fields)
 	{
 		text += std::to_string((item.time - start) / 60000) + item.text + (item.local ? "（本机）" : "") + ";";
 	}
-	CHECK_EQ(text, "70移除了网址;60修改了网址;50移除了验证码;40更换了验证码;30添加了验证码;20修改了名称;10更换了密码、修改了用户名;0新增（本机）;");
+	const std::string expected = "70移除了网址;60修改了网址;50移除了验证码;40更换了验证码;30添加了验证码;20修改了名称;10更换了密码、修改了用户名;0新增（本机）;";
+	CHECK_EQ(text, expected);
+
+	// 加减标签不算修改
+	auto tag = app.tags->AddTag(L"x", L"");
+	app.tags->SetTagged(app.Find(L"a2"), tag, true);
+	change(RecordKind::Entry, id, ("tag:" + ToUtf8(tag)).c_str(), "", 80, "other");
+	app.session->DataChanged();
+	CHECK_EQ(app.tags->GetCodeTags(app.Find(L"a2")).size(), 0u);
+	CHECK_EQ(app.codeBook->GetHistory(app.Find(L"a2")).size(), 8u);
+	CHECK_EQ(app.codeBook->GetHistory(app.Find(L"a2"))[0].text, "移除了网址");
 }
 
 // GacUI 要求程序提供这个入口，测试不启动界面

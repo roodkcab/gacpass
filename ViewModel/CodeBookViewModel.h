@@ -1,6 +1,7 @@
 #pragma once
 #include "ClipboardGuard.h"
 #include "Session.h"
+#include "TagViewModel.h"
 #include <optional>
 
 class CodeBookViewModel : public vl::Object, public virtual gacpass::ICodeBookViewModel
@@ -13,6 +14,7 @@ private:
 	};
 
 	vl::Ptr<Session> session;
+	vl::Ptr<TagViewModel> tags;
 	ClipboardGuard clipboard;
 	std::vector<Entry> entries;		// 库里的全部条目
 	vl::collections::ObservableList<vl::Ptr<gacpass::ICode>> codes;
@@ -25,8 +27,9 @@ private:
 
 	// 重新读取条目，再更新列表
 	void LoadEntries();
-	bool IsVisible(const Entry& entry);
-	// 按搜索和分类更新列表，留下的条目还是原来的对象
+	// words 是小写的搜索词
+	bool IsVisible(const Entry& entry, const std::vector<vl::WString>& words);
+	// 按搜索、分类和标签更新列表，留下的条目还是原来的对象
 	void UpdateCodes();
 	void SelectId(const vl::WString& id);
 	void ClearSearch();
@@ -37,7 +40,7 @@ private:
 public:
 	static constexpr int64_t UndoSeconds = 6;
 
-	CodeBookViewModel(vl::Ptr<Session> _session, vl::Ptr<IClipboard> _clipboard);
+	CodeBookViewModel(vl::Ptr<Session> _session, vl::Ptr<IClipboard> _clipboard, vl::Ptr<TagViewModel> _tags);
 	// 由定时器调用，验证码换新时刷新列表
 	void RefreshGoogleCodes(int64_t unixTime);
 	// 由定时器调用，到时间就真正删除、清空剪贴板

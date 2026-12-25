@@ -12,8 +12,24 @@
 using namespace vl;
 using namespace vl::reflection::description;
 
-CodeBookViewModel::CodeBookViewModel(Ptr<Session> _session, Ptr<IClipboard> _clipboard)
+namespace
+{
+	std::vector<WString> SplitWords(const WString& text)
+	{
+		std::vector<WString> words;
+		std::wstring word;
+		for (auto c : std::wstring(text.Buffer()) + L' ')
+		{
+			if (!wcschr(L" \t\r\n\x3000", c)) word += c;
+			else if (!word.empty()) words.push_back(std::exchange(word, {}).c_str());
+		}
+		return words;
+	}
+}
+
+CodeBookViewModel::CodeBookViewModel(Ptr<Session> _session, Ptr<IClipboard> _clipboard, Ptr<TagViewModel> _tags)
 	: session(_session)
+	, tags(_tags)
 	, clipboard(_clipboard)
 {
 	session->Locking.Add([this]
@@ -36,6 +52,8 @@ CodeBookViewModel::CodeBookViewModel(Ptr<Session> _session, Ptr<IClipboard> _cli
 	});
 	session->DataChanged.Add([this] { LoadEntries(); });
 	session->SyncChanged.Add([this] { SyncStatusChanged(); });
+	// 锁定时等 StateChanged 清空，不用旧条目更新列表
+	tags->Changed.Add([this] { if (session->IsUnlocked()) UpdateCodes(); });
 }
 
 void CodeBookViewModel::LoadEntries()
@@ -47,14 +65,19 @@ void CodeBookViewModel::LoadEntries()
 	UpdateCodes();
 }
 
-bool CodeBookViewModel::IsVisible(const Entry& entry)
+bool CodeBookViewModel::IsVisible(const Entry& entry, const std::vector<WString>& words)
 {
 	if (removal && removal->id == entry.id) return false;
 	auto& references = entry.references;
 	if (filter && std::ranges::none_of(references, [&](auto& r) { return r.type == static_cast<int64_t>(filter.Value()); })) return false;
-	auto text = entry.title + '\n' + entry.username;
-	for (auto& reference : references) text += '\n' + reference.content;
-	return wcsstr(wlower(FromUtf8(text)).Buffer(), wlower(search).Buffer()) != nullptr;
+	if (!tags->IsVisible(entry.id)) return false;
+	auto content = entry.title + '\n' + entry.username;
+	for (auto& reference : references) content += '\n' + reference.content;
+	auto text = wlower(FromUtf8(content));
+	return std::ranges::all_of(words, [&](const WString& word)
+	{
+		return word[0] == L'#' ? tags->HasTagNamed(entry.id, word.Buffer() + 1) : wcsstr(text.Buffer(), word.Buffer()) != nullptr;
+	});
 }
 
 void CodeBookViewModel::UpdateCodes()
@@ -67,10 +90,11 @@ void CodeBookViewModel::UpdateCodes()
 			if (reference.type < 0 || reference.type > static_cast<int64_t>(gacpass::HostType::Database)) reference.type = 0;
 		}
 	}
+	auto words = SplitWords(wlower(search));
 	vint count = 0;
 	for (auto& entry : entries)
 	{
-		if (!IsVisible(entry)) continue;
+		if (!IsVisible(entry, words)) continue;
 		auto id = FromUtf8(entry.id);
 		vint index = count++;
 		vint current = index;
@@ -109,6 +133,7 @@ void CodeBookViewModel::ClearSearch()
 {
 	filter = Filter();
 	search = L"";
+	tags->ShowAll();
 	SearchChanged();
 }
 
@@ -241,7 +266,7 @@ void CodeBookViewModel::AddCode(Ptr<gacpass::ICode> code)
 	if (error != L"") return;
 	entries.push_back(entry);
 	ClearSearch();
-	UpdateCodes();
+	tags->Refresh();
 	SelectId(FromUtf8(entry.id));
 }
 
@@ -267,7 +292,7 @@ void CodeBookViewModel::RemoveCode(Ptr<gacpass::ICode> code)
 		SetSelectedCode(next >= 0 ? codes[next] : nullptr);
 	}
 	removal = { ToUtf8(code->GetId()), session->Now() };
-	UpdateCodes();
+	tags->Refresh(removal->id);
 }
 
 void CodeBookViewModel::UndoRemove()
@@ -275,7 +300,7 @@ void CodeBookViewModel::UndoRemove()
 	if (!removal) return;
 	auto id = FromUtf8(removal->id);
 	removal.reset();
-	UpdateCodes();
+	tags->Refresh();
 	SelectId(id);
 }
 
@@ -293,7 +318,7 @@ void CodeBookViewModel::CommitRemoval()
 		entries.erase(entry);
 	});
 	// 没删成时重新显示
-	UpdateCodes();
+	tags->Refresh();
 }
 
 void CodeBookViewModel::CheckTime()

@@ -466,6 +466,334 @@ TEST(Search_by_website)
 }
 
 /***********************************************************************
+标签和分组
+***********************************************************************/
+
+namespace
+{
+	// 例：[组]a5 b0@组 | e1:a+b; e2:
+	std::string Outline(Vault& vault)
+	{
+		std::map<std::string, std::string> names{ { "", "" } };
+		std::string result;
+		for (auto& group : vault.ListGroups()) result += "[" + (names[group.id] = group.name) + "]";
+		auto tags = vault.ListTags();
+		for (auto& tag : tags) result += tag.name + std::to_string(tag.color) + (tag.group.empty() ? "" : "@" + names.at(tag.group)) + " ";
+		result += "|";
+		auto entryTags = vault.ListEntryTags();
+		for (auto& entry : vault.List())
+		{
+			result += " " + entry.title + ":";
+			std::string separator;
+			// 已删除的标签也不该出现在这里
+			auto own = entryTags.at(entry.id);
+			for (auto& tag : tags)
+			{
+				if (!own.erase(tag.id)) continue;
+				result += separator + tag.name;
+				separator = "+";
+			}
+			if (!own.empty()) result += "?";
+			result += ";";
+		}
+		return result;
+	}
+
+	struct TagFixture
+	{
+		TempDir dir;
+		std::unique_ptr<Vault> vault = Vault::Create(dir, Password);
+		std::string g = vault->AddGroup("G"), h = vault->AddGroup("H");
+		std::string a = vault->AddTag("a", 0, ""), b = vault->AddTag("b", 1, g), c = vault->AddTag("c", 7, g);
+		std::string e1 = Add("e1"), e2 = Add("e2"), e3 = Add("e3");
+
+		TagFixture()
+		{
+			vault->SetTagged({ e1, e2 }, a, true);
+			vault->SetTagged({ e2, e3 }, b, true);
+		}
+		std::string Add(const std::string& title)
+		{
+			Entry entry{ "", title, "u", "p", "", {} };
+			vault->Save(entry);
+			return entry.id;
+		}
+		std::string Show() { return Outline(*vault); }
+	};
+	const std::string Initial = "[G][H]a0 b1@G c7@G | e1:a; e2:a+b; e3:b;";
+}
+
+TEST(Tag_add)
+{
+	TagFixture f;
+	CHECK_EQ(f.Show(), Initial);
+	f.vault->AddTag("新", 3, f.h);
+	CHECK_EQ(f.Show(), "[G][H]a0 b1@G c7@G 新3@H | e1:a; e2:a+b; e3:b;");
+	// 删掉前面的以后，新建的仍排在最后
+	f.vault->RemoveTag(f.a);
+	f.vault->RemoveTag(f.b);
+	f.vault->AddTag("z", 0, "");
+	CHECK_EQ(f.Show(), "[G][H]c7@G 新3@H z0 | e1:; e2:; e3:;");
+	f.vault->RemoveGroup(f.g);
+	f.vault->AddGroup("G");
+	CHECK_EQ(f.Show(), "[H][G]c7 新3@H z0 | e1:; e2:; e3:;");
+}
+
+TEST(Tag_names_are_unique)
+{
+	TagFixture f;
+	CHECK_ERROR_CODE(f.vault->AddTag("A", 0, ""), ErrorCode::AlreadyExists);
+	CHECK_ERROR_CODE(f.vault->RenameTag(f.b, "A"), ErrorCode::AlreadyExists);
+	CHECK_ERROR_CODE(f.vault->AddTag("", 0, ""), ErrorCode::InvalidInput);
+	CHECK_ERROR_CODE(f.vault->AddTag("x", 8, ""), ErrorCode::InvalidInput);
+	CHECK_ERROR_CODE(f.vault->SetTagColor(f.a, -1), ErrorCode::InvalidInput);
+	CHECK_ERROR_CODE(f.vault->RenameGroup(f.g, ""), ErrorCode::InvalidInput);
+	CHECK_EQ(f.Show(), Initial);
+}
+
+TEST(Tag_rename)
+{
+	TagFixture f;
+	f.vault->RenameTag(f.a, "A");
+	f.vault->RenameTag(f.b, "二");
+	CHECK_EQ(f.Show(), "[G][H]A0 二1@G c7@G | e1:A; e2:A+二; e3:二;");
+}
+
+TEST(Tag_color)
+{
+	TagFixture f;
+	f.vault->SetTagColor(f.b, 5);
+	CHECK_EQ(f.Show(), "[G][H]a0 b5@G c7@G | e1:a; e2:a+b; e3:b;");
+}
+
+TEST(Tag_move_and_order)
+{
+	TagFixture f;
+	f.vault->MoveTag(f.c, f.g, f.b);
+	CHECK_EQ(f.Show(), "[G][H]a0 c7@G b1@G | e1:a; e2:a+b; e3:b;");
+	f.vault->MoveTag(f.a, f.h, "");
+	CHECK_EQ(f.Show(), "[G][H]c7@G b1@G a0@H | e1:a; e2:b+a; e3:b;");
+	f.vault->MoveTag(f.b, "", f.c);
+	CHECK_EQ(f.Show(), "[G][H]b1 c7@G a0@H | e1:a; e2:b+a; e3:b;");
+}
+
+TEST(Tag_merge)
+{
+	TagFixture f;
+	f.vault->MergeTag(f.a, f.b);
+	CHECK_EQ(f.Show(), "[G][H]b1@G c7@G | e1:b; e2:b; e3:b;");
+	CHECK_EQ(QueryInt(*f.vault, ("SELECT count(*) FROM fields WHERE value = '1' AND name = 'tag:" + f.b + "'").c_str()), 3);
+}
+
+TEST(Tag_remove)
+{
+	TagFixture f;
+	f.vault->RemoveTag(f.b);
+	CHECK_EQ(f.Show(), "[G][H]a0 c7@G | e1:a; e2:a; e3:;");
+	CHECK_ERROR_CODE(f.vault->RemoveTag(f.b), ErrorCode::NotFound);
+	CHECK_ERROR_CODE(f.vault->SetTagged({ f.e1 }, f.b, true), ErrorCode::NotFound);
+}
+
+TEST(Tag_batch)
+{
+	TagFixture f;
+	f.vault->SetTagged({ f.e1, f.e2, f.e3 }, f.c, true);
+	CHECK_EQ(f.Show(), "[G][H]a0 b1@G c7@G | e1:a+c; e2:a+b+c; e3:b+c;");
+	f.vault->SetTagged({ f.e1, f.e2 }, f.a, false);
+	CHECK_EQ(f.Show(), "[G][H]a0 b1@G c7@G | e1:c; e2:b+c; e3:b+c;");
+}
+
+TEST(Group_rename_move_remove)
+{
+	TagFixture f;
+	f.vault->RenameGroup(f.g, "组");
+	CHECK_EQ(f.Show(), "[组][H]a0 b1@组 c7@组 | e1:a; e2:a+b; e3:b;");
+	f.vault->MoveGroup(f.h, f.g);
+	CHECK_EQ(f.Show(), "[H][组]a0 b1@组 c7@组 | e1:a; e2:a+b; e3:b;");
+	f.vault->SetGroupCollapsed(f.h, true);
+	f.vault->SetGroupCollapsed(f.g, true);
+	f.vault->SetGroupCollapsed(f.g, false);
+	auto collapsed = f.vault->ListCollapsedGroups();
+	CHECK_EQ(collapsed.size(), 1u);
+	CHECK_EQ(*collapsed.begin(), f.h);
+	// 解散后标签还在
+	f.vault->RemoveGroup(f.g);
+	CHECK_EQ(f.Show(), "[H]a0 b1 c7 | e1:a; e2:a+b; e3:b;");
+}
+
+// 写到一半出错，整个操作都不留下
+TEST(Tag_operations_are_atomic)
+{
+	TagFixture f;
+	const std::pair<const char*, std::function<void()>> cases[] = {
+		{ "INSERT ON tombstones", [&] { f.vault->MergeTag(f.a, f.c); } },
+		{ "INSERT ON fields WHEN NEW.record_id = (SELECT max(record_id) FROM fields WHERE name = 'title')", [&] { f.vault->SetTagged({ std::min({ f.e1, f.e2, f.e3 }), std::max({ f.e1, f.e2, f.e3 }) }, f.c, true); } },
+		{ "UPDATE ON fields WHEN NEW.name = 'position' AND NEW.value = '2'", [&] { f.vault->MoveTag(f.a, f.h, ""); } },
+		{ "UPDATE ON fields WHEN NEW.name = 'position'", [&] { f.vault->RemoveTag(f.a); f.vault->AddTag("x", 0, ""); } },
+	};
+	for (auto& [event, action] : cases)
+	{
+		auto before = f.Show();
+		auto& db = VaultTestAccess::Db(*f.vault);
+		db.Execute(("CREATE TRIGGER fail BEFORE " + std::string(event) + " BEGIN SELECT RAISE(ABORT, 'injected'); END").c_str());
+		std::string error;
+		try
+		{
+			action();
+		}
+		catch (const SqliteError& e)
+		{
+			error = e.what();
+		}
+		db.Execute("DROP TRIGGER fail");
+		CHECK_EQ(error, "step: injected");
+		// 最后一例先成功删除了 a
+		if (&action == &cases[3].second) before = "[G][H]b1@G c7@G | e1:; e2:b; e3:b;";
+		CHECK_EQ(f.Show(), before);
+	}
+}
+
+TEST(Save_keeps_tags)
+{
+	TagFixture f;
+	auto entry = f.vault->List()[1];
+	auto base = entry;
+	entry.title = "e2x";
+	entry.references.push_back({ "", 1, "x.example.com" });
+	f.vault->Save(entry, &base);
+	entry.username = "u2";
+	f.vault->Save(entry);
+	CHECK_EQ(f.Show(), "[G][H]a0 b1@G c7@G | e1:a; e2x:a+b; e3:b;");
+}
+
+/***********************************************************************
+旧分类迁移
+***********************************************************************/
+
+namespace
+{
+	// 旧版的库没有迁移标记
+	void MakeOld(Vault& vault)
+	{
+		VaultTestAccess::Db(vault).Execute("DELETE FROM meta WHERE name = 'host_types_migrated'");
+	}
+
+	std::unique_ptr<Vault> CreateOld(const fs::path& dir, const std::vector<std::pair<const char*, std::vector<int64_t>>>& entries)
+	{
+		auto vault = Vault::Create(dir, Password);
+		for (auto& [title, types] : entries)
+		{
+			Entry entry{ "", title, "u", "p", "", {} };
+			for (auto type : types) entry.references.push_back({ "", type, "h" + std::to_string(type) });
+			vault->Save(entry);
+		}
+		MakeOld(*vault);
+		return vault;
+	}
+
+	std::string Types(Vault& vault)
+	{
+		return QueryText(vault, "SELECT group_concat(value, ',') FROM (SELECT value FROM fields WHERE name = 'type' ORDER BY CAST(value AS INTEGER))");
+	}
+
+	void Exchange(Vault& a, Vault& b)
+	{
+		b.Merge(a.VersionsSince(b.GetVersionVector()));
+		a.Merge(b.VersionsSince(a.GetVersionVector()));
+	}
+}
+
+TEST(Migrate_types_to_tags)
+{
+	struct { std::vector<std::pair<const char*, std::vector<int64_t>>> entries; std::string expected; std::string types; } cases[] = {
+		{ { { "both", { 2, 0, 1 } }, { "db", { 2, 2 } }, { "none", {} }, { "odd", { 3, -1, 1000000 } }, { "srv", { 1 } }, { "web", { 0 } } },
+			"服务器0 数据库1 | both:服务器+数据库; db:数据库; none:; odd:; srv:服务器; web:;", "-1,0,0,1,1,2,2,2,3,1000000" },
+		{ { { "db", { 2 } }, { "web", { 0 } } }, "数据库1 | db:数据库; web:;", "0,2" },
+		{ { { "odd", { 3 } }, { "web", { 0 } } }, "| odd:; web:;", "0,3" },
+	};
+	for (auto& item : cases)
+	{
+		TempDir dir;
+		CreateOld(dir, item.entries);
+		auto vault = Vault::Unlock(dir, Password);
+		CHECK_EQ(Outline(*vault), item.expected);
+		CHECK_EQ(Types(*vault), item.types);
+	}
+
+	// 新版导入旧库时也转
+	TempDir temp;
+	auto dir = temp / "vault";
+	fs::create_directory(dir);
+	{
+		Database db(temp / "old.db", Database::Mode::Create);
+		db.Execute(R"(
+			CREATE TABLE account (key TEXT); INSERT INTO account VALUES ('Test-Master-1');
+			CREATE TABLE codes (id INTEGER, title TEXT, username TEXT, password TEXT, google_key TEXT); INSERT INTO codes VALUES (1, 'srv', '', '', '');
+			CREATE TABLE "references" (id INTEGER, code_id INTEGER, type INTEGER, content TEXT); INSERT INTO "references" VALUES (1, 1, 1, 'x');
+		)");
+	}
+	ImportLegacy(dir, temp / "old.db", {});
+	CHECK_EQ(Outline(*Vault::Unlock(dir, Password)), "服务器0 | srv:服务器;");
+}
+
+TEST(Migrate_only_once)
+{
+	TempDir dir;
+	CreateOld(dir, { { "db", { 2 } }, { "srv", { 1 } } });
+	{
+		auto vault = Vault::Unlock(dir, Password);
+		auto tags = vault->ListTags();
+		CHECK_EQ(Outline(*vault), "服务器0 数据库1 | db:数据库; srv:服务器;");
+		vault->RemoveTag(tags[1].id);
+		vault->RenameTag(tags[0].id, "主机");
+		// 之后新填的类型也不再转
+		Entry entry{ "", "new", "", "", "", { { "", 1, "x" } } };
+		vault->Save(entry);
+	}
+	for (int i = 0; i < 2; i++) CHECK_EQ(Outline(*Vault::Unlock(dir, Password)), "主机0 | db:; new:; srv:主机;");
+}
+
+TEST(Migrate_on_two_devices)
+{
+	// 各自迁移后再同步
+	{
+		TempDir first, second;
+		CreateOld(first, { { "a1", { 1 } }, { "a2", { 2 } } });
+		CreateOld(second, { { "b1", { 1 } }, { "b2", { 2 } } });
+		auto a = Vault::Unlock(first, Password), b = Vault::Unlock(second, Password);
+		Exchange(*a, *b);
+		for (auto vault : { a.get(), b.get() })
+		{
+			CHECK_EQ(Outline(*vault), "服务器0 数据库1 | a1:服务器; a2:数据库; b1:服务器; b2:数据库;");
+		}
+	}
+	// 早就同步过的两台先后升级：后升级的不能盖掉先升级那台上的整理，也不能漏发自己的
+	TempDir first, second;
+	{
+		auto a = CreateOld(first, { { "db", { 2 } }, { "s1", { 1 } }, { "s2", { 1 } } });
+		auto b = CreateOld(second, { { "only b", { 1 } } });
+		Exchange(*a, *b);
+		Entry late{ "", "z", "", "", "", { { "", 1, "x" }, { "", 2, "x" } } };
+		b->Save(late);
+	}
+	auto a = Vault::Unlock(first, Password);
+	CHECK_EQ(Outline(*a), "服务器0 数据库1 | db:数据库; only b:服务器; s1:服务器; s2:服务器;");
+	auto tags = a->ListTags();
+	a->RenameTag(tags[0].id, "主机");
+	a->RemoveTag(tags[1].id);
+	for (auto& entry : a->List()) if (entry.title == "s1") a->SetTagged({ entry.id }, tags[0].id, false);
+	auto b = Vault::Unlock(second, Password);
+	CHECK_EQ(Outline(*b), "服务器0 数据库1 | db:数据库; only b:服务器; s1:服务器; s2:服务器; z:服务器+数据库;");
+	auto mark = b->AddTag("记号", 2, "");
+	for (auto& entry : b->List()) if (entry.title == "z") b->SetTagged({ entry.id }, mark, true);
+	Exchange(*a, *b);
+	for (auto vault : { a.get(), b.get() })
+	{
+		CHECK_EQ(Outline(*vault), "主机0 记号2 | db:; only b:主机; s1:; s2:主机; z:主机+记号;");
+	}
+}
+
+/***********************************************************************
 旧库导入
 ***********************************************************************/
 

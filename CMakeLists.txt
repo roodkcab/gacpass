@@ -141,6 +141,7 @@ add_library(GacPassCore STATIC
     Lib/vault/Sqlite.cpp
     Lib/vault/Vault.cpp
     Lib/vault/VaultSync.cpp
+    Lib/vault/VaultTags.cpp
     Sync/Channel.cpp
     Sync/SyncEngine.cpp
     Sync/Wire.cpp
@@ -161,6 +162,7 @@ add_library(GacPassUI STATIC
     ViewModel/Session.cpp
     ViewModel/SettingsViewModel.cpp
     ViewModel/SyncViewModel.cpp
+    ViewModel/TagViewModel.cpp
     ViewModel/ViewModel.cpp
 )
 target_include_directories(GacPassUI PUBLIC ${CMAKE_SOURCE_DIR})
