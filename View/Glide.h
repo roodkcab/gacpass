@@ -22,7 +22,7 @@ namespace view
 		// 正在滑行，或者越过了两端还没弹回
 		bool IsMoving() const { return moving || target < 0 || target > limit; }
 
-		// 最远能滚到的位置。变化后目标不再有效时立即停在范围内，返回 true
+		// 最远能滚到的位置。变化后目标或当前位置不再有效时立即停在范围内，返回 true
 		bool SetLimit(double value);
 		void Scroll(double delta, double now, Source source);
 		// 立即到位，取消滑行和回弹

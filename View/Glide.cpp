@@ -47,7 +47,8 @@ bool Glide::SetLimit(double value)
 {
 	// 内容高度由浮点数加减得出，每帧会差一点点
 	if (std::abs(value - limit) < Epsilon) return false;
-	bool stale = target > std::min(value, limit) || value <= 0;
+	// 目标还在范围内时，画面上的位置也可能已经越界
+	bool stale = target > std::min(value, limit) || (value < limit && position > value) || value <= 0;
 	limit = value;
 	if (!stale) return false;
 	double old = position;

@@ -180,6 +180,16 @@ TEST(Shorter_content_and_jump_cancel_the_glide)
 	CHECK_EQ(shorter.GetPosition(), 300.0);
 	CHECK_EQ(shorter.IsMoving(), false);
 
+	// 向上滑行途中变短：终点仍在范围内，画面上的位置已经越界
+	auto upward = Start(10000, 9000);
+	upward.Scroll(-1000, 0, Glide::Source::Wheel);
+	upward.Step(16);
+	CHECK_EQ(upward.GetPosition() > 8500, true);
+	CHECK_EQ(upward.SetLimit(8500), true);
+	upward.Step(32);
+	CHECK_EQ(upward.GetPosition(), 8500.0);
+	CHECK_EQ(upward.IsMoving(), false);
+
 	auto jump = Flick(10000, 5000);
 	jump.Step(700);
 	jump.Jump(200);
