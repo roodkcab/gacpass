@@ -23,6 +23,13 @@ void Toast::Hide()
 	ui.Invalidate();
 }
 
+void Toast::Clear()
+{
+	Hide();
+	text = L"";
+	undo = {};
+}
+
 void Toast::Build(const Rect& area)
 {
 	constexpr double Height = 52;

@@ -7,7 +7,7 @@ GacPass是一个本地密码管理工具。
 
 - 复制的内容 30 秒后从剪贴板清除，锁定和退出时立即清除；期间剪贴板被换成别的内容时不会动它。
 - 删除后 6 秒内可以撤销，过后才真正删除并同步到其他设备。锁定或退出时，等待撤销的删除立即生效。
-- 用标签整理条目：在详情里点“+ 标签”，或把条目拖到侧边栏的标签上。按住 ⌘（Linux 为 Ctrl）点击，可以多选条目或同时按几个标签筛选；搜索框里以 `#` 开头搜标签。
+- 用标签整理条目：在详情里点“+ 标签”，或把条目拖到侧边栏的标签上。按住 ⌘（Linux 为 Ctrl）点击，可以多选条目或同时按几个标签筛选；搜索框里以 `#` 开头搜标签，`#分组/标签` 只搜这个分组里的，`#分组/` 搜分组里的任意标签。同一个分组里标签不能同名，不同分组可以；移到已有同名标签的分组会合并，可以撤销。
 - 左下角可以切换深色和浅色、锁定、打开设置。
 
 ### 构建
@@ -116,7 +116,7 @@ Copying a password is as simple as double clicking an entry, or selecting it wit
 
 - Copied text is cleared from the clipboard after 30 seconds, and immediately when locking or quitting, unless something else has been copied since.
 - Deleting an entry can be undone for 6 seconds; only then is it really deleted and synced. Locking or quitting completes a pending deletion at once.
-- Entries are organized with tags: click “+ 标签” in an entry, or drag entries onto a tag in the sidebar. ⌘-click (Ctrl-click on Linux) selects several entries or filters by several tags; a search starting with `#` looks for tags.
+- Entries are organized with tags: click “+ 标签” in an entry, or drag entries onto a tag in the sidebar. ⌘-click (Ctrl-click on Linux) selects several entries or filters by several tags; a search starting with `#` looks for tags, `#group/tag` only looks in that group, and `#group/` finds any tag in it. Tag names are unique within a group but may repeat across groups; moving a tag to a group that already has the name merges the two, which can be undone.
 - The buttons at the bottom left switch between the dark and light theme, lock the vault and open the settings.
 
 ### Building

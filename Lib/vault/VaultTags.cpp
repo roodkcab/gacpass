@@ -102,13 +102,15 @@ void Vault::RequireGroup(const std::string& id)
 	if (!Contains(ListGroups(), id)) throw VaultError(VaultError::Code::NotFound, "This group has been deleted on another device.");
 }
 
-void Vault::CheckTagName(const std::string& id, const std::string& name)
+void Vault::CheckTagName(const std::string& id, const std::string& name, const std::string& group)
 {
 	if (name.empty()) throw VaultError(VaultError::Code::InvalidInput, "The tag name should not be empty.");
 	auto lower = vl::wlower(FromUtf8(name));
+	// 分组已删除时按不分组算，和 ListTags 一致
+	auto scope = Contains(ListGroups(), group) ? group : "";
 	for (auto& tag : ListTags())
 	{
-		if (tag.id != id && vl::wlower(FromUtf8(tag.name)) == lower) throw VaultError(VaultError::Code::AlreadyExists, "There is already a tag with this name.");
+		if (tag.id != id && tag.group == scope && vl::wlower(FromUtf8(tag.name)) == lower) throw VaultError(VaultError::Code::AlreadyExists, "There is already a tag with this name.");
 	}
 }
 
@@ -130,7 +132,7 @@ std::string Vault::AddTag(const std::string& name, int64_t color, const std::str
 {
 	CheckColor(color);
 	Transaction transaction(db);
-	CheckTagName("", name);
+	CheckTagName("", name, group);
 	auto ids = Ids(ListTags());
 	std::string id;
 	SaveFields(id, RecordKind::Tag, {
@@ -150,7 +152,8 @@ void Vault::RenameTag(const std::string& id, const std::string& name)
 {
 	Transaction transaction(db);
 	RequireTag(id);
-	CheckTagName(id, name);
+	auto tags = ListTags();
+	CheckTagName(id, name, std::ranges::find(tags, id, &Tag::id)->group);
 	auto recordId = id;
 	SaveFields(recordId, RecordKind::Tag, { { "name", name } });
 	transaction.Commit();

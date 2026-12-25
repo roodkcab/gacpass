@@ -167,7 +167,7 @@ namespace gacpass
 
 		// 符合搜索和标签筛选的条目，元素是 ICode
 		virtual vl::Ptr<ObservableList> GetCodes() = 0;
-		// 用空白分开的各个词要同时满足，不分大小写：# 开头的在标签名里查找，其余在名称、用户名、网址里查找
+		// 用空白分开的各个词要同时满足，不分大小写：#标签 在标签名里查找，#分组/标签 还要求标签在这个分组里，其余在名称、用户名、网址里查找
 		virtual vl::WString GetSearch() = 0;
 		virtual void SetSearch(const vl::WString& value) = 0;
 		// 选中项不在列表里时自动改选第一项
@@ -196,6 +196,7 @@ namespace gacpass
 	{
 		vl::WString id;
 		vl::WString name;
+		vl::WString label;			// 侧边栏以外显示的名称，和别的标签同名时带上分组
 		vl::vint color = 0;			// 图标配色的序号，0 到 7
 		vl::WString group;			// 空表示不分组
 		vl::vint count = 0;			// 条目数
@@ -241,14 +242,16 @@ namespace gacpass
 
 		// 输入标签名时的候选，不含条目已有的；code 为空表示批量加标签
 		virtual std::vector<Tag> Suggest(const vl::WString& text, vl::Ptr<ICode> code) = 0;
-		// 能不能用这个名称新建
+		// 所有分组里都没有这个名称
 		virtual bool IsNewName(const vl::WString& text) = 0;
-		// 颜色自动选。已有同名标签时返回它的 id，没建成时返回空
+		// 这个分组里有没有同名的标签，group 为空表示不分组的那些
+		virtual bool HasTag(const vl::WString& name, const vl::WString& group) = 0;
+		// 颜色自动选。这个分组里已有同名标签时返回它的 id，没建成时返回空
 		virtual vl::WString AddTag(const vl::WString& name, const vl::WString& group) = 0;
-		// 改成别的标签的名称就是合并过去，可以撤销
+		// 改成同一分组里别的标签的名称就是合并过去，可以撤销
 		virtual void RenameTag(const vl::WString& id, const vl::WString& name) = 0;
 		virtual void SetTagColor(const vl::WString& id, vl::vint color) = 0;
-		// before 是同一分组里的标签，排到它前面；为空则排在最后
+		// before 是同一分组里的标签，排到它前面；为空则排在最后。换到已有同名标签的分组就是合并过去，可以撤销
 		virtual void MoveTag(const vl::WString& id, const vl::WString& group, const vl::WString& before) = 0;
 		virtual void RemoveTag(const vl::WString& id) = 0;
 		// 给一个条目加或去掉标签，立即生效

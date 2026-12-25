@@ -543,12 +543,28 @@ TEST(Tag_names_are_unique)
 {
 	TagFixture f;
 	CHECK_ERROR_CODE(f.vault->AddTag("A", 0, ""), ErrorCode::AlreadyExists);
-	CHECK_ERROR_CODE(f.vault->RenameTag(f.b, "A"), ErrorCode::AlreadyExists);
+	CHECK_ERROR_CODE(f.vault->RenameTag(f.c, "B"), ErrorCode::AlreadyExists);
 	CHECK_ERROR_CODE(f.vault->AddTag("", 0, ""), ErrorCode::InvalidInput);
 	CHECK_ERROR_CODE(f.vault->AddTag("x", 8, ""), ErrorCode::InvalidInput);
 	CHECK_ERROR_CODE(f.vault->SetTagColor(f.a, -1), ErrorCode::InvalidInput);
 	CHECK_ERROR_CODE(f.vault->RenameGroup(f.g, ""), ErrorCode::InvalidInput);
 	CHECK_EQ(f.Show(), Initial);
+}
+
+TEST(Tag_names_repeat_across_groups)
+{
+	TagFixture f;
+	f.vault->AddTag("A", 2, f.g);
+	f.vault->RenameTag(f.b, "a1");
+	f.vault->AddTag("B", 3, f.h);
+	f.vault->RenameTag(f.b, "b");
+	CHECK_EQ(f.Show(), "[G][H]a0 b1@G c7@G A2@G B3@H | e1:a; e2:a+b; e3:b;");
+	CHECK_ERROR_CODE(f.vault->RenameTag(f.c, "a"), ErrorCode::AlreadyExists);
+	// 解散后同名的都留着；已删除的分组按不分组算
+	f.vault->RemoveGroup(f.g);
+	CHECK_EQ(f.Show(), "[H]a0 b1 c7 A2 B3@H | e1:a; e2:a+b; e3:b;");
+	CHECK_ERROR_CODE(f.vault->AddTag("C", 0, f.g), ErrorCode::AlreadyExists);
+	CHECK_ERROR_CODE(f.vault->RenameTag(f.c, "B"), ErrorCode::AlreadyExists);
 }
 
 TEST(Tag_rename)

@@ -592,7 +592,7 @@ TEST(Tag_edit)
 	CHECK_EQ(app.TagsOn(L"MySQL"), "Work,");
 
 	// 已有同名的不另建，新建的自动选没用过的颜色，用完了用最后一种
-	CHECK_EQ(tags->AddTag(L"wORK", L"") == app.work, true);
+	CHECK_EQ(tags->AddTag(L"wORK", app.own) == app.work, true);
 	CHECK_EQ(ToUtf8(tags->AddTag(L" ", L"")), "");
 	std::string colors;
 	for (auto name : { L"1", L"2", L"3", L"4", L"5", L"6" }) tags->AddTag(name, third);
@@ -629,8 +629,8 @@ TEST(Tag_undo)
 			"全部4 常用0:1 [归属0] [设施2 生产2:1 测试3:1] 没有标签的1", "常用 生产* 测试* 0111" },
 		{ [](TagApp& app) { app.tags->RemoveGroup(app.infra); }, "已解散分组，标签都还在",
 			"全部4 常用0:1 生产2:1 测试3:1 [归属2 Work1:2] 没有标签的1", "常用 Work* 生产 测试 0122" },
-		{ [](TagApp& app) { app.tags->RenameTag(app.common, L"work "); }, "已合并到「Work」",
-			"全部4 [归属2 Work1:2] [设施2 生产2:1 测试3:1] 没有标签的1", "Work* 生产* 测试* 0112" },
+		{ [](TagApp& app) { app.tags->RenameTag(app.test, L"生产 "); }, "已合并到「生产」",
+			"全部4 常用0:1 [归属2 Work1:2] [设施2 生产2:2] 没有标签的1", "常用 Work* 生产* 0122" },
 		{ [](TagApp& app) { app.tags->TagCodes({ app.Find(L"GitHub"), app.Find(L"Steam"), app.Find(L"NAS") }, app.test); }, "已给 3 条加上「测试」",
 			"全部4 常用0:1 [归属2 Work1:2] [设施4 生产2:1 测试3:3] 没有标签的0", "常用 Work* 生产* 测试* 1123" },
 	};
@@ -707,7 +707,12 @@ TEST(Tag_operations_take_ids_from_the_list)
 	auto tag = [](TagApp& app, const WString& id) -> const gacpass::Tag& { return *std::ranges::find(app.tags->GetTags(), id, &gacpass::Tag::id); };
 	auto group = [](TagApp& app, const WString& id) -> const gacpass::TagGroup& { return *std::ranges::find(app.tags->GetGroups(), id, &gacpass::TagGroup::id); };
 	struct { std::function<void(TagApp&)> action; std::string undoable; std::string after; } const cases[] = {
-		{ [&](TagApp& app) { app.tags->RenameTag(tag(app, app.common).id, L"work"); }, "已合并到「Work」",
+		{ [&](TagApp& app)
+			{
+				app.session->GetVault().RenameTag(ToUtf8(app.common), "work");
+				app.session->DataChanged();
+				app.tags->MoveTag(tag(app, app.common).id, group(app, app.own).id, L"");
+			}, "已合并到「归属 / Work」",
 			"全部4 [归属2 Work1:2] [设施1 生产2:1] 没有标签的2" },
 		{ [&](TagApp& app) { app.tags->RemoveTag(tag(app, app.work).id); }, "已删除标签「Work」，条目都还在",
 			"全部4 常用0:1 [归属0] [设施1 生产2:1] 没有标签的2" },
@@ -754,12 +759,12 @@ TEST(Tag_undo_meets_other_device)
 	{
 		// 合并的目标没有了就不合并，条目还留着原来的标签
 		TagApp app;
-		app.tags->RenameTag(app.common, L"work");
-		removeElsewhere(app, app.work);
+		app.tags->RenameTag(app.test, L"生产");
+		removeElsewhere(app, app.live);
 		CHECK_EQ(app.Undoable(), "");
 		app.Wait(7);
 		CHECK_EQ(ToUtf8(app.tags->GetError()), "");
-		CHECK_EQ(app.TagsOn(L"GitHub"), "常用,");
+		CHECK_EQ(app.TagsOn(L"NAS"), "测试,");
 	}
 	{
 		TagApp app;
@@ -780,6 +785,311 @@ TEST(Tag_undo_meets_other_device)
 		app.tags->Undo();
 		CHECK_EQ(app.TagsOn(L"Steam"), "Work,");
 	}
+}
+
+/***********************************************************************
+不同分组的同名标签
+***********************************************************************/
+
+namespace
+{
+	struct ScopeApp : App
+	{
+		WString work, home, workSite, workMail, homeSite, homeNote;
+
+		ScopeApp()
+		{
+			Register(L"Master-1");
+			Login(L"Master-1");
+			for (auto title : { L"a", L"b", L"c" }) Add(title, L"x");
+			auto edit = codeBook->CreateEditCodeViewModel();
+			edit->GetCode()->SetTitle(L"d");
+			edit->GetCode()->SetUsername(L"me@example.com");
+			codeBook->AddCode(edit->GetCode());
+			work = tags->AddGroup(L"工作");
+			home = tags->AddGroup(L"个人");
+			workSite = tags->AddTag(L"网站", work);
+			workMail = tags->AddTag(L"邮箱", work);
+			homeSite = tags->AddTag(L"网站", home);
+			homeNote = tags->AddTag(L"笔记", home);
+			tags->SetTagged(Find(L"a"), workSite, true);
+			tags->SetTagged(Find(L"b"), workMail, true);
+			tags->SetTagged(Find(L"b"), homeSite, true);
+			tags->SetTagged(Find(L"c"), homeSite, true);
+			tags->SetTagged(Find(L"c"), workSite, true);
+			CHECK_EQ(Shown(), Start);
+			CHECK_EQ(Stored(), Start);
+		}
+
+		// 界面上的标签和各条目的标签
+		std::string Shown()
+		{
+			std::map<std::string, std::set<std::string>> own;
+			for (auto code : GetLazyList<Ptr<gacpass::ICode>>(codeBook->GetCodes()))
+			{
+				auto& ids = own[ToUtf8(code->GetId())];
+				for (auto& tag : tags->GetCodeTags(code)) ids.insert(ToUtf8(tag.id));
+			}
+			std::vector<Tag> all;
+			for (auto& tag : tags->GetTags()) all.push_back({ ToUtf8(tag.id), ToUtf8(tag.name), tag.color, ToUtf8(tag.group) });
+			std::vector<TagGroup> groups;
+			for (auto& group : tags->GetGroups()) groups.push_back({ ToUtf8(group.id), ToUtf8(group.name) });
+			return Describe(all, groups, own);
+		}
+		// 库里的
+		std::string Stored()
+		{
+			auto& vault = session->GetVault();
+			return Describe(vault.ListTags(), vault.ListGroups(), vault.ListEntryTags());
+		}
+		std::string Describe(const std::vector<Tag>& all, std::vector<TagGroup> groups, std::map<std::string, std::set<std::string>> own)
+		{
+			std::string result;
+			std::map<std::string, std::string> names;
+			groups.insert(groups.begin(), TagGroup());
+			for (auto& group : groups)
+			{
+				result += group.name + "[";
+				for (auto& tag : all) if (tag.group == group.id) result += (names[tag.id] = group.name + tag.name) + " ";
+				result += "]";
+			}
+			for (auto& entry : session->GetVault().List())
+			{
+				result += " " + entry.title + ":";
+				for (auto& tag : all) if (own[entry.id].contains(tag.id)) result += names[tag.id] + ",";
+			}
+			return result;
+		}
+		size_t Versions() { return session->GetVault().VersionsSince({}).size(); }
+		std::string Undoable() { return ToUtf8(tags->GetUndoMessage()); }
+		void Wait(int64_t seconds)
+		{
+			now += seconds;
+			viewModel->CheckTime();
+		}
+
+		static constexpr const char* Start = "[]工作[工作网站 工作邮箱 ]个人[个人网站 个人笔记 ] a:工作网站, b:工作邮箱,个人网站, c:工作网站,个人网站, d:";
+	};
+
+	// 合并前后、撤销后、到时间写库后都核对
+	void CheckMerge(const std::function<void(ScopeApp&)>& action, const std::string& message, const std::string& after)
+	{
+		ScopeApp app;
+		auto before = app.Versions();
+		action(app);
+		CHECK_EQ(app.Undoable(), message);
+		CHECK_EQ(app.Shown(), after);
+		app.Wait(6);
+		app.tags->Undo();
+		CHECK_EQ(app.Shown(), ScopeApp::Start);
+		app.Wait(100);
+		CHECK_EQ(app.Stored(), ScopeApp::Start);
+		CHECK_EQ(app.Versions(), before);
+
+		action(app);
+		app.Wait(7);
+		CHECK_EQ(app.Undoable(), "");
+		CHECK_EQ(app.Shown(), after);
+		CHECK_EQ(app.Stored(), after);
+		CHECK_EQ(ToUtf8(app.tags->GetError()), "");
+	}
+}
+
+TEST(Scope_add_name_of_other_group)
+{
+	ScopeApp app;
+	CHECK_EQ(app.tags->HasTag(L"笔记", app.work), false);
+	app.tags->AddTag(L"笔记", app.work);
+	CHECK_EQ(app.tags->HasTag(L"网站", L""), false);
+	app.tags->AddTag(L"网站", L"");
+	CHECK_EQ(app.Stored(), "[网站 ]工作[工作网站 工作邮箱 工作笔记 ]个人[个人网站 个人笔记 ] a:工作网站, b:工作邮箱,个人网站, c:工作网站,个人网站, d:");
+}
+
+TEST(Scope_add_name_of_same_group)
+{
+	ScopeApp app;
+	auto before = app.Versions();
+	CHECK_EQ(app.tags->HasTag(L" 网站 ", app.home), true);
+	CHECK_EQ(app.tags->AddTag(L" 网站 ", app.home) == app.homeSite, true);
+	CHECK_EQ(app.Versions(), before);
+}
+
+TEST(Scope_rename_to_name_of_same_group)
+{
+	CheckMerge([](ScopeApp& app) { app.tags->RenameTag(app.workSite, L"邮箱"); }, "已合并到「邮箱」",
+		"[]工作[工作邮箱 ]个人[个人网站 个人笔记 ] a:工作邮箱, b:工作邮箱,个人网站, c:工作邮箱,个人网站, d:");
+}
+
+TEST(Scope_rename_to_name_of_other_group)
+{
+	ScopeApp app;
+	app.tags->RenameTag(app.homeNote, L"邮箱");
+	CHECK_EQ(app.Undoable(), "");
+	CHECK_EQ(app.Stored(), "[]工作[工作网站 工作邮箱 ]个人[个人网站 个人邮箱 ] a:工作网站, b:工作邮箱,个人网站, c:工作网站,个人网站, d:");
+}
+
+TEST(Scope_dissolve_keeps_same_names)
+{
+	ScopeApp app;
+	app.tags->MoveTag(app.homeSite, L"", L"");
+	app.tags->RemoveGroup(app.work);
+	const std::string after = "[网站 邮箱 网站 ]个人[个人笔记 ] a:网站, b:邮箱,网站, c:网站,网站, d:";
+	CHECK_EQ(app.Shown(), after);
+	app.Wait(7);
+	CHECK_EQ(app.Stored(), after);
+}
+
+// 不分组的有两个“网站”
+TEST(Scope_same_names_left_in_group)
+{
+	ScopeApp app;
+	app.tags->RemoveGroup(app.work);
+	app.tags->RemoveGroup(app.home);
+	app.Wait(7);
+	auto before = app.Versions();
+	// 点了改名但没改字
+	app.tags->RenameTag(app.workSite, L" 网站 ");
+	CHECK_EQ(app.Undoable(), "");
+	CHECK_EQ(app.Versions(), before);
+	// 组内排序，分组已删除也按不分组算
+	app.tags->MoveTag(app.homeSite, L"", app.workSite);
+	CHECK_EQ(app.Undoable(), "");
+	app.tags->MoveTag(app.homeNote, app.work, app.workMail);
+	CHECK_EQ(app.Undoable(), "");
+	CHECK_EQ(app.tags->GetTags()[0].id == app.homeSite, true);
+	CHECK_EQ(app.Stored(), "[网站 网站 笔记 邮箱 ] a:网站, b:网站,邮箱, c:网站,网站, d:");
+}
+
+TEST(Scope_move_to_group_with_same_name)
+{
+	// 拖到某个标签前面和用菜单移动，都合并到那个分组原有的标签，位置不变
+	const std::string after = "[]工作[工作网站 工作邮箱 ]个人[个人笔记 ] a:工作网站, b:工作网站,工作邮箱, c:工作网站, d:";
+	CheckMerge([](ScopeApp& app) { app.tags->MoveTag(app.homeSite, app.work, app.workMail); }, "已合并到「工作 / 网站」", after);
+	CheckMerge([](ScopeApp& app) { app.tags->MoveTag(app.homeSite, app.work, L""); }, "已合并到「工作 / 网站」", after);
+
+	// 等待撤销时锁定按已执行处理；目标在另一台设备上没有了就不合并
+	{
+		ScopeApp app;
+		app.tags->MoveTag(app.homeSite, app.work, L"");
+		app.codeBook->Lock();
+		app.Login(L"Master-1");
+		CHECK_EQ(app.Stored(), after);
+	}
+	{
+		ScopeApp app;
+		app.tags->MoveTag(app.homeSite, app.work, L"");
+		app.session->GetVault().RemoveTag(ToUtf8(app.workSite));
+		app.session->DataChanged();
+		app.Wait(7);
+		CHECK_EQ(app.Stored(), "[]工作[工作邮箱 ]个人[个人网站 个人笔记 ] a: b:工作邮箱,个人网站, c:个人网站, d:");
+	}
+	{
+		ScopeApp app;
+		app.tags->MoveTag(app.homeSite, app.work, L"");
+		app.session->GetVault().RemoveGroup(ToUtf8(app.work));
+		app.session->DataChanged();
+		app.Wait(7);
+		CHECK_EQ(app.Stored(), "[网站 邮箱 ]个人[个人笔记 ] a:网站, b:网站,邮箱, c:网站, d:");
+	}
+}
+
+TEST(Scope_labels)
+{
+	ScopeApp app;
+	auto labels = [&]
+	{
+		std::string result;
+		for (auto& tag : app.tags->GetTags()) result += ToUtf8(tag.label) + ",";
+		return result;
+	};
+	CHECK_EQ(labels(), "工作 / 网站,邮箱,个人 / 网站,笔记,");
+	CHECK_EQ(ToUtf8(app.tags->GetCodeTags(app.Find(L"b"))[1].label), "个人 / 网站");
+	app.tags->AddTag(L"网站", L"");
+	app.tags->AddTag(L"Mail", app.work);
+	app.tags->AddTag(L"mAIL", app.home);
+	CHECK_EQ(labels(), "工作 / 网站,邮箱,个人 / 网站,笔记,网站,工作 / Mail,个人 / mAIL,");
+	// 分组改名、解散后跟着变，不再重名时恢复
+	app.tags->RenameGroup(app.home, L"家");
+	app.tags->RemoveGroup(app.work);
+	CHECK_EQ(labels(), "网站,邮箱,家 / 网站,笔记,网站,Mail,家 / mAIL,");
+	app.tags->RenameTag(app.homeSite, L"论坛");
+	app.tags->RemoveTag(app.homeNote);
+	CHECK_EQ(labels(), "网站,邮箱,论坛,网站,Mail,家 / mAIL,");
+}
+
+TEST(Scope_undo_messages)
+{
+	ScopeApp app;
+	app.tags->RemoveTag(app.homeSite);
+	CHECK_EQ(app.Undoable(), "已删除标签「个人 / 网站」，条目都还在");
+	app.tags->Undo();
+	app.tags->TagCodes({ app.Find(L"a"), app.Find(L"d") }, app.homeSite);
+	CHECK_EQ(app.Undoable(), "已给 2 条加上「个人 / 网站」");
+	app.tags->TagCodes({ app.Find(L"d") }, app.workMail);
+	CHECK_EQ(app.Undoable(), "已给 1 条加上「邮箱」");
+}
+
+TEST(Scope_suggest)
+{
+	ScopeApp app;
+	auto options = app.tags->Suggest(L"网站", app.Find(L"a"));
+	CHECK_EQ(options.size(), 1u);
+	CHECK_EQ(options[0].id == app.homeSite, true);
+	CHECK_EQ(app.tags->Suggest(L"网站", nullptr).size(), 2u);
+	// 任何分组已有就不出现“新建”
+	CHECK_EQ(app.tags->IsNewName(L"笔记"), false);
+	CHECK_EQ(app.tags->IsNewName(L"笔"), true);
+}
+
+TEST(Scope_search)
+{
+	ScopeApp app;
+	app.tags->SetTagged(app.Find(L"d"), app.tags->AddTag(L"TCP/IP", L""), true);
+	app.tags->SetTagged(app.Find(L"d"), app.tags->AddTag(L"CI", app.tags->AddGroup(L"Dev")), true);
+	auto check = [&](const std::vector<std::pair<const wchar_t*, const char*>>& cases)
+	{
+		for (auto& [text, expected] : cases)
+		{
+			app.codeBook->SetSearch(text);
+			CHECK_EQ(ToUtf8(text) + "=" + app.Titles(), ToUtf8(text) + "=" + expected);
+		}
+	};
+	check({
+		{ L"#网站", "a,b,c," },
+		// b 有“工作 / 邮箱”和“个人 / 网站”，没有一个标签同时满足
+		{ L"#工作/网站", "a,c," },
+		{ L"#工作／网站", "a,c," },
+		{ L"#工作、网站", "a,c," },
+		{ L"#作/站", "a,c," },
+		{ L"#工作/", "a,b,c," },
+		{ L"#个人/", "b,c," },
+		{ L"#工作/笔记", "" },
+		{ L"#网站/工作", "" },
+		// 不分组的标签不属于任何分组
+		{ L"#/网站", "a,b,c," },
+		{ L"#/", "a,b,c,d," },
+		// 标签名本身带分隔符
+		{ L"#tcp/ip", "d," },
+		{ L"#p/i", "d," },
+		{ L"#tcp/", "d," },
+		{ L"#dEV/ci", "d," },
+		{ L"#工作/邮箱 #个人/网站", "b," },
+		{ L"#工作/网站 #个人/网站", "c," },
+		{ L"#工作/网站 a", "a," },
+		{ L"@example.com", "d," },
+		{ L"@工作", "" },
+	});
+	app.tags->ShowTag(app.homeSite, false);
+	check({ { L"#工作/网站", "c," }, { L"#工作/", "b,c," } });
+	app.tags->ShowAll();
+
+	// 解散后还能撤销时，和界面一样当作没有这个分组
+	app.codeBook->SetSearch(L"#工作/网站");
+	app.tags->RemoveGroup(app.work);
+	CHECK_EQ(app.Titles(), "");
+	check({ { L"#网站", "a,b,c," }, { L"#工作/", "" }, { L"#个人/网站", "b,c," }, { L"#工作/网站", "" } });
+	app.tags->Undo();
+	CHECK_EQ(app.Titles(), "a,c,");
 }
 
 TEST(Lock_clears_tags)

@@ -109,7 +109,7 @@ public:
 	std::vector<TagGroup> ListGroups();
 	// 每个条目的标签 id，没有标签的条目也在内
 	std::map<std::string, std::set<std::string>> ListEntryTags();
-	// 新建的排在最后，返回分配的 id。标签不能同名，不分大小写
+	// 新建的排在最后，返回分配的 id。同一分组里的标签不能同名，不分大小写；不分组的算一组
 	std::string AddTag(const std::string& name, int64_t color, const std::string& group);
 	void RenameTag(const std::string& id, const std::string& name);
 	void SetTagColor(const std::string& id, int64_t color);
@@ -175,7 +175,8 @@ private:
 	void MigrateHostTypes();
 	void RequireTag(const std::string& id);
 	void RequireGroup(const std::string& id);
-	void CheckTagName(const std::string& id, const std::string& name);
+	// 名称为空，或分组里有 id 以外的同名标签时报错
+	void CheckTagName(const std::string& id, const std::string& name, const std::string& group);
 	void SaveOrder(RecordKind kind, const std::vector<std::string>& ids);
 
 	Database db;

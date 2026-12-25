@@ -88,9 +88,8 @@ void Sidebar::Commit()
 	case Editing::Kind::None:
 		break;
 	case Editing::Kind::NewTag:
-		if (tags->IsNewName(text)) tags->AddTag(text, id);
-		// 没有输入时返回空，同名时返回已有的
-		else if (tags->AddTag(text, id) != L"") toast.Show(NameTaken, 2400, false);
+		if (tags->HasTag(text, id)) toast.Show(NameTaken, 2400, false);
+		else tags->AddTag(text, id);
 		break;
 	case Editing::Kind::NewGroup:
 		{
@@ -135,7 +134,12 @@ void Sidebar::OpenTagMenu(const WString& id, const std::string& owner, const Rec
 	auto move = [&](const WString& group, const WString& name)
 	{
 		bool current = tag->group == group;
-		items.push_back({ .text = name, .click = [=, this] { if (!current) tags->MoveTag(id, group, L""); }, .checked = current });
+		items.push_back({ .text = name, .click = [=, this]
+		{
+			if (current) return;
+			tags->MoveTag(id, group, L"");
+			undo.Offer();
+		}, .checked = current });
 	};
 	move(L"", L"不分组");
 	for (auto& group : groups) move(group.id, group.name);
@@ -296,7 +300,11 @@ void Sidebar::DropMark(const std::string& id, const Rect& rect)
 void Sidebar::DropTag(const std::string& id, const Rect& rect, const WString& group, const WString& before)
 {
 	if (ui.drag.GetKind() != TagDrag) return;
-	ui.DropTarget(id, rect, [this, group, before] { tags->MoveTag(dragged, group, before); });
+	ui.DropTarget(id, rect, [this, group, before]
+	{
+		tags->MoveTag(dragged, group, before);
+		undo.Offer();
+	});
 }
 
 void Sidebar::Tile(const Rect& rect, const WString& text, const Color& background, const Color& color)
@@ -399,7 +407,7 @@ void Sidebar::TagRow(size_t index)
 			ui.Text(tag.name, ghost.x + 30, ghost.y, ghost.h, style, ghost.w - 42);
 		});
 	};
-	Hint(id, rect, tag.name);
+	Hint(id, rect, tag.label);
 	auto color = Background(id, rect, on, ui.IsHovered(id) || ui.IsHovered(id + ".more") || menu.IsOpen(id) || menu.IsOpen(id + ".more"));
 
 	auto& tile = p.tiles[tag.color];
@@ -425,7 +433,7 @@ void Sidebar::TagRow(size_t index)
 			ui.Box({ rect.x + 4, line - 1, rect.w - 8, 2 }, 1, p.accent);
 			if (!wide && !ui.drawing)
 			{
-				hint = tag.name;
+				hint = tag.label;
 				hintRow = rect;
 			}
 		};

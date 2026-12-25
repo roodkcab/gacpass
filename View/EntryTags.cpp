@@ -190,7 +190,7 @@ double EntryTags::BuildBar(double x, double y, double width)
 		if (i > 0) Label(flow, L"且");
 		auto& tag = filterTags[i];
 		auto& colors = p.tiles[tag.color];
-		Chip("filter." + ToUtf8(tag.id), flow, tag.name, colors.bg, colors.fg, [this, id = tag.id] { tags->ShowTag(id, true); });
+		Chip("filter." + ToUtf8(tag.id), flow, tag.label, colors.bg, colors.fg, [this, id = tag.id] { tags->ShowTag(id, true); });
 		bottom = flow.GetBottom();
 	}
 	if (!selected.empty())
@@ -235,7 +235,7 @@ double EntryTags::BuildChips(Ptr<gacpass::ICode> code, const std::vector<gacpass
 	for (auto& tag : own)
 	{
 		auto& colors = ui.palette->tiles[tag.color];
-		Chip("chip." + ToUtf8(tag.id), flow, tag.name, colors.bg, colors.fg, [this, code, id = tag.id] { tags->SetTagged(code, id, false); });
+		Chip("chip." + ToUtf8(tag.id), flow, tag.label, colors.bg, colors.fg, [this, code, id = tag.id] { tags->SetTagged(code, id, false); });
 	}
 	auto owner = code ? ToUtf8(code->GetId()) : std::string();
 	if (code && input.IsOpen(owner))

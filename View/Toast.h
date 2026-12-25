@@ -12,6 +12,8 @@ namespace view
 		// 返回这条提示的编号
 		int64_t Show(const vl::WString& _text, double _duration, bool _timed, std::function<void()> _undo = {});
 		void Hide();
+		// 立即丢掉内容，锁定时用
+		void Clear();
 		// 这条提示还没有消失，也没有被别的提示盖掉
 		bool IsShowing(int64_t id) const { return visible && serial == id; }
 		// area 是主面板，提示不超出它

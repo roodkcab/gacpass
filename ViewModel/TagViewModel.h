@@ -35,9 +35,12 @@ private:
 	// 先让之前的操作生效，再写库。标签和分组会重新读取，参数可能就引用着旧的内容，action 只能用事先复制好的
 	void Write(const std::function<void(Vault&)>& action);
 	void Defer(Pending::Kind kind, const vl::WString& id, const vl::WString& target, std::vector<std::string> entries, const vl::WString& message);
+	void Merge(const vl::WString& id, const gacpass::Tag& target);
 	const std::set<std::string>& TagsOf(const std::string& entryId);
 	const gacpass::Tag* Find(const vl::WString& id);
-	const gacpass::Tag* FindName(const vl::WString& name, const vl::WString& except = {});
+	// 分组已删除时返回空，按不分组算
+	vl::WString ScopeOf(const vl::WString& group);
+	const gacpass::Tag* FindName(const vl::WString& name, const vl::WString& group, const vl::WString& except = {});
 
 public:
 	static constexpr int64_t UndoSeconds = 6;
@@ -48,7 +51,7 @@ public:
 	// 条目增减后调用；entryId 是等待撤销删除的条目
 	void Refresh(const std::string& entryId = {});
 	bool IsVisible(const std::string& entryId);
-	// 条目有没有名称包含 text 的标签，不分大小写
+	// text 是“标签”或“分组/标签”，条目有没有名称包含它的标签，不分大小写
 	bool HasTagNamed(const std::string& entryId, const vl::WString& text);
 
 	const std::vector<gacpass::Tag>& GetTags()override;
@@ -65,6 +68,7 @@ public:
 
 	std::vector<gacpass::Tag> Suggest(const vl::WString& text, vl::Ptr<gacpass::ICode> code)override;
 	bool IsNewName(const vl::WString& text)override;
+	bool HasTag(const vl::WString& name, const vl::WString& group)override;
 	vl::WString AddTag(const vl::WString& name, const vl::WString& group)override;
 	void RenameTag(const vl::WString& id, const vl::WString& name)override;
 	void SetTagColor(const vl::WString& id, vl::vint color)override;

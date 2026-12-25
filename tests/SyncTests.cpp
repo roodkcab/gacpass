@@ -450,6 +450,35 @@ TEST(Merge_tags_added_on_both_devices)
 	CHECK_EQ(DescribeTags(b.Data()), "x@ y@ 同名@ t2:x+y+;");
 }
 
+TEST(Merge_tags_with_same_name)
+{
+	// 两台设备各建一个“网站”，在同一分组或不同分组，合并后都在，条目上的也不混
+	for (bool sameGroup : { true, false })
+	{
+		Node a, b;
+		auto one = AddEntry(a.Data(), "one"), two = AddEntry(a.Data(), "two");
+		auto g = a.Data().AddGroup("G"), h = a.Data().AddGroup("H");
+		Send(a.Data(), b.Data());
+		auto x = a.Data().AddTag("网站", 0, g);
+		// 占掉第一个位置，合并后的先后才固定
+		auto spare = b.Data().AddTag("占位", 0, "");
+		auto y = b.Data().AddTag("网站", 1, sameGroup ? g : h);
+		b.Data().RemoveTag(spare);
+		a.Data().SetTagged({ one }, x, true);
+		b.Data().SetTagged({ two }, y, true);
+		Send(a.Data(), b.Data());
+		Send(b.Data(), a.Data());
+		for (auto node : { &a, &b })
+		{
+			CHECK_EQ(DescribeTags(node->Data()), sameGroup ? "[G][H]网站@G 网站@G one:网站+;two:网站+;" : "[G][H]网站@G 网站@H one:网站+;two:网站+;");
+			auto own = node->Data().ListEntryTags();
+			CHECK_EQ(own[one].contains(x), true);
+			CHECK_EQ(own[two].contains(y), true);
+		}
+		CHECK_EQ(Dump(a.Data()), Dump(b.Data()));
+	}
+}
+
 TEST(Merge_tag_removed_while_used)
 {
 	// 删除在前或在后都一样

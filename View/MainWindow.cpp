@@ -231,7 +231,7 @@ void MainWindow::Lock()
 	edit.Clear();
 	devices.Clear();
 	settings.Clear();
-	toast.Hide();
+	toast.Clear();
 	lockPage.Reset(false);
 	if (ReduceMotion()) silk.Reset(); else silk.Return();
 	lockPage.Focus();

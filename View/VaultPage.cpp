@@ -249,7 +249,7 @@ void VaultPage::BuildList(const Rect& area, double cover)
 	Part("search");
 	AddStop("search", box, radius::Input);
 	InputStyle style;
-	style.placeholder = L"搜索，# 开头搜标签";
+	style.placeholder = L"搜索，#分组/标签";
 	style.left = 41;
 	ui.Input("search", search, box, style);
 	DrawIcon(ui.canvas, Icon::Search, box.x + 13, box.y + 12, p.sub, p.field);

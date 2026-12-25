@@ -105,14 +105,21 @@ void TagViewModel::Load()
 	}
 
 	std::vector<gacpass::Tag> newTags;
+	std::map<WString, vint> names;
 	for (auto& tag : allTags)
 	{
-		newTags.push_back({ FromUtf8(tag.id), FromUtf8(tag.name), static_cast<vint>(tag.color), FromUtf8(tag.group), counts[tag.id] });
+		names[wlower(FromUtf8(tag.name))]++;
+		newTags.push_back({ FromUtf8(tag.id), FromUtf8(tag.name), FromUtf8(tag.name), static_cast<vint>(tag.color), FromUtf8(tag.group), counts[tag.id] });
 	}
 	std::vector<gacpass::TagGroup> newGroups;
 	for (auto& group : allGroups)
 	{
 		newGroups.push_back({ FromUtf8(group.id), FromUtf8(group.name), counts[group.id], collapsed.contains(group.id) });
+	}
+	for (auto& tag : newTags)
+	{
+		auto group = std::ranges::find(newGroups, tag.group, &gacpass::TagGroup::id);
+		if (group != newGroups.end() && names[wlower(tag.name)] > 1) tag.label = group->name + L" / " + tag.name;
 	}
 
 	// 整个换掉，旧的名称随内存释放而清零
@@ -168,9 +175,14 @@ const gacpass::Tag* TagViewModel::Find(const WString& id)
 	return tag == tags.end() ? nullptr : &*tag;
 }
 
-const gacpass::Tag* TagViewModel::FindName(const WString& name, const WString& except)
+WString TagViewModel::ScopeOf(const WString& group)
 {
-	auto tag = std::ranges::find_if(tags, [&](const gacpass::Tag& tag) { return tag.id != except && wlower(tag.name) == wlower(name); });
+	return std::ranges::contains(groups, group, &gacpass::TagGroup::id) ? group : WString(L"");
+}
+
+const gacpass::Tag* TagViewModel::FindName(const WString& name, const WString& group, const WString& except)
+{
+	auto tag = std::ranges::find_if(tags, [&](const gacpass::Tag& tag) { return tag.id != except && tag.group == group && wlower(tag.name) == wlower(name); });
 	return tag == tags.end() ? nullptr : &*tag;
 }
 
@@ -220,7 +232,17 @@ bool TagViewModel::IsVisible(const std::string& entryId)
 bool TagViewModel::HasTagNamed(const std::string& entryId, const WString& text)
 {
 	auto& own = TagsOf(entryId);
-	return std::ranges::any_of(tags, [&](const gacpass::Tag& tag) { return own.contains(ToUtf8(tag.id)) && ContainsText(tag.name, text); });
+	// 后两个是中文输入法下按同一个键打出来的
+	std::wstring value = text.Buffer();
+	auto split = value.find_first_of(L"/／、");
+	return std::ranges::any_of(tags, [&](const gacpass::Tag& tag)
+	{
+		if (!own.contains(ToUtf8(tag.id))) return false;
+		if (ContainsText(tag.name, text)) return true;
+		if (split == std::wstring::npos) return false;
+		auto group = std::ranges::find(groups, tag.group, &gacpass::TagGroup::id);
+		return group != groups.end() && ContainsText(group->name, value.substr(0, split).c_str()) && ContainsText(tag.name, value.substr(split + 1).c_str());
+	});
 }
 
 const gacpass::TagFilter& TagViewModel::GetFilter()
@@ -334,14 +356,19 @@ std::vector<gacpass::Tag> TagViewModel::Suggest(const WString& text, Ptr<gacpass
 bool TagViewModel::IsNewName(const WString& text)
 {
 	auto name = Trim(text);
-	return name != L"" && !FindName(name);
+	return name != L"" && std::ranges::none_of(tags, [&](const gacpass::Tag& tag) { return wlower(tag.name) == wlower(name); });
+}
+
+bool TagViewModel::HasTag(const WString& name, const WString& group)
+{
+	return FindName(Trim(name), ScopeOf(group)) != nullptr;
 }
 
 WString TagViewModel::AddTag(const WString& value, const WString& group)
 {
 	auto name = Trim(value);
 	if (name == L"") return L"";
-	if (auto existing = FindName(name)) return existing->id;
+	if (auto existing = FindName(name, ScopeOf(group))) return existing->id;
 	// 第一种还没用过的颜色，都用过就用最后一种
 	int64_t color = 0;
 	while (color < TagColorCount - 1 && std::ranges::contains(tags, static_cast<vint>(color), &gacpass::Tag::color)) color++;
@@ -350,17 +377,19 @@ WString TagViewModel::AddTag(const WString& value, const WString& group)
 	return FromUtf8(id);
 }
 
+void TagViewModel::Merge(const WString& id, const gacpass::Tag& target)
+{
+	Defer(Pending::Kind::MergeTag, id, target.id, {}, L"已合并到「" + target.label + L"」");
+}
+
 void TagViewModel::RenameTag(const WString& id, const WString& value)
 {
 	auto name = Trim(value);
 	auto tag = Find(id);
-	if (name == L"" || !tag) return;
-	if (auto same = FindName(name, id))
-	{
-		Defer(Pending::Kind::MergeTag, id, same->id, {}, L"已合并到「" + same->name + L"」");
-		return;
-	}
-	if (tag->name != name) Write([&, id = ToUtf8(id)](Vault& vault) { vault.RenameTag(id, ToUtf8(name)); });
+	// 没改字时，即使分组里因同步或解散留有同名的也不合并
+	if (name == L"" || !tag || tag->name == name) return;
+	if (auto same = FindName(name, tag->group, id)) return Merge(id, *same);
+	Write([&, id = ToUtf8(id)](Vault& vault) { vault.RenameTag(id, ToUtf8(name)); });
 }
 
 void TagViewModel::SetTagColor(const WString& id, vint color)
@@ -370,12 +399,18 @@ void TagViewModel::SetTagColor(const WString& id, vint color)
 
 void TagViewModel::MoveTag(const WString& id, const WString& group, const WString& before)
 {
+	auto tag = Find(id);
+	auto scope = ScopeOf(group);
+	if (tag && tag->group != scope)
+	{
+		if (auto same = FindName(tag->name, scope, id)) return Merge(id, *same);
+	}
 	Write([id = ToUtf8(id), group = ToUtf8(group), before = ToUtf8(before)](Vault& vault) { vault.MoveTag(id, group, before); });
 }
 
 void TagViewModel::RemoveTag(const WString& id)
 {
-	if (auto tag = Find(id)) Defer(Pending::Kind::RemoveTag, id, L"", {}, L"已删除标签「" + tag->name + L"」，条目都还在");
+	if (auto tag = Find(id)) Defer(Pending::Kind::RemoveTag, id, L"", {}, L"已删除标签「" + tag->label + L"」，条目都还在");
 }
 
 void TagViewModel::SetTagged(Ptr<gacpass::ICode> code, const WString& id, bool tagged)
@@ -389,7 +424,7 @@ void TagViewModel::TagCodes(const std::vector<Ptr<gacpass::ICode>>& codes, const
 	if (!tag) return;
 	std::vector<std::string> entries;
 	for (auto& code : codes) entries.push_back(ToUtf8(code->GetId()));
-	Defer(Pending::Kind::TagCodes, id, L"", entries, L"已给 " + itow(static_cast<vint>(codes.size())) + L" 条加上「" + tag->name + L"」");
+	Defer(Pending::Kind::TagCodes, id, L"", entries, L"已给 " + itow(static_cast<vint>(codes.size())) + L" 条加上「" + tag->label + L"」");
 }
 
 /***********************************************************************
