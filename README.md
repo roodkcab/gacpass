@@ -82,7 +82,7 @@ GacPass 解锁后，在登录页按 Ctrl+Y（macOS 为 Command+Y）或点插件�
 
 ### 安全设计
 - **保险库**：数据库用 SQLite3MultipleCiphers 的 `sqlcipher` 方案整文件加密（AES-256 加 HMAC），密钥是随机生成的 256 位数据密钥。主密码经 Argon2id（256 MiB、3 次迭代）派生出的密钥以 AES-256-GCM 包裹数据密钥。不保存主密码，也不保存它的哈希；改主密码只重新包裹数据密钥。
-- **锁定**：锁定时关闭数据库、断开同步，并清掉内存里的密钥和条目。系统字体库、图形库内部的文字副本清不到。
+- **锁定**：锁定时关闭数据库、断开同步，并清掉内存里的密钥和条目。系统字体库、图形库内部的文字副本清不到：macOS 的排版库会留着输入框里最后排版的一段文字，可能是密码，直到被后来排版的文字覆盖或退出程序。
 - **同步**：每台设备有一张 ML-DSA-65 自签证书，私钥存在加密库内。连接只用 TLS 1.3，密钥交换只允许 `X25519MLKEM768`，双向认证并固定对方证书，未配对的设备一律拒绝。6 位短码由双方证书、先承诺后揭示的随机数和本次 TLS 会话算出，用来发现中间人。
 - **浏览器**：插件经 native messaging 启动桥接程序，再通过数据目录里仅本用户可访问的 Unix socket 连接主程序。未解锁时只回答“已锁定”；取密码时主程序会再次核对主机名。
 - **不能防范**：已经以你的用户身份运行的恶意程序，以及被攻破的操作系统。
@@ -191,7 +191,7 @@ With GacPass unlocked, press Ctrl+Y (Command+Y on macOS) or click the extension 
 
 ### Security design
 - **Vault**: the whole database file is encrypted with the `sqlcipher` scheme of SQLite3MultipleCiphers (AES-256 with HMAC), using a random 256-bit data key. The data key is wrapped with AES-256-GCM by a key derived from the master password with Argon2id (256 MiB, 3 iterations). Neither the master password nor a hash of it is stored. Changing the master password only wraps the data key again.
-- **Locking**: closes the database, disconnects syncing and wipes keys and entries from memory. Copies of text inside the font and graphics libraries of the system cannot be wiped.
+- **Locking**: closes the database, disconnects syncing and wipes keys and entries from memory. Copies of text inside the font and graphics libraries of the system cannot be wiped: on macOS the layout library keeps the last text laid out in an input box, possibly a password, until later text overwrites it or GacPass quits.
 - **Sync**: each device has a self-signed ML-DSA-65 certificate, whose private key is stored in the encrypted database. Connections use TLS 1.3 only, with `X25519MLKEM768` as the only key exchange, mutual authentication and pinned certificates. Devices that are not paired are refused. The 6-digit code is computed from both certificates, random numbers that are committed before being revealed, and the TLS session, in order to detect a man in the middle.
 - **Browser**: the extension starts the bridge program through native messaging, which connects to GacPass over a Unix socket in the data directory that only the current user can access. While locked, GacPass answers only that it is locked. GacPass checks the host name again before returning a password.
 - **Not protected against**: malware already running as your user, or a compromised operating system.

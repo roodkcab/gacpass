@@ -15,6 +15,7 @@
 - `wGac/WGac/` 下的 `WGacNativeWindow.{h,cpp}`、`Wayland/WaylandDisplay.{h,cpp}`、`Services/WGacScreenService.cpp`：弹出菜单的位置改变后通知合成器，屏幕尺寸改读真实输出，使下拉框紧贴控件。取自 https://github.com/roodkcab/wGac 的 `fix/popup-position` 分支，commit `59528546b88d2539c25992586117f2897374d97a`，尚未合入上游。
 
 - `iGac/Mac/GraphicsElement/CoreGraphics/GuiGraphicsLayoutProviderCoreText.mm`：文本框去掉 `NSTextContainer` 默认的 5 点边距，文字和提示文字才能对齐。补丁尚未合入上游。
+- `iGac/Mac/GraphicsElement/CoreGraphics/GuiGraphicsLayoutProviderCoreText.mm`：`CoreTextParagraph` 释放自己创建的对象。原来析构函数是空的，输入框每次排版都漏掉一份文字，锁定后密码仍在内存里。补丁尚未合入上游。
 - `iGac/Mac/NativeWindow/OSX/CocoaWindow.{h,mm}`：滚动量按 GacUI 一格 120 的约定换算，不足 1 的部分累计到下次；横向滚动改读横向的值，不再落进键盘分支。原来滚动距离太小，慢滚时完全不动。补丁尚未合入上游。
 - `iGac/Mac/NativeWindow/OSX/ServicesImpl/CocoaInputService.{h,mm}`：增加 `SetTimerInterval`，可以临时调小全局定时器的间隔，默认仍是 16 毫秒。滚动动画期间靠它提高刷新率。补丁尚未合入上游。
 - `iGac/Mac/NativeWindow/OSX/CocoaBaseView.{h,mm}`、`CocoaWindow.mm`：上字或候选清空后清掉组字状态，原来之后的退格、回车、Tab、方向键都被丢掉；窗口失去焦点时丢弃没上完的字，切换输入框时由 `View/CanvasQuartz.mm` 调用 `discardMarkedText`；输入法给出了字就输入这个字，不再按键位查美式键盘表，中文标点、大写锁定下的数字、Option 字符、小键盘 9 和非美式布局才不会输错或漏掉。补丁尚未合入上游。

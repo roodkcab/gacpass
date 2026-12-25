@@ -292,10 +292,13 @@ namespace vl {
                     {
                         defaultFont = CreateFontWithFontFamily(GAC_APPLE_DEFAULT_FONT_FAMILY_NAME, 0, 12);
                     }
-                    textStorage = [[NSTextStorage alloc] initWithString:WStringToNSString(_text) attributes:@{
+                    // 工程没有开 ARC，WStringToNSString 返回的字符串由调用方释放
+                    NSString* text = WStringToNSString(_text);
+                    textStorage = [[NSTextStorage alloc] initWithString:text attributes:@{
                         NSParagraphStyleAttributeName: [NSParagraphStyle defaultParagraphStyle],
                         NSFontAttributeName: defaultFont
                     }];
+                    [text release];
                     
                     // GacUI offsets count native wchar_t scalars; AppKit offsets count UTF-16 units.
                     utf16Offsets.Resize(_text.Length() + 1);
@@ -325,7 +328,11 @@ namespace vl {
                 
                 ~CoreTextParagraph()
                 {
-                    
+                    // textStorage 持有 layoutManager，layoutManager 持有 textContainer，所以 textStorage 最后释放
+                    [textCellStorage release];
+                    [textContainer release];
+                    [layoutManager release];
+                    [textStorage release];
                 }
                 
             public:
@@ -372,6 +379,7 @@ namespace vl {
                     [textStorage addAttribute:NSParagraphStyleAttributeName
                                         value:paragrahStyle
                                         range:NSMakeRange(0, textStorage.length)];
+                    [paragrahStyle release];
                     [textStorage endEditing];
                     
                     needFormatData = true;
@@ -433,6 +441,7 @@ namespace vl {
                     [textStorage addAttribute:NSParagraphStyleAttributeName
                                         value:paragrahStyle
                                         range:NSMakeRange(0, textStorage.length)];
+                    [paragrahStyle release];
                     [textStorage endEditing];
                     
                     needFormatData = true;
@@ -451,7 +460,9 @@ namespace vl {
                         {
                             [textStorage removeAttribute:NSFontAttributeName range:range];
                             
-                            font = [[NSFontManager sharedFontManager] convertFont:font toFamily:WStringToNSString(value)];
+                            NSString* family = WStringToNSString(value);
+                            font = [[NSFontManager sharedFontManager] convertFont:font toFamily:family];
+                            [family release];
                         }
                         
                         if(!font)
@@ -648,11 +659,13 @@ namespace vl {
                     NSAttributedString* attachmentStr = [NSAttributedString attributedStringWithAttachment:attachment];
                     
                     [textCellStorage addObject:textCell];
+                    [textCell release];
                     
                     
                     [textStorage beginEditing];
                     [textStorage replaceCharactersInRange:NSMakeRange(utf16Offsets[start], 1)
                                      withAttributedString:attachmentStr];
+                    [attachment release];
                     
                     auto storageRange = GetStorageRange(start, length);
                     if(storageRange.length > 1)
@@ -696,7 +709,9 @@ namespace vl {
                     auto storageRange = GetStorageRange(start, length);
                     [textStorage beginEditing];
                     [textStorage removeAttribute:NSAttachmentAttributeName range:storageRange];
-                    [textStorage replaceCharactersInRange:storageRange withString:WStringToNSString(paragraphText.Sub(start, length))];
+                    NSString* text = WStringToNSString(paragraphText.Sub(start, length));
+                    [textStorage replaceCharactersInRange:storageRange withString:text];
+                    [text release];
                     [textStorage endEditing];
                     if(auto renderer = element->GetRenderer()) renderer->SetRenderTarget(nullptr);
                     inlineElements.Remove(element);
