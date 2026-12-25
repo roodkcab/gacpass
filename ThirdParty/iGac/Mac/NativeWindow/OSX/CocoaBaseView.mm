@@ -189,7 +189,7 @@
         // 以输入法给出的字为准，不按键位查表
         if(!composing)
             cocoaWindow->InvokeKeyDown(event);
-        cocoaWindow->InsertText(vl::presentation::osx::NSStringToWString(textToInsert), event.modifierFlags);
+        cocoaWindow->InsertText(vl::presentation::osx::NSStringToWString(textToInsert), event);
     }
 }
 

@@ -168,7 +168,7 @@ namespace vl {
                 void                InvokeLostFocus();
                 void                InvokeMoved();
                 void                InvokeKeyDown(NSEvent* event);
-                void                InsertText(const WString& str, NSEventModifierFlags modifierFlags);
+                void                InsertText(const WString& str, NSEvent* event);
                 void                SetResizingBorder(INativeWindowListener::HitTestResult border);
                 void                ResizingDragged();
                 void                MovingDragged();

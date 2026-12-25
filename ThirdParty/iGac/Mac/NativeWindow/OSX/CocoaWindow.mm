@@ -836,10 +836,11 @@ namespace vl {
                 }
             }
             
-            void CocoaWindow::InsertText(const WString& str, NSEventModifierFlags modifierFlags)
+            void CocoaWindow::InsertText(const WString& str, NSEvent* event)
             {
                 NativeWindowCharInfo info{};
 
+                NSEventModifierFlags modifierFlags = event.modifierFlags;
                 info.ctrl = modifierFlags & NSEventModifierFlagControl;
                 info.shift = modifierFlags & NSEventModifierFlagShift;
                 info.alt = modifierFlags & NSEventModifierFlagOption;
