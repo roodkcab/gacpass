@@ -1,4 +1,5 @@
 #pragma once
+#include "Glide.h"
 #include "Theme.h"
 #include "Vlpp.h"
 #include <functional>
@@ -86,6 +87,9 @@ namespace view
 		void Begin(void* context);
 		void End();
 
+		// 一个逻辑像素对应几个物理像素，第一次画之前是 1
+		double scale = 1;
+
 		// 乘到之后所有颜色上，用来做淡入淡出
 		double alpha = 1;
 
@@ -111,6 +115,10 @@ namespace view
 
 	// 用户在系统里开了“减弱动态效果”
 	bool ReduceMotion();
+	// 正在处理的滚动事件来自滚轮还是触控板。Linux 一律按滚轮处理
+	Glide::Source GetScrollSource();
+	// 滚动动画期间调快界面定时器。Linux 的刷新由合成器决定，不用调
+	void SetFastTimer(bool fast);
 	// 让系统画的标题栏跟随深浅色
 	void SetSystemAppearance(bool dark);
 	// 窗口即将最小化时用 true 调用，返回后立即显示新画面；还原后用 false 调用。返回值销毁后不再调用

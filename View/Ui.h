@@ -54,7 +54,7 @@ namespace view
 		std::function<void()> doubleClick;
 		std::function<void(const Point&)> drag;		// 按下和按住拖动时
 		std::function<void(int)> step;				// 键盘左右键
-		double* scroll = nullptr;					// 所在的滚动区
+		Glide* scroll = nullptr;					// 所在的滚动区
 		Rect viewport;
 		Field* field = nullptr;
 		bool focusable = true;
@@ -86,6 +86,8 @@ namespace view
 
 		// 需要更新界面时调用，下一次定时器到来时统一处理
 		void Invalidate() { wake = 0; }
+		// 当前时间，毫秒
+		static double Time();
 		// 由动画每帧调用
 		void Tick(double time);
 		void SetPalette(const Palette& value);
@@ -160,7 +162,8 @@ namespace view
 		{
 			std::string id;
 			Rect viewport;
-			double* offset;
+			Glide* glide;
+			double offset;		// 取整到物理像素的位置
 		};
 
 		struct Surface
@@ -176,6 +179,7 @@ namespace view
 		void MouseDown(const Point& p);
 		void MouseUp(const Point& p);
 		void DoubleClick(const Point& p);
+		Glide* FindScroll(const Point& p);
 		void Wheel(const Point& p, double delta);
 		bool KeyDown(const vl::presentation::NativeWindowKeyInfo& arguments);
 
@@ -188,12 +192,14 @@ namespace view
 		std::vector<Rect> clips;
 		std::vector<Scroll> scrolls;		// 本次布局里的全部滚动区
 		std::vector<size_t> openScrolls;
-		std::map<std::string, double> offsets;
+		std::map<std::string, Glide> glides;
+		bool gliding = false;				// 本次布局里有滚动动画
 		std::map<std::string, Transition> transitions;
 		std::map<std::string, Clock> clocks;
 		double wake = 0;
 		Point mouse{ -1, -1 };
 		std::string hovered, pressed, focused;
+		bool braked = false, brakedBefore = false;	// 最近两次按下是否只用来刹车
 		bool focusVisible = false;
 	};
 }

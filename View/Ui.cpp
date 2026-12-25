@@ -1,5 +1,6 @@
 #include "Ui.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #ifdef __APPLE__
 #include "GraphicsElement/CoreGraphics/GuiCocoaElement.h"
@@ -60,19 +61,6 @@ namespace
 	private:
 		std::function<bool(const gac::NativeWindowKeyInfo&)> handler;
 	};
-
-	// 三次贝塞尔缓动曲线，两端固定在 (0,0) 和 (1,1)
-	double Bezier(double x1, double y1, double x2, double y2, double x)
-	{
-		auto at = [](double a, double b, double t) { return 3 * a * t * (1 - t) * (1 - t) + 3 * b * t * t * (1 - t) + t * t * t; };
-		double low = 0, high = 1;
-		for (int i = 0; i < 24; i++)
-		{
-			double middle = (low + high) / 2;
-			(at(x1, x2, middle) < x ? low : high) = middle;
-		}
-		return at(y1, y2, low);
-	}
 }
 
 void view::DrawCheck(Canvas& canvas, const Point (&points)[3], double progress, const Color& color, double width)
@@ -205,6 +193,11 @@ Ui::Ui(GuiGraphicsComposition* _container, std::function<void()> _build, std::fu
 	events->mouseMove.AttachLambda([this](GuiGraphicsComposition*, GuiMouseEventArgs& arguments) { MouseMove({ static_cast<double>(arguments.x), static_cast<double>(arguments.y) }); });
 	events->mouseLeave.AttachLambda([this](GuiGraphicsComposition*, GuiEventArgs&) { MouseMove({ -1, -1 }); });
 	events->verticalWheel.AttachLambda([this](GuiGraphicsComposition*, GuiMouseEventArgs& arguments) { Wheel({ static_cast<double>(arguments.x), static_cast<double>(arguments.y) }, arguments.wheel); });
+	// 按在输入框上时由文本框处理，也要让列表停下
+	events->mouseDown.AttachLambda([this](GuiGraphicsComposition*, GuiMouseEventArgs& arguments)
+	{
+		if (auto scroll = FindScroll({ static_cast<double>(arguments.x), static_cast<double>(arguments.y) })) scroll->Hold();
+	});
 	// 切换焦点的 Tab 不输入到文本框里
 	events->previewCharInput.AttachLambda([](GuiGraphicsComposition*, GuiCharEventArgs& arguments) { arguments.handled = arguments.code == L'\t'; });
 	container->GetRelatedControlHost()->SetShortcutKeyManager(new KeyManager([this](const gac::NativeWindowKeyInfo& info) { return KeyDown(info); }));
@@ -243,11 +236,18 @@ void Ui::SetPalette(const Palette& value)
 	Invalidate();
 }
 
+double Ui::Time()
+{
+	using namespace std::chrono;
+	return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
+}
+
 void Ui::Tick(double time)
 {
 	if (time < wake) return;
 	now = time;
 	Layout();
+	SetFastTimer(gliding);
 	// 不等下一帧，否则移动时输入框里的文字会落后于边框
 	container->GetRelatedControlHost()->ForceCalculateSizeImmediately();
 	container->GetRelatedGraphicsHost()->RequestRender();
@@ -260,6 +260,7 @@ void Ui::Layout()
 	wake = INFINITY;
 	regions.clear();
 	scrolls.clear();
+	gliding = false;
 	for (auto& [id, transition] : transitions) transition.used = false;
 	for (auto& [id, clock] : clocks) clock.used = false;
 	std::vector<Field*> shown;
@@ -279,6 +280,10 @@ void Ui::Layout()
 	for (auto field : shown)
 	{
 		if (field->id.empty()) field->Hide();
+	}
+	for (auto& [id, glide] : glides)
+	{
+		if (std::ranges::find(scrolls, id, &Scroll::id) == scrolls.end()) glide.Jump(glide.GetPosition());
 	}
 	if (!focused.empty() && !FindRegion(focused)) ReleaseFocus();
 
@@ -318,10 +323,10 @@ double Ui::Curve(double t, Ease ease)
 {
 	switch (ease)
 	{
-	case Ease::Default: return Bezier(0.2, 0.9, 0.25, 1, t);
-	case Ease::Out: return Bezier(0, 0, 0.58, 1, t);
-	case Ease::Ring: return Bezier(0.3, 0, 0.2, 1, t);
-	case Ease::Join: return Bezier(0.6, 0, 0.15, 1, t);
+	case Ease::Default: return Bezier(0.2, 0.9, 0.25, 1, t).value;
+	case Ease::Out: return Bezier(0, 0, 0.58, 1, t).value;
+	case Ease::Ring: return Bezier(0.3, 0, 0.2, 1, t).value;
+	case Ease::Join: return Bezier(0.6, 0, 0.15, 1, t).value;
 	default: return t;
 	}
 }
@@ -373,7 +378,7 @@ Region& Ui::Hit(const std::string& id, const Rect& rect, std::function<void()> c
 	if (!openScrolls.empty())
 	{
 		auto& scroll = scrolls[openScrolls.back()];
-		region.scroll = scroll.offset;
+		region.scroll = scroll.glide;
 		region.viewport = scroll.viewport;
 	}
 	region.focusable = !(region.scroll ? region.viewport : region.visible).Empty();
@@ -406,8 +411,7 @@ void Ui::Focus(const std::string& id)
 	if (region->scroll)
 	{
 		double above = region->viewport.y + 8 - region->rect.y, below = region->rect.Bottom() + 8 - region->viewport.Bottom();
-		if (above > 0) *region->scroll -= above;
-		else if (below > 0) *region->scroll += below;
+		region->scroll->Jump(region->scroll->GetPosition() + (above > 0 ? -above : std::max(below, 0.0)));
 	}
 	Invalidate();
 }
@@ -438,7 +442,17 @@ void Ui::MouseDown(const Point& p)
 	{
 		if (region.visible.Contains(p)) pressed = region.id;
 	}
-	if (auto region = FindRegion(pressed); region && region->field)
+	auto region = FindRegion(pressed);
+	auto scroll = FindScroll(p);
+	// 盖在滚动区上面的控件照常点击
+	brakedBefore = std::exchange(braked, scroll && (!region || region->scroll == scroll) && scroll->Hold());
+	if (braked)
+	{
+		pressed.clear();
+		Invalidate();
+		return;
+	}
+	if (region && region->field)
 	{
 		// 点在输入框的边上也算点中输入框
 		region->field->box->SetFocused();
@@ -465,6 +479,8 @@ void Ui::MouseUp(const Point& p)
 
 void Ui::DoubleClick(const Point& p)
 {
+	// 第一下只是刹车，没有选中鼠标下的条目
+	if (braked || brakedBefore) return;
 	std::function<void()> action;
 	for (auto& region : regions)
 	{
@@ -474,15 +490,23 @@ void Ui::DoubleClick(const Point& p)
 	Invalidate();
 }
 
-void Ui::Wheel(const Point& p, double delta)
+Glide* Ui::FindScroll(const Point& p)
 {
-	double* offset = nullptr;
+	Glide* glide = nullptr;
 	for (auto& scroll : scrolls)
 	{
-		if (scroll.viewport.Contains(p)) offset = scroll.offset;
+		if (scroll.viewport.Contains(p)) glide = scroll.glide;
 	}
-	if (!offset) return;
-	*offset -= delta / 120 * 60;
+	return glide;
+}
+
+void Ui::Wheel(const Point& p, double delta)
+{
+	auto scroll = FindScroll(p);
+	if (!scroll) return;
+	double distance = -delta / 120 * 60;
+	if (ReduceMotion()) scroll->Jump(scroll->GetPosition() + distance);
+	else scroll->Scroll(distance, Time(), GetScrollSource());
 	Invalidate();
 }
 
@@ -565,31 +589,38 @@ void Ui::PopClip()
 double Ui::BeginScroll(const std::string& id, const Rect& viewport)
 {
 	PushClip(viewport);
-	auto offset = &offsets[id];
-	if (!drawing) scrolls.push_back({ id, clips.back(), offset });
-	openScrolls.push_back(std::ranges::find(scrolls, id, &Scroll::id) - scrolls.begin());
-	return viewport.y - *offset;
+	auto& glide = glides[id];
+	if (!drawing)
+	{
+		glide.Step(now);
+		if (glide.IsMoving())
+		{
+			gliding = true;
+			WakeAfter(0);
+		}
+		scrolls.push_back({ id, clips.back(), &glide });
+	}
+	auto scroll = std::ranges::find(scrolls, id, &Scroll::id);
+	// 动画里用小数，画在整数的物理像素上，慢慢滑时文字才不发虚
+	scroll->offset = std::round(glide.GetPosition() * canvas.scale) / canvas.scale;
+	openScrolls.push_back(scroll - scrolls.begin());
+	return viewport.y - scroll->offset;
 }
 
 void Ui::EndScroll(double bottom)
 {
-	auto& [id, viewport, offset] = scrolls[openScrolls.back()];
+	auto& [id, viewport, glide, offset] = scrolls[openScrolls.back()];
 	openScrolls.pop_back();
 	PopClip();
 	if (viewport.Empty()) return;
-	double height = bottom + *offset - viewport.y;
+	double height = bottom + offset - viewport.y;
 	double limit = std::max(0.0, height - viewport.h);
-	double fixed = std::clamp(*offset, 0.0, limit);
-	if (!drawing && fixed != *offset)
-	{
-		// 内容变短了，下一帧按新位置重排
-		*offset = fixed;
-		WakeAfter(0);
-	}
+	// 内容变短了，下一帧按新位置重排
+	if (!drawing && glide->SetLimit(limit)) WakeAfter(0);
 	if (limit > 0)
 	{
 		double length = std::max(24.0, viewport.h * viewport.h / height);
-		double y = viewport.y + 2 + (viewport.h - 4 - length) * fixed / limit;
+		double y = viewport.y + 2 + (viewport.h - 4 - length) * std::clamp(offset / limit, 0.0, 1.0);
 		Box({ viewport.Right() - 6, y, 4, length }, 2, palette->line);
 	}
 }

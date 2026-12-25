@@ -311,8 +311,7 @@ namespace vl {
             
             void CocoaInputService::StartGCDTimer()
             {
-                double delayInMilliseconds = 16;
-                dispatch_time_t popTime = dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delayInMilliseconds * NSEC_PER_MSEC));
+                dispatch_time_t popTime = dispatch_time(DISPATCH_TIME_NOW, (int64_t)(timerInterval * NSEC_PER_MSEC));
                 dispatch_after(popTime, dispatch_get_main_queue(), ^(void)
                 {
                     if(IsTimerEnabled())
@@ -327,6 +326,11 @@ namespace vl {
             {
                 StartGCDTimer();
                 isTimerEnabled = true;
+            }
+            
+            void CocoaInputService::SetTimerInterval(double milliseconds)
+            {
+                timerInterval = milliseconds;
             }
             
             void CocoaInputService::StopTimer()

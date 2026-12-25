@@ -1,7 +1,9 @@
 #include "Canvas.h"
+#include "NativeWindow/OSX/ServicesImpl/CocoaInputService.h"
 #include "Utf8.h"
 #import <Cocoa/Cocoa.h>
 #import <CoreText/CoreText.h>
+#include <cmath>
 #include <map>
 #include <tuple>
 
@@ -139,6 +141,7 @@ bool Canvas::LoadFonts(const std::filesystem::path& dir)
 void Canvas::Begin(void* context)
 {
 	impl->context = static_cast<CGContextRef>(context);
+	scale = std::abs(CGContextConvertSizeToDeviceSpace(impl->context, CGSizeMake(1, 1)).height);
 }
 
 void Canvas::End()
@@ -239,6 +242,21 @@ void Canvas::Text(const WString& text, double x, double baseline, const TextStyl
 bool view::ReduceMotion()
 {
 	return [[NSWorkspace sharedWorkspace] accessibilityDisplayShouldReduceMotion];
+}
+
+Glide::Source view::GetScrollSource()
+{
+	NSEvent* event = NSApp.currentEvent;
+	if (event.type != NSEventTypeScrollWheel || !event.hasPreciseScrollingDeltas) return Glide::Source::Wheel;
+	return event.momentumPhase == NSEventPhaseNone ? Glide::Source::Touch : Glide::Source::Momentum;
+}
+
+void view::SetFastTimer(bool fast)
+{
+	// 定时器实际会晚一点，5 毫秒约合每秒 165 帧
+	constexpr double FastInterval = 5;
+	using vl::presentation::osx::CocoaInputService;
+	vl::presentation::osx::GetCocoaInputService()->SetTimerInterval(fast ? FastInterval : CocoaInputService::DefaultTimerInterval);
 }
 
 void view::SetSystemAppearance(bool dark)

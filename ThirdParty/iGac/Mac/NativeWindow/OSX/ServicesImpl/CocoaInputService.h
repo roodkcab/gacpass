@@ -37,6 +37,7 @@ namespace vl {
             public:
                 typedef void (*TimerFunc)();
                 typedef void (*MouseTapFunc)(CGEventType type, CGEventRef event);
+                static constexpr double DefaultTimerInterval = 16;
                 
             protected:
                 collections::Dictionary<WString, VKEY>  keys;
@@ -44,6 +45,7 @@ namespace vl {
                 
                 CGEventSourceRef                        eventSource;
                 bool                                    isTimerEnabled;
+                double                                  timerInterval = DefaultTimerInterval;
                 bool                                    isHookingMouse;
                 
                 TimerFunc                               timerFunc;
@@ -69,6 +71,8 @@ namespace vl {
                 CocoaInputService(TimerFunc timer, INativeCallbackService* callbacks);
                 virtual ~CocoaInputService();
                 void    RestartTimer();
+                // In milliseconds, effective from the next tick.
+                void    SetTimerInterval(double milliseconds);
 
                 // INativeInputService
                 

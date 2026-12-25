@@ -1,6 +1,5 @@
 #include "MainWindow.h"
 #include "Messages.h"
-#include <chrono>
 
 using namespace vl;
 using namespace vl::presentation::compositions;
@@ -23,8 +22,7 @@ namespace
 		void Resume()override {}
 		void Run()override
 		{
-			using namespace std::chrono;
-			update(duration<double, std::milli>(steady_clock::now().time_since_epoch()).count());
+			update(Ui::Time());
 		}
 		bool GetStopped()override { return false; }
 

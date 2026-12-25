@@ -174,6 +174,7 @@ add_executable(GacPass
     View/Canvas.cpp
     View/DevicePage.cpp
     View/EditPage.cpp
+    View/Glide.cpp
     View/Icons.cpp
     View/LockPage.cpp
     View/MainWindow.cpp
@@ -263,6 +264,12 @@ target_link_libraries(SyncTests PRIVATE GacPassUI)
 # 命令行设备，供 tests/two_instances.py 和跨机联调使用
 add_executable(SyncTool tests/SyncTool.cpp)
 target_link_libraries(SyncTool PRIVATE GacPassUI)
+
+# 直接编译 Glide.cpp，不带界面的其他代码
+gacpass_add_tests(GlideTests tests/GlideTests.cpp)
+target_sources(GlideTests PRIVATE View/Glide.cpp)
+target_link_libraries(GlideTests PRIVATE GacPassCore)
+target_compile_definitions(GlideTests PRIVATE REFERENCE_PATH="${CMAKE_SOURCE_DIR}/tests/scroll-reference.json")
 
 gacpass_add_tests(BridgeTests tests/BridgeTests.cpp)
 target_link_libraries(BridgeTests PRIVATE GacPassUI)

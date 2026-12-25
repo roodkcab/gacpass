@@ -1,6 +1,7 @@
 #include "Canvas.h"
 #include "Utf8.h"
 #include <cairo.h>
+#include <cmath>
 #include <fontconfig/fontconfig.h>
 #include <map>
 #include <pango/pangocairo.h>
@@ -128,6 +129,9 @@ bool Canvas::LoadFonts(const std::filesystem::path& dir)
 void Canvas::Begin(void* context)
 {
 	impl->cr = static_cast<cairo_t*>(context);
+	double x = 1, y = 1;
+	cairo_user_to_device_distance(impl->cr, &x, &y);
+	scale = std::abs(y);
 }
 
 void Canvas::End()
@@ -216,6 +220,15 @@ void Canvas::Text(const WString& text, double x, double baseline, const TextStyl
 bool view::ReduceMotion()
 {
 	return false;
+}
+
+Glide::Source view::GetScrollSource()
+{
+	return Glide::Source::Wheel;
+}
+
+void view::SetFastTimer(bool)
+{
 }
 
 void view::SetSystemAppearance(bool)
