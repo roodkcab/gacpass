@@ -28,7 +28,7 @@ namespace view
 		std::function<void()> enter;
 		std::function<void(int)> arrow;		// 上 -1，下 1
 		std::function<void()> cancel;		// 按 Esc
-		std::function<void()> erase;		// 已经没有文字时按退格
+		std::function<void()> erase;		// 已经没有文字时按退格，按住不放只算一次
 		std::function<void()> blur;			// 失去焦点
 
 	private:
@@ -231,6 +231,7 @@ namespace view
 		Rect topBounds;
 		double dragTime = 0;				// 上次自动滚动的时间
 		bool combining = false;
+		bool backHeld = false;				// 退格按下后还没有松开
 		bool braked = false, brakedBefore = false;	// 最近两次按下是否只用来刹车
 		bool focusVisible = false;
 	};

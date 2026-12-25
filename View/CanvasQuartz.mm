@@ -291,6 +291,12 @@ Glide::Source view::GetScrollSource()
 	return event.momentumPhase == NSEventPhaseNone ? Glide::Source::Touch : Glide::Source::Momentum;
 }
 
+bool view::IsKeyRepeat()
+{
+	NSEvent* event = NSApp.currentEvent;
+	return event.type == NSEventTypeKeyDown && event.isARepeat;
+}
+
 void view::SetFastTimer(bool fast)
 {
 	// 定时器实际会晚一点，5 毫秒约合每秒 165 帧

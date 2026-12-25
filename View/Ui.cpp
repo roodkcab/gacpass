@@ -216,6 +216,7 @@ Ui::Ui(GuiGraphicsComposition* _container, std::function<void()> _build, std::fu
 	{
 		if (auto scroll = FindScroll({ static_cast<double>(arguments.x), static_cast<double>(arguments.y) })) scroll->Hold();
 	});
+	events->keyUp.AttachLambda([this](GuiGraphicsComposition*, GuiKeyEventArgs& arguments) { if (arguments.code == gac::VKEY::KEY_BACK) backHeld = false; });
 	// 切换焦点的 Tab 不输入到文本框里
 	events->previewCharInput.AttachLambda([](GuiGraphicsComposition*, GuiCharEventArgs& arguments) { arguments.handled = arguments.code == L'\t'; });
 	container->GetRelatedControlHost()->SetShortcutKeyManager(new KeyManager([this](const gac::NativeWindowKeyInfo& info) { return KeyDown(info); }));
@@ -284,6 +285,7 @@ void Ui::Layout()
 	window = { 0, 0, static_cast<double>(bounds.Width()), static_cast<double>(bounds.Height()) };
 	wake = INFINITY;
 	regions.clear();
+	ignored = {};
 	scrolls.clear();
 	escapes.clear();
 	drag.ClearTargets();
@@ -656,8 +658,12 @@ bool Ui::KeyDown(const gac::NativeWindowKeyInfo& arguments)
 		}
 		break;
 	case gac::VKEY::KEY_BACK:
-		if (!field || !field->erase || field->GetText() != L"") return false;
-		field->erase();
+		{
+			// 组字时的按键不会传到这里，按住退格清空组字后，第一次收到的就是自动重复
+			bool held = std::exchange(backHeld, true) || IsKeyRepeat();
+			if (!field || !field->erase || field->GetText() != L"") return false;
+			if (!held) field->erase();
+		}
 		break;
 	case gac::VKEY::KEY_UP:
 	case gac::VKEY::KEY_DOWN:

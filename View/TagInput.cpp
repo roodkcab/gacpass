@@ -1,5 +1,6 @@
 #include "TagInput.h"
 #include "Menu.h"
+#include "Utf8.h"
 #include <algorithm>
 #include <cmath>
 
@@ -11,6 +12,11 @@ namespace
 	constexpr double Padding = 6, RowHeight = 34;
 	constexpr double MinWidth = 190, MaxWidth = 280, MaxHeight = 360, Margin = 8;
 	const std::string Id = "tag.input", ListId = "tag.options";
+
+	std::string GetRowId(const gacpass::Tag& tag)
+	{
+		return ListId + "." + ToUtf8(tag.id);
+	}
 }
 
 TagInput::TagInput(Ui& _ui, Ptr<gacpass::ITagViewModel> _tags)
@@ -18,16 +24,20 @@ TagInput::TagInput(Ui& _ui, Ptr<gacpass::ITagViewModel> _tags)
 	, tags(_tags)
 	, field(_ui, Font::Regular, 13)
 {
-	field.changed = [this] { current = 0; };
+	field.changed = [this]
+	{
+		options = GetOptions();
+		current = 0;
+	};
 	field.arrow = [this](int step)
 	{
-		vint count = static_cast<vint>(GetOptions().size());
+		vint count = static_cast<vint>(options.size());
 		if (count == 0) return;
 		current = (current + count + step) % count;
 		// 选中的滚进可见范围
-		ui.Reveal(ListId + std::to_string(current));
+		ui.Reveal(GetRowId(options[current].tag));
 	};
-	field.enter = [this] { Pick(current); };
+	field.enter = [this] { if (current < options.size()) Pick(options[current].tag.id); };
 	field.erase = [this] { if (erase) erase(); };
 	field.cancel = [this] { ui.ReleaseFocus(); };
 	field.blur = [this] { Close(); };
@@ -49,34 +59,36 @@ void TagInput::Close()
 	open = false;
 	code = nullptr;
 	pick = {};
+	erase = {};
+	options.clear();
 	field.SetText(L"");
 }
 
 void TagInput::Restart()
 {
 	field.SetText(L"");
+	options = GetOptions();
 	current = 0;
 }
 
 std::vector<TagInput::Option> TagInput::GetOptions()
 {
-	std::vector<Option> options;
+	std::vector<Option> result;
 	auto& groups = tags->GetGroups();
 	for (auto& tag : tags->Suggest(field.GetText(), code))
 	{
 		auto group = std::ranges::find(groups, tag.group, &gacpass::TagGroup::id);
-		options.push_back({ tag, group == groups.end() ? WString(L"") : group->name });
+		result.push_back({ tag, group == groups.end() ? WString(L"") : group->name });
 	}
-	if (tags->IsNewName(field.GetText())) options.push_back({});
-	return options;
+	if (tags->IsNewName(field.GetText())) result.push_back({});
+	return result;
 }
 
-void TagInput::Pick(size_t index)
+void TagInput::Pick(WString id)
 {
-	auto options = GetOptions();
-	if (index >= options.size()) return;
-	auto id = options[index].tag.id;
 	if (id == L"") id = tags->AddTag(field.GetText(), L"");
+	// 列出之后可能被另一台设备删掉
+	else if (!std::ranges::contains(tags->GetTags(), id, &gacpass::Tag::id)) return;
 	// 没建成时留着输入的内容，错误由主窗口提示
 	if (id == L"") return;
 	auto action = pick;
@@ -99,7 +111,7 @@ void TagInput::Build(double x, double y)
 void TagInput::BuildTop()
 {
 	if (!open || !ui.interactive) return;
-	auto options = GetOptions();
+	if (!ui.drawing) options = GetOptions();
 	if (options.empty()) return;
 	current = std::min(current, options.size() - 1);
 
@@ -125,9 +137,9 @@ void TagInput::BuildTop()
 	for (size_t i = 0; i < options.size(); i++)
 	{
 		auto& option = options[i];
-		auto id = ListId + std::to_string(i);
+		auto id = GetRowId(option.tag);
 		Rect row{ frame.x + Padding, y, width - Padding * 2, RowHeight };
-		auto& region = ui.Hit(id, row, [this, i] { Pick(i); });
+		auto& region = ui.Hit(id, row, [this, tag = option.tag.id] { Pick(tag); });
 		region.focusable = false;
 		region.keepFocus = true;
 		if (i == current || ui.IsHovered(id)) ui.Box(row, 7, p.hover);

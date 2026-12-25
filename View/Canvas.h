@@ -124,6 +124,8 @@ namespace view
 	bool ReduceMotion();
 	// 正在处理的滚动事件来自滚轮还是触控板。Linux 一律按滚轮处理
 	Glide::Source GetScrollSource();
+	// 正在处理的按键是不是按住不放产生的。Linux 上不会自动重复，总是 false
+	bool IsKeyRepeat();
 	// 滚动动画期间调快界面定时器。Linux 的刷新由合成器决定，不用调
 	void SetFastTimer(bool fast);
 	// 让系统画的标题栏跟随深浅色

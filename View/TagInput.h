@@ -33,7 +33,8 @@ namespace view
 		};
 
 		std::vector<Option> GetOptions();
-		void Pick(size_t index);
+		// id 为空时用输入的名称新建
+		void Pick(vl::WString id);
 
 		Ui& ui;
 		vl::Ptr<gacpass::ITagViewModel> tags;
@@ -42,6 +43,7 @@ namespace view
 		std::string owner;
 		vl::Ptr<gacpass::ICode> code;
 		std::function<void(const vl::WString&)> pick;
+		std::vector<Option> options;	// 画面上列出的
 		size_t current = 0;		// 方向键选中的
 		Rect box;
 	};

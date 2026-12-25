@@ -232,6 +232,11 @@ Glide::Source view::GetScrollSource()
 	return Glide::Source::Wheel;
 }
 
+bool view::IsKeyRepeat()
+{
+	return false;
+}
+
 void view::SetFastTimer(bool)
 {
 }
