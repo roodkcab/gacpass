@@ -179,16 +179,17 @@
     
     // only send single key event to the generic key handle
     // when we are not composing text with an IME
-    // 输入法直接给出的字和按键不同时（例如中文标点），以输入法为准
-    if(!oldHasMarkedText && !hasMarkedText &&
-       (textToInsert.length == 0 || (textToInsert.length == 1 && [textToInsert isEqualToString:event.characters])))
+    BOOL composing = oldHasMarkedText || hasMarkedText;
+    // F1 等功能键没有对应的命令时，系统会把 0xF700–0xF7FF 的码位当成字送来
+    BOOL hasText = textToInsert.length >= 1 && ([textToInsert characterAtIndex:0] & 0xFF00) != 0xF700;
+    if(!composing && (!hasText || (event.modifierFlags & (NSEventModifierFlagControl | NSEventModifierFlagCommand))))
         cocoaWindow->HandleEventInternal(event);
-    else
+    else if(hasText)
     {
-        if(textToInsert.length >= 1)
-        {
-            cocoaWindow->InsertText(vl::presentation::osx::NSStringToWString(textToInsert));
-        }
+        // 以输入法给出的字为准，不按键位查表
+        if(!composing)
+            cocoaWindow->InvokeKeyDown(event);
+        cocoaWindow->InsertText(vl::presentation::osx::NSStringToWString(textToInsert), event.modifierFlags);
     }
 }
 

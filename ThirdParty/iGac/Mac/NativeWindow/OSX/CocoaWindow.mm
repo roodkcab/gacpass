@@ -826,11 +826,20 @@ namespace vl {
                 return info;
             }
             
-            void CocoaWindow::InsertText(const WString& str)
+            void CocoaWindow::InvokeKeyDown(NSEvent* event)
+            {
+                NativeWindowKeyInfo info = CreateKeyInfo(nsWindow, event);
+                
+                for(vint i=0; i<listeners.Count(); ++i)
+                {
+                    listeners[i]->KeyDown(info);
+                }
+            }
+            
+            void CocoaWindow::InsertText(const WString& str, NSEventModifierFlags modifierFlags)
             {
                 NativeWindowCharInfo info{};
 
-                NSEventModifierFlags modifierFlags = [NSEvent modifierFlags];
                 info.ctrl = modifierFlags & NSEventModifierFlagControl;
                 info.shift = modifierFlags & NSEventModifierFlagShift;
                 info.alt = modifierFlags & NSEventModifierFlagOption;
@@ -1336,12 +1345,7 @@ namespace vl {
                         
                     case NSEventTypeKeyDown:
                     {
-                        NativeWindowKeyInfo info = CreateKeyInfo(nsWindow, event);
-                        
-                        for(vint i=0; i<listeners.Count(); ++i)
-                        {
-                            listeners[i]->KeyDown(info);
-                        }
+                        InvokeKeyDown(event);
                         
                         NativeWindowCharInfo charInfo{};
                         if(GetCocoaInputService()->ConvertToPrintable(charInfo, event))
