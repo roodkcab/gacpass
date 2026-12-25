@@ -175,11 +175,13 @@ add_executable(GacPass
     Lib/SecureDelete.cpp
     View/Canvas.cpp
     View/DevicePage.cpp
+    View/Drag.cpp
     View/EditPage.cpp
     View/Glide.cpp
     View/Icons.cpp
     View/LockPage.cpp
     View/MainWindow.cpp
+    View/Menu.cpp
     View/Messages.cpp
     View/SettingsPage.cpp
     View/Theme.cpp
@@ -272,6 +274,11 @@ gacpass_add_tests(GlideTests tests/GlideTests.cpp)
 target_sources(GlideTests PRIVATE View/Glide.cpp)
 target_link_libraries(GlideTests PRIVATE GacPassCore)
 target_compile_definitions(GlideTests PRIVATE REFERENCE_PATH="${CMAKE_SOURCE_DIR}/tests/scroll-reference.json")
+
+# 直接编译 Drag.cpp，不带界面的其他代码
+gacpass_add_tests(DragTests tests/DragTests.cpp)
+target_sources(DragTests PRIVATE View/Drag.cpp)
+target_link_libraries(DragTests PRIVATE GacPassCore)
 
 gacpass_add_tests(BridgeTests tests/BridgeTests.cpp)
 target_link_libraries(BridgeTests PRIVATE GacPassUI)

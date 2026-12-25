@@ -1,4 +1,5 @@
 #pragma once
+#include "Drag.h"
 #include "Icons.h"
 #include "GacUI.h"
 #include <functional>
@@ -21,10 +22,14 @@ namespace view
 		vl::WString GetText();
 		// 换掉全部内容，并清除撤销记录
 		void SetText(const vl::WString& text);
+		void SelectAll();
 
 		std::function<void()> changed;
 		std::function<void()> enter;
 		std::function<void(int)> arrow;		// 上 -1，下 1
+		std::function<void()> cancel;		// 按 Esc
+		std::function<void()> erase;		// 已经没有文字时按退格
+		std::function<void()> blur;			// 失去焦点
 
 	private:
 		friend class Ui;
@@ -53,11 +58,14 @@ namespace view
 		std::function<void()> click;
 		std::function<void()> doubleClick;
 		std::function<void(const Point&)> drag;		// 按下和按住拖动时
+		std::function<void()> lift;					// 按住并拖起来时，里面调用 ui.drag.Lift
+		std::function<void(const Point&)> menu;		// 按右键
 		std::function<void(int)> step;				// 键盘左右键
 		Glide* scroll = nullptr;					// 所在的滚动区
 		Rect viewport;
 		Field* field = nullptr;
 		bool focusable = true;
+		bool keepFocus = false;			// 点它时输入框不失去焦点
 	};
 
 	struct InputStyle
@@ -106,14 +114,28 @@ namespace view
 		// ---- 交互
 		// 返回值只在接着填写其他属性时使用
 		Region& Hit(const std::string& id, const Rect& rect, std::function<void()> click);
+		// 拖动时都不算
 		bool IsHovered(const std::string& id) const { return hovered == id; }
 		bool IsMouseIn(const Rect& rect) const { return rect.Contains(mouse); }
 		// 正在用键盘移动焦点
 		bool IsTabbing() const { return focusVisible; }
+		// 这次点击按着 ⌘（macOS）或 Ctrl（Linux），表示多选
+		bool IsCombining() const { return combining; }
 		void Focus(const std::string& id);
+		// 在滚动区里时滚到看得见的地方
+		void Reveal(const std::string& id);
 		bool IsFocused(const std::string& id) const { return focused == id; }
 		// 清掉键盘焦点
 		void ReleaseFocus();
+		// 按 Esc 时调用，布局时登记，后登记的优先
+		void OnEscape(std::function<void()> action);
+		// 之前登记的控件不再接收键盘和滚轮，弹出菜单时用
+		void BeginModal();
+
+		// ---- 拖放
+		Drag drag;
+		// 拖动时登记能放下的地方，被裁掉的部分不算
+		void DropTarget(const std::string& id, const Rect& rect, std::function<void()> drop);
 
 		// ---- 容器
 		void PushClip(const Rect& rect, double radius = 0);
@@ -131,6 +153,7 @@ namespace view
 		double TextBlock(const vl::WString& text, double x, double top, double width, double line, const TextStyle& style, bool center = false);
 		void Box(const Rect& rect, double radius, const Color& fill);
 		void Box(const Rect& rect, double radius, const Color& fill, const Color& border);
+		void DashedBorder(const Rect& rect, double radius, const Color& color);
 		void IconButton(const std::string& id, double x, double y, Icon icon, const Color& background, std::function<void()> click);
 		// 返回宽度。x 是右边还是左边由 alignRight 决定
 		double Button(const std::string& id, double x, double y, const vl::WString& text, bool primary, std::function<void()> click, bool alignRight = false, double height = 44, bool active = false);
@@ -138,7 +161,7 @@ namespace view
 		void FocusRing(const std::string& id, const Rect& rect, double radius);
 		void Input(const std::string& id, Field& field, const Rect& rect, const InputStyle& style = {});
 
-		// 顶层只在有内容时接收鼠标，bounds 为空时不显示
+		// 顶层只在有内容时接收鼠标，每次布局由各处内容给出自己的范围，合并后生效
 		void SetTopBounds(const Rect& bounds);
 
 	private:
@@ -164,6 +187,7 @@ namespace view
 			Rect viewport;
 			Glide* glide;
 			double offset;		// 取整到物理像素的位置
+			bool dropping = false;	// 里面有能放下的地方
 		};
 
 		struct Surface
@@ -176,6 +200,9 @@ namespace view
 		void Draw(Surface& surface, void* context);
 		Region* FindRegion(const std::string& id);
 		void MouseMove(const Point& p);
+		void RightMouseDown(const Point& p);
+		// 拖到边缘时自动滚动
+		void ScrollWhileDragging();
 		void MouseDown(const Point& p);
 		void MouseUp(const Point& p);
 		void DoubleClick(const Point& p);
@@ -192,6 +219,7 @@ namespace view
 		std::vector<Rect> clips;
 		std::vector<Scroll> scrolls;		// 本次布局里的全部滚动区
 		std::vector<size_t> openScrolls;
+		size_t modalScroll = 0;				// 从这一个开始才响应滚轮
 		std::map<std::string, Glide> glides;
 		bool gliding = false;				// 本次布局里有滚动动画
 		std::map<std::string, Transition> transitions;
@@ -199,6 +227,10 @@ namespace view
 		double wake = 0;
 		Point mouse{ -1, -1 };
 		std::string hovered, pressed, focused;
+		std::vector<std::function<void()>> escapes;
+		Rect topBounds;
+		double dragTime = 0;				// 上次自动滚动的时间
+		bool combining = false;
 		bool braked = false, brakedBefore = false;	// 最近两次按下是否只用来刹车
 		bool focusVisible = false;
 	};

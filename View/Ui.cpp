@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <numbers>
 #ifdef __APPLE__
 #include "GraphicsElement/CoreGraphics/GuiCocoaElement.h"
 #else
@@ -118,6 +119,7 @@ Field::Field(Ui& _ui, Font _font, int _size, bool password)
 	box->GetFocusableComposition()->GetEventReceiver()->lostFocus.AttachLambda([this](GuiGraphicsComposition*, GuiEventArgs&)
 	{
 		SetFieldFocus(ui.container->GetRelatedControlHost()->GetNativeWindow(), false);
+		if (blur) blur();
 	});
 	ui.fields.push_back(this);
 	// 先注册到界面再套用颜色，运行中新建的输入框也要有
@@ -137,13 +139,24 @@ void Field::SetText(const WString& text)
 	ui.Invalidate();
 }
 
+void Field::SelectAll()
+{
+	box->SetCaret(gac::TextPos(0, 0), gac::TextPos(0, box->GetText().Length()));
+}
+
 void Field::Place(const Rect& visible, const Rect& bounds)
 {
 	container->SetVisible(!visible.Empty());
 	container->SetExpectedBounds(ToGac(visible));
 	// 文字行高由字体决定，在框内垂直居中
-	double height = std::ceil(size * 1.3);
-	Rect inner{ bounds.x - visible.x, bounds.Center().y - height / 2 - visible.y, bounds.w, height };
+	double height = std::ceil(size * 1.3), rise = 0;
+	// 有中文时文本框会把整行放低，这里抵消掉，和画布上的文字对齐
+	if (!box->GetPasswordChar() && std::ranges::any_of(std::wstring_view(box->GetText().Buffer()), [](wchar_t c) { return c >= 0x2E80; }))
+	{
+		TextStyle style{ font, size };
+		rise = ui.canvas.Ascent(L"中", style) - ui.canvas.Ascent(L"a", style);
+	}
+	Rect inner{ bounds.x - visible.x, bounds.Center().y - height / 2 - rise - visible.y, bounds.w, height };
 	// 文本框的文字四周固定留 2 像素
 	inner = inner.Inset(-2);
 	box->GetBoundsComposition()->SetExpectedBounds(ToGac(inner));
@@ -221,17 +234,24 @@ void Ui::Attach(Surface& surface)
 		auto bounds = composition->GetGlobalBounds();
 		return Point{ static_cast<double>(arguments.x + bounds.x1), static_cast<double>(arguments.y + bounds.y1) };
 	};
-	auto on = [=, this](GuiMouseEvent& event, void (Ui::*handler)(const Point&))
+	auto on = [=, this](GuiMouseEvent& event, gac::NativeMouseButton button, void (Ui::*handler)(const Point&))
 	{
 		event.AttachLambda([=, this](GuiGraphicsComposition*, GuiMouseEventArgs& arguments)
 		{
-			if (arguments.button == gac::NativeMouseButton::Left) (this->*handler)(point(arguments));
+			if (arguments.button != button) return;
+#ifdef __APPLE__
+			combining = arguments.osSuper;
+#else
+			combining = arguments.ctrl;
+#endif
+			(this->*handler)(point(arguments));
 		});
 	};
 	auto events = composition->GetEventReceiver();
-	on(events->mouseDown, &Ui::MouseDown);
-	on(events->mouseUp, &Ui::MouseUp);
-	on(events->mouseDoubleClick, &Ui::DoubleClick);
+	on(events->mouseDown, gac::NativeMouseButton::Left, &Ui::MouseDown);
+	on(events->mouseUp, gac::NativeMouseButton::Left, &Ui::MouseUp);
+	on(events->mouseDoubleClick, gac::NativeMouseButton::Left, &Ui::DoubleClick);
+	on(events->mouseDown, gac::NativeMouseButton::Right, &Ui::RightMouseDown);
 }
 
 void Ui::SetPalette(const Palette& value)
@@ -265,6 +285,9 @@ void Ui::Layout()
 	wake = INFINITY;
 	regions.clear();
 	scrolls.clear();
+	escapes.clear();
+	drag.ClearTargets();
+	modalScroll = 0;
 	gliding = false;
 	for (auto& [id, transition] : transitions) transition.used = false;
 	for (auto& [id, clock] : clocks) clock.used = false;
@@ -275,9 +298,12 @@ void Ui::Layout()
 		field->id.clear();
 	}
 
-	SetTopBounds({});
+	topBounds = {};
 	base.build();
 	top.build();
+	top.composition->SetVisible(!topBounds.Empty());
+	top.composition->SetExpectedBounds(ToGac(topBounds));
+	ScrollWhileDragging();
 
 	// 不再显示的内容，下次出现时从头开始
 	std::erase_if(transitions, [](auto& item) { return !item.second.used; });
@@ -295,7 +321,7 @@ void Ui::Layout()
 	hovered.clear();
 	for (auto& region : regions)
 	{
-		if (region.click && region.visible.Contains(mouse)) hovered = region.id;
+		if (region.click && !drag.IsActive() && region.visible.Contains(mouse)) hovered = region.id;
 	}
 	auto cursor = hovered.empty() ? gac::INativeCursor::Arrow : gac::INativeCursor::Hand;
 	auto resources = gac::GetCurrentController()->ResourceService();
@@ -315,9 +341,14 @@ void Ui::Draw(Surface& surface, void* context)
 
 void Ui::SetTopBounds(const Rect& bounds)
 {
-	if (drawing) return;
-	top.composition->SetVisible(!bounds.Empty());
-	top.composition->SetExpectedBounds(ToGac(bounds));
+	if (drawing || bounds.Empty()) return;
+	if (topBounds.Empty())
+	{
+		topBounds = bounds;
+		return;
+	}
+	double left = std::min(topBounds.x, bounds.x), y = std::min(topBounds.y, bounds.y);
+	topBounds = { left, y, std::max(topBounds.Right(), bounds.Right()) - left, std::max(topBounds.Bottom(), bounds.Bottom()) - y };
 }
 
 /***********************************************************************
@@ -413,7 +444,13 @@ void Ui::Focus(const std::string& id)
 	{
 		keyboard->SetFocused();
 	}
-	if (region->scroll)
+	Reveal(id);
+}
+
+void Ui::Reveal(const std::string& id)
+{
+	auto region = FindRegion(id);
+	if (region && region->scroll)
 	{
 		double above = region->viewport.y + 8 - region->rect.y, below = region->rect.Bottom() + 8 - region->viewport.Bottom();
 		region->scroll->Jump(region->scroll->GetPosition() + (above > 0 ? -above : std::max(below, 0.0)));
@@ -427,10 +464,51 @@ void Ui::ReleaseFocus()
 	keyboard->SetFocused();
 }
 
+void Ui::OnEscape(std::function<void()> action)
+{
+	if (!drawing && interactive) escapes.push_back(std::move(action));
+}
+
+void Ui::BeginModal()
+{
+	if (drawing) return;
+	for (auto& region : regions) region.focusable = false;
+	escapes.clear();
+	modalScroll = scrolls.size();
+}
+
+void Ui::DropTarget(const std::string& id, const Rect& rect, std::function<void()> drop)
+{
+	if (drawing || !interactive) return;
+	drag.AddTarget(id, clips.empty() ? rect : rect.Intersect(clips.back()), std::move(drop));
+	if (!openScrolls.empty()) scrolls[openScrolls.back()].dropping = true;
+}
+
+void Ui::ScrollWhileDragging()
+{
+	double elapsed = std::min(now - std::exchange(dragTime, now), 50.0);
+	if (!drag.IsActive()) return;
+	for (auto& scroll : scrolls)
+	{
+		if (!scroll.dropping || mouse.x < scroll.viewport.x || mouse.x >= scroll.viewport.Right()) continue;
+		double before = scroll.glide->GetPosition(), speed = Drag::GetScrollSpeed(mouse.y, scroll.viewport.y, scroll.viewport.Bottom());
+		if (speed == 0) continue;
+		scroll.glide->Jump(before + speed * elapsed);
+		// 刚靠近边缘的那一帧时间可能是 0
+		if (elapsed > 0 && scroll.glide->GetPosition() == before) continue;
+		gliding = true;
+		WakeAfter(0);
+	}
+}
+
 void Ui::MouseMove(const Point& p)
 {
 	mouse = p;
-	if (!pressed.empty())
+	if (drag.Move(p))
+	{
+		pressed.clear();
+	}
+	else if (!pressed.empty())
 	{
 		auto region = FindRegion(pressed);
 		if (region && region->drag) region->drag(p);
@@ -457,21 +535,44 @@ void Ui::MouseDown(const Point& p)
 		Invalidate();
 		return;
 	}
+	if (region && region->lift) drag.Press(p, region->lift);
 	if (region && region->field)
 	{
 		// 点在输入框的边上也算点中输入框
 		region->field->box->SetFocused();
 	}
-	else
+	else if (!region || !region->keepFocus)
 	{
 		ReleaseFocus();
+		// 输入框失去焦点时可能重新布局
+		region = FindRegion(pressed);
 		if (region && region->drag) region->drag(p);
 	}
 	Invalidate();
 }
 
+void Ui::RightMouseDown(const Point& p)
+{
+	if (drag.IsActive()) return;
+	mouse = p;
+	focusVisible = false;
+	std::function<void(const Point&)> menu;
+	for (auto& region : regions)
+	{
+		if (region.visible.Contains(p)) menu = region.menu;
+	}
+	ReleaseFocus();
+	if (menu) menu(p);
+	Invalidate();
+}
+
 void Ui::MouseUp(const Point& p)
 {
+	if (drag.Release(p))
+	{
+		Invalidate();
+		return;
+	}
 	auto region = FindRegion(pressed);
 	pressed.clear();
 	if (region && region->visible.Contains(p) && region->click)
@@ -498,9 +599,9 @@ void Ui::DoubleClick(const Point& p)
 Glide* Ui::FindScroll(const Point& p)
 {
 	Glide* glide = nullptr;
-	for (auto& scroll : scrolls)
+	for (size_t i = modalScroll; i < scrolls.size(); i++)
 	{
-		if (scroll.viewport.Contains(p)) glide = scroll.glide;
+		if (scrolls[i].viewport.Contains(p)) glide = scrolls[i].glide;
 	}
 	return glide;
 }
@@ -517,7 +618,15 @@ void Ui::Wheel(const Point& p, double delta)
 
 bool Ui::KeyDown(const gac::NativeWindowKeyInfo& arguments)
 {
+	if (arguments.code == gac::VKEY::KEY_ESCAPE && drag.IsActive())
+	{
+		// 此时可能还按着多选用的 ⌘ 或 Ctrl
+		drag.Cancel();
+		Invalidate();
+		return true;
+	}
 	if (arguments.ctrl || arguments.alt || arguments.osSuper) return false;
+	combining = false;
 	auto region = FindRegion(focused);
 	auto field = region ? region->field : nullptr;
 	switch (arguments.code)
@@ -539,6 +648,17 @@ bool Ui::KeyDown(const gac::NativeWindowKeyInfo& arguments)
 			Focus(order[next]);
 			return true;
 		}
+	case gac::VKEY::KEY_ESCAPE:
+		{
+			auto action = field && field->cancel ? field->cancel : escapes.empty() ? nullptr : escapes.back();
+			if (!action) return false;
+			action();
+		}
+		break;
+	case gac::VKEY::KEY_BACK:
+		if (!field || !field->erase || field->GetText() != L"") return false;
+		field->erase();
+		break;
 	case gac::VKEY::KEY_UP:
 	case gac::VKEY::KEY_DOWN:
 		if (!field || !field->arrow) return false;
@@ -614,7 +734,7 @@ double Ui::BeginScroll(const std::string& id, const Rect& viewport)
 
 void Ui::EndScroll(double bottom)
 {
-	auto& [id, viewport, glide, offset] = scrolls[openScrolls.back()];
+	auto& [id, viewport, glide, offset, dropping] = scrolls[openScrolls.back()];
 	openScrolls.pop_back();
 	PopClip();
 	if (viewport.Empty()) return;
@@ -675,6 +795,37 @@ void Ui::Box(const Rect& rect, double radius, const Color& fill, const Color& bo
 {
 	Box(rect, radius, fill);
 	canvas.Stroke(Path::Round(rect.Inset(0.5), radius - 0.5), border, 1);
+}
+
+void Ui::DashedBorder(const Rect& rect, double radius, const Color& color)
+{
+	constexpr double On = 3, Period = 6, HalfPi = std::numbers::pi / 2;
+	auto r = rect.Inset(0.5);
+	Path path;
+	auto dash = [&](double length, auto&& at)
+	{
+		// 每条边放整数段，两端各留半个空
+		double period = length / std::max(1.0, std::round(length / Period)), gap = (period - On) / 2;
+		for (double s = 0; s < length - 0.01; s += period)
+		{
+			auto a = at(s + gap), b = at(s + gap + On);
+			path.Move(a.x, a.y).Line(b.x, b.y);
+		}
+	};
+	auto corner = [&](double cx, double cy, double from)
+	{
+		dash(radius * HalfPi, [=](double s) { return Point{ cx + std::cos(from + s / radius) * radius, cy + std::sin(from + s / radius) * radius }; });
+	};
+	double w = r.w - radius * 2, h = r.h - radius * 2;
+	dash(w, [&](double s) { return Point{ r.x + radius + s, r.y }; });
+	dash(w, [&](double s) { return Point{ r.x + radius + s, r.Bottom() }; });
+	dash(h, [&](double s) { return Point{ r.x, r.y + radius + s }; });
+	dash(h, [&](double s) { return Point{ r.Right(), r.y + radius + s }; });
+	corner(r.x + radius, r.y + radius, HalfPi * 2);
+	corner(r.Right() - radius, r.y + radius, HalfPi * 3);
+	corner(r.Right() - radius, r.Bottom() - radius, 0);
+	corner(r.x + radius, r.Bottom() - radius, HalfPi);
+	canvas.Stroke(path, color, 1);
 }
 
 void Ui::FocusRing(const std::string& id, const Rect& rect, double radius)

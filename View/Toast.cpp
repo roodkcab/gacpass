@@ -5,7 +5,7 @@
 using namespace vl;
 using namespace view;
 
-void Toast::Show(const WString& _text, double _duration, bool _timed, std::function<void()> _undo)
+int64_t Toast::Show(const WString& _text, double _duration, bool _timed, std::function<void()> _undo)
 {
 	text = _text;
 	duration = _duration;
@@ -14,6 +14,7 @@ void Toast::Show(const WString& _text, double _duration, bool _timed, std::funct
 	start = ui.now;
 	visible = true;
 	ui.Invalidate();
+	return ++serial;
 }
 
 void Toast::Hide()

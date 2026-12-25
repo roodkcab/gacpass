@@ -207,6 +207,11 @@ double Canvas::Measure(const WString& text, const TextStyle& style)
 	return impl->Get(text, style, 1e6).width;
 }
 
+double Canvas::Ascent(const WString& text, const TextStyle& style)
+{
+	return static_cast<double>(pango_layout_get_baseline(impl->Get(text, style, 1e6).layout)) / PANGO_SCALE;
+}
+
 void Canvas::Text(const WString& text, double x, double baseline, const TextStyle& style, double maxWidth)
 {
 	auto& layout = impl->Get(text, style, maxWidth);

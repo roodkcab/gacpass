@@ -9,8 +9,11 @@ namespace view
 	public:
 		Toast(Ui& _ui) : ui(_ui) {}
 
-		void Show(const vl::WString& _text, double _duration, bool _timed, std::function<void()> _undo = {});
+		// 返回这条提示的编号
+		int64_t Show(const vl::WString& _text, double _duration, bool _timed, std::function<void()> _undo = {});
 		void Hide();
+		// 这条提示还没有消失，也没有被别的提示盖掉
+		bool IsShowing(int64_t id) const { return visible && serial == id; }
 		// area 是主面板，提示不超出它
 		void Build(const Rect& area);
 
@@ -20,5 +23,6 @@ namespace view
 		std::function<void()> undo;
 		double start = 0, duration = 0;
 		bool visible = false, timed = false;
+		int64_t serial = 0;
 	};
 }

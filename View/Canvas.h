@@ -108,6 +108,8 @@ namespace view
 		void Stroke(const Path& path, const Paint& paint, double width);
 
 		double Measure(const vl::WString& text, const TextStyle& style);
+		// 从行的顶边到基线。中文字体的上伸部分可能比 Geist 高
+		double Ascent(const vl::WString& text, const TextStyle& style);
 		// 超过 maxWidth 时末尾用省略号
 		void Text(const vl::WString& text, double x, double baseline, const TextStyle& style, double maxWidth = 1e6);
 		// 任意字符之间都可以换行
