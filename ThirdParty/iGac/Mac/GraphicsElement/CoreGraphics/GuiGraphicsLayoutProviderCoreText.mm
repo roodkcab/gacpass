@@ -296,6 +296,8 @@ namespace vl {
                     NSString* text = WStringToNSString(_text);
                     textStorage = [[NSTextStorage alloc] initWithString:text attributes:@{
                         NSParagraphStyleAttributeName: [NSParagraphStyle defaultParagraphStyle],
+                        // 不指定语言时，系统有时会在中文、emoji 和后面的英文之间加 1/8 字宽的间距
+                        (id)kCTLanguageAttributeName: @"en",
                         NSFontAttributeName: defaultFont
                     }];
                     [text release];
