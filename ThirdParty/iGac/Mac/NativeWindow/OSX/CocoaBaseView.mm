@@ -179,7 +179,9 @@
     
     // only send single key event to the generic key handle
     // when we are not composing text with an IME
-    if(!oldHasMarkedText && !hasMarkedText && textToInsert.length <= 1)
+    // 输入法直接给出的字和按键不同时（例如中文标点），以输入法为准
+    if(!oldHasMarkedText && !hasMarkedText &&
+       (textToInsert.length == 0 || (textToInsert.length == 1 && [textToInsert isEqualToString:event.characters])))
         cocoaWindow->HandleEventInternal(event);
     else
     {
@@ -270,6 +272,14 @@
     [[NSTextInputContext currentInputContext] invalidateCharacterCoordinates];
 }
 
+- (void)discardMarkedText
+{
+    if(!hasMarkedText)
+        return;
+    [[self inputContext] discardMarkedText];
+    [self unmarkText];
+}
+
 // NSTextInputClient
 
 - (void)insertText:(id)aString replacementRange:(NSRange)replacementRange
@@ -278,6 +288,8 @@
         textToInsert = [aString string];
     else
         textToInsert = [aString copy];
+    // 上字后输入法不再调用 unmarkText
+    [self unmarkText];
 }
 
 - (void)doCommandBySelector:(SEL)aSelector
@@ -295,6 +307,9 @@
     }
     else
         markedText = aString;
+    // 候选清空
+    if(markedText.length == 0)
+        [self unmarkText];
 }
 
 - (void)unmarkText

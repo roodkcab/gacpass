@@ -25,6 +25,9 @@ namespace vl { namespace presentation { namespace osx { class CocoaWindow; } } }
 
 - (void)updateIMEComposition;
 
+// 丢掉输入法里还没上完的字
+- (void)discardMarkedText;
+
 @end
 
 

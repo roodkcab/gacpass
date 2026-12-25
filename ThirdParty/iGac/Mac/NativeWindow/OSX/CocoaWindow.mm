@@ -736,6 +736,8 @@ namespace vl {
             
             void CocoaWindow::InvokeLostFocus()
             {
+                [(CocoaBaseView*)nsWindow.contentView discardMarkedText];
+
                 for(vint i=0; i<listeners.Count(); ++i)
                 {
                     listeners[i]->LostFocus();
