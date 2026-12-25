@@ -32,7 +32,7 @@ private:
 	bool Update(const std::function<void(Vault&)>& action);
 	// 让等待撤销的操作生效，没写成时返回 false
 	bool Commit();
-	// 先让之前的操作生效，再写库
+	// 先让之前的操作生效，再写库。标签和分组会重新读取，参数可能就引用着旧的内容，action 只能用事先复制好的
 	void Write(const std::function<void(Vault&)>& action);
 	void Defer(Pending::Kind kind, const vl::WString& id, const vl::WString& target, std::vector<std::string> entries, const vl::WString& message);
 	const std::set<std::string>& TagsOf(const std::string& entryId);

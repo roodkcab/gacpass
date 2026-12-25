@@ -716,6 +716,48 @@ TEST(Tag_undo_covers_last_operation)
 	CHECK_EQ(app.Undoable(), "已删除标签「测试」，条目都还在");
 }
 
+TEST(Tag_operations_take_ids_from_the_list)
+{
+	// 前一个操作还在等撤销，这时会重新读取标签和分组；参数直接引用列表里的元素
+	auto tag = [](TagApp& app, const WString& id) -> const gacpass::Tag& { return *std::ranges::find(app.tags->GetTags(), id, &gacpass::Tag::id); };
+	auto group = [](TagApp& app, const WString& id) -> const gacpass::TagGroup& { return *std::ranges::find(app.tags->GetGroups(), id, &gacpass::TagGroup::id); };
+	struct { std::function<void(TagApp&)> action; std::string undoable; std::string after; } const cases[] = {
+		{ [&](TagApp& app) { app.tags->RenameTag(tag(app, app.common).id, L"work"); }, "已合并到「Work」",
+			"全部4 [归属2 Work1:2] [设施1 生产2:1] 没有标签的2" },
+		{ [&](TagApp& app) { app.tags->RemoveTag(tag(app, app.work).id); }, "已删除标签「Work」，条目都还在",
+			"全部4 常用0:1 [归属0] [设施1 生产2:1] 没有标签的2" },
+		{ [&](TagApp& app) { app.tags->RemoveGroup(group(app, app.infra).id); }, "已解散分组，标签都还在",
+			"全部4 常用0:1 生产2:1 [归属2 Work1:2] 没有标签的2" },
+		{ [&](TagApp& app) { app.tags->TagCodes({ app.Find(L"Steam"), app.Find(L"NAS") }, tag(app, app.live).id); }, "已给 2 条加上「生产」",
+			"全部4 常用0:1 [归属2 Work1:2] [设施3 生产2:3] 没有标签的0" },
+		{ [&](TagApp& app) { app.tags->MoveTag(tag(app, app.common).id, group(app, app.infra).id, tag(app, app.live).id); }, "",
+			"全部4 [归属2 Work1:2] [设施2 常用0:1 生产2:1] 没有标签的2" },
+		{ [&](TagApp& app) { app.tags->RenameTag(tag(app, app.live).id, L"线上"); }, "",
+			"全部4 常用0:1 [归属2 Work1:2] [设施1 线上2:1] 没有标签的2" },
+		{ [&](TagApp& app) { app.tags->SetTagColor(tag(app, app.live).id, 7); }, "",
+			"全部4 常用0:1 [归属2 Work1:2] [设施1 生产7:1] 没有标签的2" },
+		{ [&](TagApp& app) { app.tags->SetTagged(app.Find(L"Steam"), tag(app, app.live).id, true); }, "",
+			"全部4 常用0:1 [归属2 Work1:2] [设施2 生产2:2] 没有标签的1" },
+		{ [&](TagApp& app) { app.tags->AddTag(L"新", group(app, app.infra).id); }, "",
+			"全部4 常用0:1 [归属2 Work1:2] [设施1 生产2:1 新3:0] 没有标签的2" },
+		{ [&](TagApp& app) { app.tags->RenameGroup(group(app, app.infra).id, L"机房"); }, "",
+			"全部4 常用0:1 [归属2 Work1:2] [机房1 生产2:1] 没有标签的2" },
+		{ [&](TagApp& app) { app.tags->MoveGroup(group(app, app.infra).id, true); }, "",
+			"全部4 常用0:1 [设施1 生产2:1] [归属2 Work1:2] 没有标签的2" },
+	};
+	for (auto& item : cases)
+	{
+		TagApp app;
+		app.tags->RemoveTag(tag(app, app.test).id);
+		item.action(app);
+		CHECK_EQ(ToUtf8(app.tags->GetError()), "");
+		CHECK_EQ(app.Undoable(), item.undoable);
+		CHECK_EQ(app.Sidebar(), item.after);
+		app.Wait(7);
+		CHECK_EQ(app.Sidebar(), item.after);
+	}
+}
+
 TEST(Tag_undo_meets_other_device)
 {
 	// 等着撤销时，另一台设备删除了相关的标签

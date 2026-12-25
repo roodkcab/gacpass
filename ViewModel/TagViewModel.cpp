@@ -290,8 +290,9 @@ void TagViewModel::Write(const std::function<void(Vault&)>& action)
 
 void TagViewModel::Defer(Pending::Kind kind, const WString& id, const WString& target, std::vector<std::string> entries, const WString& message)
 {
+	Pending next{ kind, ToUtf8(id), ToUtf8(target), std::move(entries), message, session->Now() };
 	// 锁定时 Write 报错，不会留下等待的操作
-	Write([&](Vault&) { pending = { kind, ToUtf8(id), ToUtf8(target), std::move(entries), message, session->Now() }; });
+	Write([&](Vault&) { pending = std::move(next); });
 }
 
 void TagViewModel::CheckTime()
@@ -345,7 +346,7 @@ WString TagViewModel::AddTag(const WString& value, const WString& group)
 	int64_t color = 0;
 	while (color < TagColorCount - 1 && std::ranges::contains(tags, static_cast<vint>(color), &gacpass::Tag::color)) color++;
 	std::string id;
-	Write([&](Vault& vault) { id = vault.AddTag(ToUtf8(name), color, ToUtf8(group)); });
+	Write([&, group = ToUtf8(group)](Vault& vault) { id = vault.AddTag(ToUtf8(name), color, group); });
 	return FromUtf8(id);
 }
 
@@ -359,17 +360,17 @@ void TagViewModel::RenameTag(const WString& id, const WString& value)
 		Defer(Pending::Kind::MergeTag, id, same->id, {}, L"已合并到「" + same->name + L"」");
 		return;
 	}
-	if (tag->name != name) Write([&](Vault& vault) { vault.RenameTag(ToUtf8(id), ToUtf8(name)); });
+	if (tag->name != name) Write([&, id = ToUtf8(id)](Vault& vault) { vault.RenameTag(id, ToUtf8(name)); });
 }
 
 void TagViewModel::SetTagColor(const WString& id, vint color)
 {
-	Write([&](Vault& vault) { vault.SetTagColor(ToUtf8(id), color); });
+	Write([id = ToUtf8(id), color](Vault& vault) { vault.SetTagColor(id, color); });
 }
 
 void TagViewModel::MoveTag(const WString& id, const WString& group, const WString& before)
 {
-	Write([&](Vault& vault) { vault.MoveTag(ToUtf8(id), ToUtf8(group), ToUtf8(before)); });
+	Write([id = ToUtf8(id), group = ToUtf8(group), before = ToUtf8(before)](Vault& vault) { vault.MoveTag(id, group, before); });
 }
 
 void TagViewModel::RemoveTag(const WString& id)
@@ -379,7 +380,7 @@ void TagViewModel::RemoveTag(const WString& id)
 
 void TagViewModel::SetTagged(Ptr<gacpass::ICode> code, const WString& id, bool tagged)
 {
-	Write([&](Vault& vault) { vault.SetTagged({ ToUtf8(code->GetId()) }, ToUtf8(id), tagged); });
+	Write([&, id = ToUtf8(id)](Vault& vault) { vault.SetTagged({ ToUtf8(code->GetId()) }, id, tagged); });
 }
 
 void TagViewModel::TagCodes(const std::vector<Ptr<gacpass::ICode>>& codes, const WString& id)
@@ -409,7 +410,7 @@ void TagViewModel::RenameGroup(const WString& id, const WString& value)
 	auto name = Trim(value);
 	auto group = std::ranges::find(groups, id, &gacpass::TagGroup::id);
 	if (name == L"" || group == groups.end() || group->name == name) return;
-	Write([&](Vault& vault) { vault.RenameGroup(ToUtf8(id), ToUtf8(name)); });
+	Write([&, id = ToUtf8(id)](Vault& vault) { vault.RenameGroup(id, ToUtf8(name)); });
 }
 
 void TagViewModel::MoveGroup(const WString& id, bool up)
@@ -419,7 +420,7 @@ void TagViewModel::MoveGroup(const WString& id, bool up)
 	if (index == count || index == (up ? 0 : count - 1)) return;
 	auto next = up ? index - 1 : index + 2;
 	auto before = next < count ? groups[next].id : WString(L"");
-	Write([&](Vault& vault) { vault.MoveGroup(ToUtf8(id), ToUtf8(before)); });
+	Write([&, id = ToUtf8(id)](Vault& vault) { vault.MoveGroup(id, ToUtf8(before)); });
 }
 
 void TagViewModel::SetCollapsed(const WString& id, bool collapsed)
