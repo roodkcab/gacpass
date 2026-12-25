@@ -7,13 +7,6 @@
 // 界面与 ViewModel 之间的接口
 namespace gacpass
 {
-	enum class HostType : vl::vint
-	{
-		Website = 0,
-		Server = 1,
-		Database = 2,
-	};
-
 	template<typename T>
 	class Interface : public virtual vl::reflection::IDescriptable, public vl::reflection::Description<T>
 	{
@@ -25,8 +18,6 @@ namespace gacpass
 	{
 	public:
 		virtual vl::WString GetId() = 0;
-		virtual HostType GetType() = 0;
-		virtual void SetType(HostType value) = 0;
 		virtual vl::WString GetContent() = 0;
 		virtual void SetContent(const vl::WString& value) = 0;
 		virtual void Update(vl::Ptr<IReference> reference) = 0;
@@ -169,21 +160,16 @@ namespace gacpass
 	class ICodeBookViewModel : public Interface<ICodeBookViewModel>
 	{
 	public:
-		using Filter = vl::Nullable<HostType>;		// 空表示全部
-
 		vl::Event<void()> SearchChanged;
 		vl::Event<void()> SelectedCodeChanged;
 		vl::Event<void()> ErrorChanged;
 		vl::Event<void()> SyncStatusChanged;
 
-		// 符合搜索和分类的条目，元素是 ICode
+		// 符合搜索和标签筛选的条目，元素是 ICode
 		virtual vl::Ptr<ObservableList> GetCodes() = 0;
-		virtual vl::vint GetCount(Filter type) = 0;
 		// 用空白分开的各个词要同时满足，不分大小写：# 开头的在标签名里查找，其余在名称、用户名、网址里查找
 		virtual vl::WString GetSearch() = 0;
 		virtual void SetSearch(const vl::WString& value) = 0;
-		virtual Filter GetFilter() = 0;
-		virtual void SetFilter(Filter value) = 0;
 		// 选中项不在列表里时自动改选第一项
 		virtual vl::Ptr<ICode> GetSelectedCode() = 0;
 		virtual void SetSelectedCode(vl::Ptr<ICode> value) = 0;

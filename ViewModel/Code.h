@@ -6,7 +6,7 @@ class CodeReference : public vl::Object, public virtual gacpass::IReference
 {
 private:
 	vl::WString id;
-	gacpass::HostType type = gacpass::HostType::Website;
+	int64_t type = 0;		// 旧版的分类，不再使用，原样存回去
 	vl::WString content;
 
 public:
@@ -15,8 +15,6 @@ public:
 	Reference ToReference();
 
 	vl::WString GetId()override;
-	gacpass::HostType GetType()override;
-	void SetType(gacpass::HostType value)override;
 	vl::WString GetContent()override;
 	void SetContent(const vl::WString& value)override;
 	void Update(vl::Ptr<gacpass::IReference> reference)override;

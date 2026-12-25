@@ -13,29 +13,19 @@ CodeReference
 
 CodeReference::CodeReference(const Reference& reference)
 	: id(FromUtf8(reference.id))
-	, type(static_cast<gacpass::HostType>(reference.type))
+	, type(reference.type)
 	, content(FromUtf8(reference.content))
 {
 }
 
 Reference CodeReference::ToReference()
 {
-	return { ToUtf8(id), static_cast<int64_t>(type), ToUtf8(content) };
+	return { ToUtf8(id), type, ToUtf8(content) };
 }
 
 WString CodeReference::GetId()
 {
 	return id;
-}
-
-gacpass::HostType CodeReference::GetType()
-{
-	return type;
-}
-
-void CodeReference::SetType(gacpass::HostType value)
-{
-	type = value;
 }
 
 WString CodeReference::GetContent()
@@ -51,7 +41,7 @@ void CodeReference::SetContent(const WString& value)
 void CodeReference::Update(Ptr<gacpass::IReference> reference)
 {
 	id = reference->GetId();
-	type = reference->GetType();
+	type = reference.Cast<CodeReference>()->type;
 	content = reference->GetContent();
 }
 

@@ -51,7 +51,6 @@ namespace
 			edit->GetCode()->SetPassword(L"密码🔑");
 			edit->GetCode()->AddReference();
 			auto reference = GetLazyList<Ptr<gacpass::IReference>>(edit->GetCode()->GetReferences()).First();
-			reference->SetType(gacpass::HostType::Database);
 			reference->SetContent(website);
 			codeBook->AddCode(edit->GetCode());
 		}
@@ -104,7 +103,6 @@ TEST(Add_edit_remove_search)
 	edit->GetCode()->Update(app.Find(L"乙"));
 	edit->GetCode()->SetTitle(L"乙2");
 	auto reference = GetLazyList<Ptr<gacpass::IReference>>(edit->GetCode()->GetReferences()).First();
-	CHECK_EQ(static_cast<int>(reference->GetType()), static_cast<int>(gacpass::HostType::Database));
 	edit->GetCode()->RemoveReference(reference);
 	edit->GetCode()->AddReference();
 	GetLazyList<Ptr<gacpass::IReference>>(edit->GetCode()->GetReferences()).First()->SetContent(L"server.example.net");
@@ -238,28 +236,25 @@ TEST(Google_code_refreshes_every_period)
 	CHECK_EQ(updates, "1,1,");
 }
 
-TEST(Search_and_filter)
+TEST(Search)
 {
 	App app;
 	app.Register(L"Master-1");
 	app.Login(L"Master-1");
-	auto add = [&](const wchar_t* title, const wchar_t* username, const wchar_t* website, gacpass::HostType type)
+	auto add = [&](const wchar_t* title, const wchar_t* username, const wchar_t* website)
 	{
 		auto edit = app.codeBook->CreateEditCodeViewModel();
 		edit->GetCode()->SetTitle(title);
 		edit->GetCode()->SetUsername(username);
 		edit->GetCode()->AddReference();
 		auto reference = GetLazyList<Ptr<gacpass::IReference>>(edit->GetCode()->GetReferences()).First();
-		reference->SetType(type);
 		reference->SetContent(website);
 		app.codeBook->AddCode(edit->GetCode());
 		CHECK_EQ(app.codeBook->GetSelectedCode()->GetTitle() == title, true);
 	};
-	add(L"a", L"Lin", L"mail.example.com", gacpass::HostType::Website);
-	add(L"b", L"root", L"203.0.113.24", gacpass::HostType::Server);
-	add(L"c", L"LINDA", L"db.example.net", gacpass::HostType::Database);
-	CHECK_EQ(app.codeBook->GetCount({}), 3);
-	CHECK_EQ(app.codeBook->GetCount({ gacpass::HostType::Server }), 1);
+	add(L"a", L"Lin", L"mail.example.com");
+	add(L"b", L"root", L"203.0.113.24");
+	add(L"c", L"LINDA", L"db.example.net");
 
 	auto search = [&](const wchar_t* text)
 	{
@@ -273,13 +268,13 @@ TEST(Search_and_filter)
 	CHECK_EQ(app.codeBook->GetSelectedCode().Obj() == nullptr, true);
 	CHECK_EQ(search(L""), "a,b,c,");
 
+	// 选中的条目被筛掉后改选剩下的第一项
 	app.codeBook->SetSelectedCode(app.Find(L"a"));
-	app.codeBook->SetFilter({ gacpass::HostType::Database });
-	CHECK_EQ(app.Titles(), "c,");
+	CHECK_EQ(search(L"example.net"), "c,");
 	CHECK_EQ(ToUtf8(app.codeBook->GetSelectedCode()->GetTitle()), "c");
 }
 
-TEST(Unknown_type_is_website)
+TEST(Stored_type_is_kept)
 {
 	App app;
 	app.Register(L"Master-1");
@@ -287,29 +282,22 @@ TEST(Unknown_type_is_website)
 	app.Add(L"a", L"a.example.com");
 	auto stored = [&] { return app.session->GetVault().List()[0].references[0]; };
 	auto id = stored().id;
+	CHECK_EQ(stored().type, 0);
 	auto edit = [&](const std::function<void(Ptr<gacpass::ICode>, Ptr<gacpass::IReference>)>& change)
 	{
 		auto editing = app.codeBook->CreateEditCodeViewModel();
 		editing->GetCode()->Update(app.Find(L"a"));
 		auto reference = GetLazyList<Ptr<gacpass::IReference>>(editing->GetCode()->GetReferences()).First();
-		CHECK_EQ(static_cast<int64_t>(reference->GetType()), 0);
 		change(editing->GetCode(), reference);
 		app.codeBook->UpdateCode(editing->GetCode());
 		CHECK_EQ(ToUtf8(app.codeBook->GetError()), "");
 	};
-	for (int64_t type : { -1, 3, 1000000 })
+	for (int64_t type : { -1, 1, 2, 3, 1000000 })
 	{
 		// 来自另一台设备
 		app.session->GetVault().Merge({ { RecordKind::Reference, id, "type", std::to_string(type), app.session->GetVault().VersionsSince({}).back().hlc + 1, "other" } });
 		app.session->DataChanged();
 		CHECK_EQ(stored().type, type);
-		CHECK_EQ(app.codeBook->GetCount({ gacpass::HostType::Website }), 1);
-		CHECK_EQ(app.codeBook->GetCount({ gacpass::HostType::Server }), 0);
-		CHECK_EQ(app.codeBook->GetCount({ gacpass::HostType::Database }), 0);
-		app.codeBook->SetFilter({ gacpass::HostType::Website });
-		CHECK_EQ(app.Titles(), "a,");
-		app.codeBook->SetFilter({});
-
 		auto content = "x" + std::to_string(type) + ".example.com";
 		edit([&](auto code, auto reference)
 		{
@@ -319,9 +307,6 @@ TEST(Unknown_type_is_website)
 		CHECK_EQ(stored().content, content);
 		CHECK_EQ(stored().type, type);
 	}
-	edit([](auto, auto reference) { reference->SetType(gacpass::HostType::Database); });
-	CHECK_EQ(stored().type, 2);
-	CHECK_EQ(app.codeBook->GetCount({ gacpass::HostType::Database }), 1);
 }
 
 TEST(Clipboard_is_cleared)
@@ -378,7 +363,7 @@ TEST(Remove_can_be_undone)
 	app.codeBook->SetSelectedCode(app.Find(L"b"));
 	app.codeBook->RemoveCode(app.Find(L"b"));
 	CHECK_EQ(app.Titles(), "a,c,");
-	CHECK_EQ(app.codeBook->GetCount({}), 2);
+	CHECK_EQ(app.tags->GetTotalCount(), 2);
 	CHECK_EQ(ToUtf8(app.codeBook->GetSelectedCode()->GetTitle()), "c");
 	now += 6;
 	app.viewModel->CheckTime();

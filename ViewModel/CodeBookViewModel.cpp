@@ -68,11 +68,9 @@ void CodeBookViewModel::LoadEntries()
 bool CodeBookViewModel::IsVisible(const Entry& entry, const std::vector<WString>& words)
 {
 	if (removal && removal->id == entry.id) return false;
-	auto& references = entry.references;
-	if (filter && std::ranges::none_of(references, [&](auto& r) { return r.type == static_cast<int64_t>(filter.Value()); })) return false;
 	if (!tags->IsVisible(entry.id)) return false;
 	auto content = entry.title + '\n' + entry.username;
-	for (auto& reference : references) content += '\n' + reference.content;
+	for (auto& reference : entry.references) content += '\n' + reference.content;
 	auto text = wlower(FromUtf8(content));
 	return std::ranges::all_of(words, [&](const WString& word)
 	{
@@ -82,14 +80,6 @@ bool CodeBookViewModel::IsVisible(const Entry& entry, const std::vector<WString>
 
 void CodeBookViewModel::UpdateCodes()
 {
-	// 载入和保存后，条目里都可能有同步或旧库带来的未知类型，界面上当作网站。保存时只写改过的部分，库里的原值不变
-	for (auto& entry : entries)
-	{
-		for (auto& reference : entry.references)
-		{
-			if (reference.type < 0 || reference.type > static_cast<int64_t>(gacpass::HostType::Database)) reference.type = 0;
-		}
-	}
 	auto words = SplitWords(wlower(search));
 	vint count = 0;
 	for (auto& entry : entries)
@@ -131,7 +121,6 @@ void CodeBookViewModel::SelectId(const WString& id)
 
 void CodeBookViewModel::ClearSearch()
 {
-	filter = Filter();
 	search = L"";
 	tags->ShowAll();
 	SearchChanged();
@@ -196,26 +185,6 @@ void CodeBookViewModel::SetSearch(const WString& value)
 	search = value;
 	SearchChanged();
 	UpdateCodes();
-}
-
-gacpass::ICodeBookViewModel::Filter CodeBookViewModel::GetFilter()
-{
-	return filter;
-}
-
-void CodeBookViewModel::SetFilter(Filter value)
-{
-	filter = value;
-	UpdateCodes();
-}
-
-vint CodeBookViewModel::GetCount(Filter type)
-{
-	return std::ranges::count_if(entries, [&](const Entry& entry)
-	{
-		if (removal && removal->id == entry.id) return false;
-		return !type || std::ranges::any_of(entry.references, [&](auto& r) { return r.type == static_cast<int64_t>(type.Value()); });
-	});
 }
 
 std::vector<gacpass::Change> CodeBookViewModel::GetHistory(Ptr<gacpass::ICode> code)

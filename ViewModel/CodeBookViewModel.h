@@ -20,7 +20,6 @@ private:
 	vl::collections::ObservableList<vl::Ptr<gacpass::ICode>> codes;
 	vl::Ptr<gacpass::ICode> selectedCode;
 	vl::WString search;
-	Filter filter;
 	std::optional<Removal> removal;	// 等待撤销的删除
 	vl::WString error;
 	int64_t totpStep = 0;
@@ -29,7 +28,7 @@ private:
 	void LoadEntries();
 	// words 是小写的搜索词
 	bool IsVisible(const Entry& entry, const std::vector<vl::WString>& words);
-	// 按搜索、分类和标签更新列表，留下的条目还是原来的对象
+	// 按搜索和标签更新列表，留下的条目还是原来的对象
 	void UpdateCodes();
 	void SelectId(const vl::WString& id);
 	void ClearSearch();
@@ -47,13 +46,10 @@ public:
 	void CheckTime();
 
 	vl::Ptr<vl::reflection::description::IValueObservableList> GetCodes()override;
-	vl::vint GetCount(Filter type)override;
 	vl::Ptr<gacpass::ICode> GetSelectedCode()override;
 	void SetSelectedCode(vl::Ptr<gacpass::ICode> value)override;
 	vl::WString GetSearch()override;
 	void SetSearch(const vl::WString& value)override;
-	Filter GetFilter()override;
-	void SetFilter(Filter value)override;
 	std::vector<gacpass::Change> GetHistory(vl::Ptr<gacpass::ICode> code)override;
 	vl::WString GetError()override;
 	vl::WString GetSyncStatus()override;

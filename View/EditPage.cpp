@@ -11,7 +11,6 @@ using namespace view;
 namespace
 {
 	constexpr double GeneratorHeight = 208;
-	constexpr const wchar_t* TypeNames[] = { L"网站", L"服务器", L"数据库" };
 
 	WString Filter(const WString& text, bool everywhere)
 	{
@@ -56,7 +55,6 @@ void EditPage::Open(Ptr<gacpass::ICode> code)
 	isNew = !code;
 	open = true;
 	titleMissing = false;
-	selecting = -1;
 	auto target = edit->GetCode();
 	if (code) target->Update(code); else target->AddReference();
 	title.Load(target->GetTitle());
@@ -74,7 +72,6 @@ void EditPage::Close()
 {
 	if (!open) return;
 	open = false;
-	selecting = -1;
 	ui.ReleaseFocus();
 	ui.Invalidate();
 }
@@ -82,7 +79,6 @@ void EditPage::Close()
 void EditPage::Clear()
 {
 	open = false;
-	selecting = -1;
 	generating = false;
 	edit = nullptr;
 	references.clear();
@@ -97,7 +93,7 @@ void EditPage::AddReference(Ptr<gacpass::IReference> reference)
 	auto input = std::ranges::find_if_not(contents, used);
 	if (input == contents.end()) input = contents.insert(contents.end(), std::make_unique<Input>(ui, Font::Regular, 15));
 	(*input)->Load(reference->GetContent());
-	references.push_back({ reference, reference->GetType(), input->get() });
+	references.push_back({ reference, input->get() });
 }
 
 void EditPage::Save()
@@ -114,12 +110,11 @@ void EditPage::Save()
 	if (username.IsChanged()) code->SetUsername(Trim(username.field.GetText()));
 	if (password.IsChanged()) code->SetPassword(password.field.GetText());
 	if (key.IsChanged()) code->SetGoogleKey(Filter(key.field.GetText(), true));
-	for (auto& [reference, type, input] : references)
+	for (auto& [reference, input] : references)
 	{
 		auto content = Trim(input->field.GetText());
 		if (content == L"") code->RemoveReference(reference);
 		if (input->IsChanged()) reference->SetContent(content);
-		reference->SetType(type);
 	}
 	if (isNew) viewModel->AddCode(code); else viewModel->UpdateCode(code);
 	// 出错时留在页面上，错误由主窗口提示
@@ -218,20 +213,9 @@ double EditPage::BuildReferences(double x, double y, double width)
 	for (size_t i = 0; i < references.size(); i++)
 	{
 		auto id = "edit.reference" + std::to_string(i);
-		Rect box{ x, y, 100, 46 };
-		ui.Hit(id + ".type", box, [this, i, box]
-		{
-			selecting = static_cast<int>(i);
-			selectBox = box;
-		});
-		ui.Box(box, radius::Input, p.field, p.line);
-		ui.Text(TypeNames[static_cast<vint>(references[i].type)], box.x + 11, y, 46, { Font::Regular, 14, p.ink });
-		DrawIcon(ui.canvas, Icon::Chevron, box.Right() - 28, y + 13, p.sub, p.field);
-		ui.FocusRing(id + ".type", box, radius::Input);
-
 		InputStyle style;
 		style.placeholder = L"example.com";
-		ui.Input(id, references[i].input->field, { x + 108, y, width - 108 - 52, 46 }, style);
+		ui.Input(id, references[i].input->field, { x, y, width - 52, 46 }, style);
 		ui.IconButton(id + ".remove", x + width - 44, y + 1, Icon::Minus, p.panel, [this, i]
 		{
 			edit->GetCode()->RemoveReference(references[i].reference);
@@ -315,30 +299,4 @@ void EditPage::Slider(const std::string& id, const WString& label, const Rect& r
 	ui.Box({ left, y - 2, x - left, 4 }, 2, p.accent);
 	ui.canvas.Fill(Path::Circle(x, y, 8), p.accent);
 	ui.FocusRing(id, { x - 8, y - 8, 16, 16 }, 8);
-}
-
-void EditPage::BuildTop()
-{
-	if (selecting < 0) return;
-	auto& p = *ui.palette;
-	ui.SetTopBounds(ui.window);
-	ui.Hit("select", ui.window, [this] { selecting = -1; }).focusable = false;
-	Rect list{ selectBox.x, selectBox.Bottom() + 4, 132, 3 * 40 + 8 };
-	if (list.Bottom() > ui.window.h - 16) list.y = selectBox.y - 4 - list.h;
-	ui.Box(list, radius::Input, p.card, p.line);
-	for (int i = 0; i < 3; i++)
-	{
-		auto id = "select." + std::to_string(i);
-		Rect item{ list.x + 4, list.y + 4 + i * 40, list.w - 8, 40 };
-		ui.Hit(id, item, [this, i]
-		{
-			references[selecting].type = static_cast<gacpass::HostType>(i);
-			selecting = -1;
-		});
-		if (ui.IsHovered(id)) ui.Box(item, 7, p.hover);
-		bool current = static_cast<int>(references[selecting].type) == i;
-		ui.Text(TypeNames[i], item.x + 10, item.y, 40, { current ? Font::Medium : Font::Regular, 14, p.ink });
-		if (current) DrawCheck(ui.canvas, { { item.Right() - 26, item.y + 20 }, { item.Right() - 22, item.y + 24 }, { item.Right() - 13, item.y + 15 } }, 1, p.accent, 1.8);
-		ui.FocusRing(id, item, 7);
-	}
 }

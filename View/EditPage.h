@@ -21,8 +21,6 @@ namespace view
 		// 滑到哪里了，返回页面左边界的 x 坐标
 		double GetLeft(const Rect& area);
 		void Build(const Rect& area);
-		// 展开的下拉列表，画在输入框上面
-		void BuildTop();
 
 	private:
 		// 只写回改过的内容，输入框显示不了的字符不会因此丢掉
@@ -39,7 +37,6 @@ namespace view
 		struct Reference
 		{
 			vl::Ptr<gacpass::IReference> reference;
-			gacpass::HostType type;
 			Input* input;
 		};
 
@@ -64,8 +61,5 @@ namespace view
 		vl::vint length = 20, special = 3;
 		vl::WString generated;
 		int64_t rolls = 0;
-
-		int selecting = -1;		// 正在选类型的网址
-		Rect selectBox;
 	};
 }
