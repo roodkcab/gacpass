@@ -1,6 +1,7 @@
 #pragma once
 #include "GacPass.h"
 #include "Sync/SyncEngine.h"
+#include "bridge/BridgeServer.h"
 #include <exception>
 #include <functional>
 
@@ -20,6 +21,9 @@ public:
 	// 未解锁时抛出 VaultError
 	Vault& GetVault();
 	SyncEngine& GetSync();
+	BridgeServer& GetBrowser();
+	void PollBrowser();
+	bool IsIdle() const;
 
 	// 密钥派生要几百毫秒，放在后台做。work 抛出的异常交给 done，没有异常时是空的
 	void Run(std::function<void()> work, std::function<void(std::exception_ptr)> done);
@@ -45,6 +49,7 @@ public:
 	// 同步改动了条目
 	vl::Event<void()> DataChanged;
 	vl::Event<void()> SyncChanged;
+	vl::Event<void()> BrowserChanged;
 
 private:
 	std::filesystem::path dir;
@@ -52,6 +57,7 @@ private:
 	Background background;
 	std::unique_ptr<Vault> vault;
 	std::unique_ptr<SyncEngine> sync;	// 与 vault 同时存在
+	std::unique_ptr<BridgeServer> browser;
 	int64_t autoLockSeconds = 0;
 	int64_t lastActivity = 0;
 };

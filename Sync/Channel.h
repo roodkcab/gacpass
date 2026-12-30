@@ -1,5 +1,5 @@
 #pragma once
-#include "Wire.h"
+#include "Message.h"
 #include <functional>
 #include <memory>
 #include <openssl/ssl.h>
@@ -26,8 +26,8 @@ std::string Sha256(std::string_view data);
 // 证书的 SHA-256（十六进制），用作设备的标识
 std::string Fingerprint(std::string_view certificate);
 
-// 同一个端口上用 ALPN 区分两种用途
-enum class Purpose { Sync, Pair };
+// 用 ALPN 分开设备和浏览器的配对、业务连接
+enum class Purpose { Sync, Pair, Browser, BrowserPair };
 
 class Channel;
 

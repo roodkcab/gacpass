@@ -1,106 +1,270 @@
 #include "BridgeServer.h"
-#include "BridgeSocket.h"
+#include "BrowserProtocol.h"
+#include <algorithm>
 #include <cerrno>
-#include <cstring>
 #include <fcntl.h>
-#include <sys/socket.h>
-#include <sys/stat.h>
+#include <iostream>
 #include <system_error>
 #include <unistd.h>
 
 namespace
 {
-	constexpr size_t MaxConnections = 16;
-	constexpr auto ConnectionTimeout = std::chrono::seconds(5);
+	constexpr int MaxConnections = 16;
+	constexpr int ConnectionTimeout = 5;
+	constexpr auto Scope = Vault::Scope::Browser;
+}
 
-#ifdef __APPLE__
-	constexpr int SendFlags = MSG_DONTWAIT;
-#else
-	constexpr int SendFlags = MSG_DONTWAIT | MSG_NOSIGNAL;
-#endif
-
-	bool WouldBlock()
+BridgeServer::BridgeServer(Vault& _vault, Clock _clock, Handler _handler)
+	: vault(_vault)
+	, clock(_clock)
+	, handler(std::move(_handler))
+{
+	try
 	{
-		return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR;
+		auto settings = vault.GetLocalSettings(Scope);
+		if (settings.empty())
+		{
+			auto identity = GenerateIdentity();
+			settings = { { "key", identity.key }, { "certificate", identity.certificate } };
+			vault.SetLocalSettings(Scope, settings);
+		}
+		certificate = settings.at("certificate");
+		for (auto& [key, value] : settings)
+		{
+			if (key.starts_with("peer:") && key == "peer:" + Fingerprint(value))
+			{
+				peers.emplace(key.substr(5), value);
+				status.browsers.push_back(key.substr(5));
+			}
+		}
+		context = std::make_unique<TlsContext>(Identity{ settings.at("key"), certificate }, TlsContext::Policy{
+			[this](Purpose purpose)
+			{
+				return purpose == Purpose::Browser || (purpose == Purpose::BrowserPair && status.pairing && !pairing);
+			},
+			[this](const Channel& channel)
+			{
+				auto& cert = channel.GetPeerCertificate();
+				if (channel.GetPurpose() == Purpose::BrowserPair) return status.pairing && !pairing && cert != certificate;
+				auto peer = peers.find(Fingerprint(cert));
+				return channel.GetPurpose() == Purpose::Browser && peer != peers.end() && peer->second == cert;
+			} });
+		Listen();
+	}
+	catch (const std::exception& error)
+	{
+		std::cerr << "The browser extension is unavailable: " << error.what() << "\n";
+		status.message = "无法启动浏览器连接，请检查本机端口和保险库。";
 	}
 }
 
-BridgeServer::BridgeServer(const std::filesystem::path& dataDir, Handler _handler)
-	: path(BridgeSocketPath(dataDir))
-	, handler(std::move(_handler))
+void BridgeServer::Listen()
 {
-	auto address = BridgeSocketAddress(path);
-	std::filesystem::remove(path);
-	listener = OpenBridgeSocket();
-	// 目录权限是 700，bind 与 chmod 之间其他用户也连不上
-	if (bind(listener, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0
-		|| chmod(path.c_str(), 0600) != 0
-		|| fcntl(listener, F_SETFL, O_NONBLOCK) != 0
-		|| listen(listener, MaxConnections) != 0)
+	for (auto port : BrowserPorts)
 	{
+		auto address = BrowserAddress(port);
+		int fd = socket(AF_INET, SOCK_STREAM, 0);
+		int on = 1;
+		if (fd >= 0 && fcntl(fd, F_SETFD, FD_CLOEXEC) == 0 && fcntl(fd, F_SETFL, O_NONBLOCK) == 0
+			&& setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on)) == 0
+			&& bind(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0 && listen(fd, MaxConnections) == 0)
+		{
+			listener = fd;
+			status.listening = true;
+			return;
+		}
 		int error = errno;
-		close(listener);
-		throw std::system_error(error, std::generic_category(), "Cannot listen on " + path.string());
+		if (fd >= 0) close(fd);
+		if (error != EADDRINUSE) throw std::system_error(error, std::generic_category(), "Browser listener");
 	}
+	status.message = "本机端口 21848–21851 均被占用。请释放一个端口后重新解锁。";
+	std::cerr << "The browser extension is unavailable: all browser ports are in use.\n";
 }
 
 BridgeServer::~BridgeServer()
 {
-	for (auto& connection : connections) close(connection.fd);
-	close(listener);
-	unlink(path.c_str());
+	if (listener >= 0) close(listener);
 }
 
-void BridgeServer::Poll()
+void BridgeServer::Begin()
 {
-	Accept();
-	std::erase_if(connections, [this](Connection& connection)
+	if (!status.listening || status.pairing) return;
+	deadline = clock() + BrowserPairTimeout;
+	status.pairing = true;
+	status.message = "请在浏览器插件里点“配对”。";
+	changed = true;
+}
+
+void BridgeServer::End(const std::string& message)
+{
+	status.pairing = status.confirmedByBrowser = false;
+	status.code.clear();
+	status.message = message;
+	exchange = {};
+	pairing = nullptr;
+	changed = true;
+}
+
+void BridgeServer::Cancel()
+{
+	if (!status.pairing) return;
+	std::erase_if(connections, [](auto& c) { return c.channel->GetPurpose() == Purpose::BrowserPair; });
+	End("配对已取消。");
+}
+
+void BridgeServer::Confirm()
+{
+	if (!status.confirmedByBrowser) return;
+	if (clock() >= deadline)
 	{
-		if (Advance(connection)) return false;
-		close(connection.fd);
-		return true;
-	});
+		Cancel();
+		status.message = "配对已超时。";
+		return;
+	}
+	// 下一次 Poll 先检查对端是否已经断开，再保存。
+	pairing->stage = Stage::Waiting;
 }
 
-void BridgeServer::Accept()
+void BridgeServer::Remove(const std::string& id)
 {
-	while (connections.size() < MaxConnections)
+	auto peer = peers.find(id);
+	if (peer == peers.end()) return;
+	try
+	{
+		vault.SetLocalSettings(Scope, { { "peer:" + id, "" } });
+		std::erase_if(connections, [&](auto& c) { return c.channel->GetPeerCertificate() == peer->second; });
+		peers.erase(peer);
+		std::erase(status.browsers, id);
+		if (status.pairing) Cancel();
+		status.message = "浏览器已移除。";
+	}
+	catch (const std::exception& e)
+	{
+		std::cerr << "Cannot remove browser: " << e.what() << "\n";
+		status.message = "无法移除浏览器，请重试。";
+	}
+	changed = true;
+}
+
+void BridgeServer::Accept(int64_t now)
+{
+	for (int i = 0; i < MaxConnections; i++)
 	{
 		int fd = accept(listener, nullptr, nullptr);
-		if (fd == -1) return;
-		if (!IsPeerCurrentUser(fd))
+		if (fd == -1)
 		{
-			close(fd);
-			continue;
+			if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
+				std::cerr << "Cannot accept browser connection: " << std::generic_category().message(errno) << "\n";
+			return;
 		}
-		fcntl(fd, F_SETFD, FD_CLOEXEC);
-		connections.push_back({ fd, std::chrono::steady_clock::now() + ConnectionTimeout, {}, {} });
+		// 半截握手不能占满所有名额。只替换最早的未认证连接。
+		if (connections.size() >= MaxConnections)
+		{
+			auto old = std::ranges::find(connections, Stage::Opening, &Connection::stage);
+			if (old == connections.end())
+			{
+				close(fd);
+				return;
+			}
+			connections.erase(old);
+		}
+		connections.push_back({ Channel::Accept(*context, fd), now + ConnectionTimeout });
 	}
 }
 
-bool BridgeServer::Advance(Connection& connection)
+bool BridgeServer::Poll()
 {
-	if (std::chrono::steady_clock::now() >= connection.deadline) return false;
-	if (connection.output.empty())
+	if (!status.listening) return false;
+	auto now = clock();
+	if (status.pairing && now >= deadline)
 	{
-		char buffer[sizeof(uint32_t) + MaxBridgeRequest];
-		ssize_t count = recv(connection.fd, buffer, sizeof(buffer), MSG_DONTWAIT);
-		if (count <= 0) return count < 0 && WouldBlock();
-		connection.input.append(buffer, count);
-
-		uint32_t size;
-		if (connection.input.size() < sizeof(size)) return true;
-		memcpy(&size, connection.input.data(), sizeof(size));
-		if (size > MaxBridgeRequest || connection.input.size() > sizeof(size) + size) return false;
-		if (connection.input.size() < sizeof(size) + size) return true;
-
-		auto reply = handler(connection.input.substr(sizeof(size)));
-		size = static_cast<uint32_t>(reply.size());
-		connection.output.assign(reinterpret_cast<const char*>(&size), sizeof(size));
-		connection.output += reply;
+		Cancel();
+		status.message = "配对已超时。";
 	}
-	ssize_t count = send(connection.fd, connection.output.data(), connection.output.size(), SendFlags);
-	if (count < 0) return WouldBlock();
-	connection.output.erase(0, count);
-	return !connection.output.empty();
+	try
+	{
+		Accept(now);
+	}
+	catch (const ConnectionError& e)
+	{
+		std::cerr << "Cannot accept browser connection: " << e.what() << "\n";
+	}
+	std::erase_if(connections, [&](Connection& connection)
+	{
+		try
+		{
+			if (now < connection.deadline && Advance(connection, now)) return false;
+		}
+		catch (const std::exception& e)
+		{
+			if (&connection == pairing) std::cerr << "Browser pairing failed: " << e.what() << "\n";
+		}
+		if (&connection == pairing) End("配对中断，请重试。");
+		return true;
+	});
+	return std::exchange(changed, false);
+}
+
+bool BridgeServer::Advance(Connection& c, int64_t now)
+{
+	auto& channel = *c.channel;
+	if (c.stage == Stage::Opening)
+	{
+		if (!channel.Open()) return true;
+		if (channel.GetPurpose() == Purpose::BrowserPair)
+		{
+			if (!status.pairing || pairing) return false;
+			pairing = &c;
+			exchange.Start(channel);
+			c.stage = Stage::Exchange;
+		}
+		else
+		{
+			channel.Send(MessageType::BrowserReady, "");
+			c.stage = Stage::Request;
+		}
+	}
+	if (!channel.Flush()) return true;
+	if (c.stage == Stage::Sending) return false;
+	auto message = channel.Receive();
+	if (c.stage == Stage::Waiting)
+	{
+		if (message) return false;
+		auto& cert = channel.GetPeerCertificate();
+		auto id = Fingerprint(cert);
+		vault.SetLocalSettings(Scope, { { "peer:" + id, cert } });
+		if (peers.emplace(id, cert).second) status.browsers.push_back(id);
+		channel.Send(MessageType::PairConfirm, status.code);
+		End("浏览器配对完成。");
+		c.stage = Stage::Sending;
+		c.deadline = now + ConnectionTimeout;
+	}
+	else if (!message) return true;
+	else if (c.stage == Stage::Request)
+	{
+		if (message->type != MessageType::BrowserRequest) return false;
+		auto reply = handler(message->body);
+		if (reply.size() > MaxBridgeReply) return false;
+		channel.Send(MessageType::BrowserReply, reply);
+		c.stage = Stage::Sending;
+	}
+	else if (c.stage == Stage::Exchange)
+	{
+		status.code = exchange.Handle(channel, certificate, *message);
+		if (!status.code.empty())
+		{
+			c.stage = Stage::Confirm;
+			c.deadline = deadline;
+			status.message = "核对短码，先在插件里点“两边一致”。";
+			changed = true;
+		}
+	}
+	else
+	{
+		if (status.confirmedByBrowser || message->type != MessageType::PairConfirm || message->body != status.code) return false;
+		status.confirmedByBrowser = true;
+		status.message = "浏览器已确认。两个短码一样吗？";
+		changed = true;
+	}
+	return !channel.Flush() || c.stage != Stage::Sending;
 }

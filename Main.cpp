@@ -1,9 +1,7 @@
 #include "Cli.h"
 #include "Platform.h"
-#include "ViewModel/BrowserRequest.h"
 #include "View/MainWindow.h"
 #include "ViewModel/ViewModel.h"
-#include "bridge/BridgeServer.h"
 #include <ctime>
 #include <future>
 #include <iostream>
@@ -80,15 +78,13 @@ private:
 	Ptr<Session> session;
 	Ptr<ViewModel> viewModel;
 	Ptr<BackgroundTasks> tasks;
-	std::unique_ptr<BridgeServer> bridge;
 	int64_t lastCheck = 0;
 
 public:
-	ActivityMonitor(Ptr<Session> _session, Ptr<ViewModel> _viewModel, Ptr<BackgroundTasks> _tasks, std::unique_ptr<BridgeServer> _bridge)
+	ActivityMonitor(Ptr<Session> _session, Ptr<ViewModel> _viewModel, Ptr<BackgroundTasks> _tasks)
 		: session(_session)
 		, viewModel(_viewModel)
 		, tasks(_tasks)
-		, bridge(std::move(_bridge))
 	{
 		GetCurrentController()->CallbackService()->InstallListener(this);
 	}
@@ -112,11 +108,10 @@ public:
 	{
 		tasks->Poll();
 		session->PollSync();
-		if (bridge) bridge->Poll();
+		session->PollBrowser();
 		int64_t now = MonotonicSeconds();
 		if (now == lastCheck) return;
 		lastCheck = now;
-		session->CheckIdle();
 		viewModel->RefreshGoogleCodes(time(nullptr));
 		viewModel->CheckTime();
 	}
@@ -147,23 +142,6 @@ namespace
 		return std::filesystem::exists(dir / "fonts") ? dir / "fonts" : dir / "../share/gacpass/fonts";
 #endif
 	}
-
-	// 浏览器连不上时不影响主程序使用
-	std::unique_ptr<BridgeServer> StartBridge(Ptr<Session> session)
-	{
-		try
-		{
-			return std::make_unique<BridgeServer>(dataDir, [session](const std::string& request)
-			{
-				return HandleBrowserRequest(*session.Obj(), request, time(nullptr));
-			});
-		}
-		catch (const std::exception& error)
-		{
-			std::cerr << "The browser extension is unavailable: " << error.what() << "\n";
-			return nullptr;
-		}
-	}
 }
 
 void GuiMain()
@@ -175,7 +153,7 @@ void GuiMain()
 	auto tasks = Ptr(new BackgroundTasks);
 	auto session = Ptr(new Session(dataDir, MonotonicSeconds, [tasks](auto work, auto done) { tasks->Run(work, done); }));
 	auto viewModel = Ptr(new ViewModel(session));
-	ActivityMonitor monitor(session, viewModel, tasks, StartBridge(session));
+	ActivityMonitor monitor(session, viewModel, tasks);
 
 	view::MainWindow window(viewModel, dataDir);
 	window.MoveToScreenCenter();

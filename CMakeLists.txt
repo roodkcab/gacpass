@@ -127,27 +127,34 @@ else()
     find_package(OpenSSL 3.5 REQUIRED)
 endif()
 
+# 两端共用的原生客户端与传输层，不链接数据库或界面
+add_library(BrowserTransport STATIC
+    Lib/Platform.cpp
+    Lib/bridge/BrowserClient.cpp
+    Lib/vault/Crypto.cpp
+    Sync/Channel.cpp
+    Sync/PairExchange.cpp
+)
+target_include_directories(BrowserTransport PUBLIC ${CMAKE_SOURCE_DIR} Lib)
+target_link_libraries(BrowserTransport PUBLIC OpenSSL::SSL OpenSSL::Crypto)
+
 # ---------------------------------------------------------------- 保险库与工具，不依赖界面
 add_library(GacPassCore STATIC
     Lib/PasswordGenerator.cpp
-    Lib/Platform.cpp
     Lib/Totp.cpp
     Lib/Utf8.cpp
     Lib/bridge/BridgeServer.cpp
-    Lib/bridge/BridgeSocket.cpp
     Lib/bridge/HostMatch.cpp
-    Lib/vault/Crypto.cpp
     Lib/vault/LegacyImport.cpp
     Lib/vault/Sqlite.cpp
     Lib/vault/Vault.cpp
     Lib/vault/VaultSync.cpp
     Lib/vault/VaultTags.cpp
-    Sync/Channel.cpp
     Sync/SyncEngine.cpp
     Sync/Wire.cpp
 )
 target_include_directories(GacPassCore PUBLIC ${CMAKE_SOURCE_DIR} Lib)
-target_link_libraries(GacPassCore PUBLIC GacUI OpenSSL::SSL OpenSSL::Crypto PRIVATE sqlite3mc_static)
+target_link_libraries(GacPassCore PUBLIC GacUI BrowserTransport PRIVATE sqlite3mc_static)
 
 # ---------------------------------------------------------------- 界面
 add_library(GacPassUI STATIC
@@ -202,12 +209,8 @@ endif()
 target_link_libraries(GacPass PRIVATE GacPassUI GacPlatform)
 
 # ---------------------------------------------------------------- 浏览器启动的桥接程序
-add_executable(gacpass-bridge
-    Bridge/Main.cpp
-    Lib/Platform.cpp
-    Lib/bridge/BridgeSocket.cpp
-)
-target_include_directories(gacpass-bridge PRIVATE Lib)
+add_executable(gacpass-bridge Bridge/Main.cpp)
+target_link_libraries(gacpass-bridge PRIVATE BrowserTransport)
 
 # ---------------------------------------------------------------- 打包
 file(GLOB LICENSES ${CMAKE_SOURCE_DIR}/ThirdParty/licenses/*)

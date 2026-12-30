@@ -42,6 +42,7 @@ SyncViewModel::SyncViewModel(Ptr<Session> _session)
 	, port(itow(static_cast<vint>(session->GetSync().GetPort())))
 {
 	stateChangedHandler = session->StateChanged.Add([this] { Closing(); });
+	browserChangedHandler = session->BrowserChanged.Add([this] { Changed(); });
 	syncChangedHandler = session->SyncChanged.Add([this] { Refresh(); });
 	Refresh();
 }
@@ -50,6 +51,7 @@ SyncViewModel::~SyncViewModel()
 {
 	session->StateChanged.Remove(stateChangedHandler);
 	session->SyncChanged.Remove(syncChangedHandler);
+	session->BrowserChanged.Remove(browserChangedHandler);
 }
 
 void SyncViewModel::Refresh()
@@ -202,4 +204,29 @@ WString SyncViewModel::GetMessage()
 	if (error != L"") return error;
 	auto& sync = session->GetSync();
 	return FromUtf8(sync.GetPairingMessage().empty() ? sync.GetSummary() : sync.GetPairingMessage());
+}
+
+const BrowserStatus& SyncViewModel::GetBrowserStatus()
+{
+	return session->GetBrowser().GetStatus();
+}
+
+void SyncViewModel::PairBrowser()
+{
+	session->GetBrowser().Begin();
+}
+
+void SyncViewModel::ConfirmBrowser()
+{
+	session->GetBrowser().Confirm();
+}
+
+void SyncViewModel::CancelBrowser()
+{
+	session->GetBrowser().Cancel();
+}
+
+void SyncViewModel::RemoveBrowser(const std::string& id)
+{
+	session->GetBrowser().Remove(id);
 }

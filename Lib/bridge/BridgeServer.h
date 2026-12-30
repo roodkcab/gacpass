@@ -1,40 +1,54 @@
 #pragma once
-#include <chrono>
-#include <filesystem>
-#include <functional>
-#include <string>
-#include <vector>
+#include "Sync/PairExchange.h"
+#include "vault/Vault.h"
+#include "BrowserStatus.h"
+#include <list>
 
-// 主程序一侧的 socket。不开线程：由界面线程定时调用 Poll，所有操作都不阻塞
+// 与解锁会话同寿命。界面线程定时调用 Poll，所有网络操作都不阻塞。
 class BridgeServer
 {
 public:
-	// 参数和返回值都是 JSON，不允许抛出异常
 	using Handler = std::function<std::string(const std::string&)>;
+	using Clock = int64_t(*)();
 
-	// 调用前必须已持有数据目录的单实例锁，上次异常退出残留的 socket 会被替换
-	BridgeServer(const std::filesystem::path& dataDir, Handler handler);
+	BridgeServer(Vault& vault, Clock clock, Handler handler);
 	~BridgeServer();
 	BridgeServer(const BridgeServer&) = delete;
 	BridgeServer& operator=(const BridgeServer&) = delete;
 
-	void Poll();
+	// 返回界面是否需要刷新
+	bool Poll();
+	void Begin();
+	void Cancel();
+	void Confirm();
+	void Remove(const std::string& id);
+
+	const BrowserStatus& GetStatus() const { return status; }
 
 private:
+	enum class Stage { Opening, Request, Exchange, Confirm, Waiting, Sending };
 	struct Connection
 	{
-		int fd;
-		std::chrono::steady_clock::time_point deadline;
-		std::string input;
-		std::string output;
+		std::unique_ptr<Channel> channel;
+		int64_t deadline;
+		Stage stage = Stage::Opening;
 	};
+	void Listen();
+	void Accept(int64_t now);
+	bool Advance(Connection& connection, int64_t now);
+	void End(const std::string& message);
 
-	void Accept();
-	// 返回 false 表示这个连接已结束
-	bool Advance(Connection& connection);
-
-	std::filesystem::path path;
+	Vault& vault;
+	Clock clock;
 	Handler handler;
-	int listener;
-	std::vector<Connection> connections;
+	int listener = -1;
+	std::unique_ptr<TlsContext> context;
+	std::string certificate;
+	std::map<std::string, std::string> peers;
+	std::list<Connection> connections;
+	BrowserStatus status;
+	bool changed = false;
+	Connection* pairing = nullptr;
+	int64_t deadline = 0;
+	PairExchange exchange;
 };

@@ -10,14 +10,66 @@ async function getActivePage() {
   return {tabId: tab.id, origin: url.origin, host: url.hostname};
 }
 
-async function askGacPass(request) {
-  try {
-    return await chrome.runtime.sendNativeMessage('com.unifs.gacpass', request);
-  } catch (error) {
-    console.error(error);
-    return {status: 'no_bridge'};
-  }
+function openBridge(id) {
+  const bridge = chrome.runtime.connectNative('com.unifs.gacpass');
+  bridge.postMessage(id);
+  return bridge;
 }
+
+function askGacPass(profile, request) {
+  return new Promise(resolve => {
+    const bridge = openBridge(profile);
+    bridge.onMessage.addListener(reply => {
+      bridge.disconnect();
+      resolve(reply);
+    });
+    bridge.onDisconnect.addListener(() => {
+      if (chrome.runtime.lastError) console.error(chrome.runtime.lastError.message);
+      resolve({status: 'no_bridge'});
+    });
+    bridge.postMessage(request);
+  });
+}
+
+// 后台持有原生连接。只有弹窗还没确认就关闭时才取消配对。
+let pairing = null;
+let pairResult = null;
+chrome.runtime.onConnect.addListener(popup => {
+  if (popup.sender?.url !== chrome.runtime.getURL('main.html') || pairing) {
+    popup.disconnect();
+    return;
+  }
+  const bridge = openBridge(popup.name);
+  pairing = bridge;
+  pairResult = null;
+  let confirmed = false;
+  let connected = true;
+  function finish(reply) {
+    if (pairing !== bridge) return;
+    pairing = null;
+    if (connected) popup.postMessage(reply);
+    else if (confirmed) pairResult = reply.status;
+    bridge.disconnect();
+  }
+  popup.onDisconnect.addListener(() => {
+    connected = false;
+    if (!confirmed) finish({status: 'pair_failed'});
+  });
+  popup.onMessage.addListener(message => {
+    if (message !== 'confirm' || confirmed || pairing !== bridge) return;
+    bridge.postMessage('confirm');
+    confirmed = true;
+  });
+  bridge.onMessage.addListener(reply => {
+    if (reply.status !== 'compare') finish(reply);
+    else if (connected) popup.postMessage(reply);
+  });
+  bridge.onDisconnect.addListener(() => {
+    if (chrome.runtime.lastError) console.error(chrome.runtime.lastError.message);
+    finish({status: 'pair_failed'});
+  });
+  bridge.postMessage('pair');
+});
 
 // 在页面的各个框架里执行。credentials 为空时只检查有没有可填的密码框
 function fillFrame(origin, credentials) {
@@ -49,21 +101,27 @@ function runInPage(target, origin, credentials) {
   return chrome.scripting.executeScript({target, func: fillFrame, args: [origin, credentials]});
 }
 
-async function list() {
+async function list(profile) {
+  if (pairing) return {status: 'waiting'};
+  if (pairResult) {
+    const status = pairResult;
+    pairResult = null;
+    return {status};
+  }
   const page = await getActivePage();
   if (!page) return {status: 'unsupported_page'};
-  return {...await askGacPass({cmd: 'list', host: page.host}), host: page.host};
+  return {...await askGacPass(profile, {cmd: 'list', host: page.host}), host: page.host};
 }
 
 // 重新读取标签页的网址，由主程序再次核对条目与它是否匹配，弹窗打开后页面跳转也不会填错
-async function fill(id) {
+async function fill(profile, id) {
   const page = await getActivePage();
   if (!page) return {status: 'unsupported_page'};
   const frames = await runInPage({tabId: page.tabId, allFrames: true}, page.origin, null);
   const documentIds = frames.filter(frame => frame.result).map(frame => frame.documentId);
   if (documentIds.length === 0) return {status: 'no_field'};
 
-  const reply = await askGacPass({cmd: 'get', host: page.host, id});
+  const reply = await askGacPass(profile, {cmd: 'get', host: page.host, id});
   if (reply.status !== 'ok') return {status: reply.status};
   // 只发给刚才检查过的同源文档，跨源框架收不到密码
   const {username, password, code} = reply;
@@ -74,7 +132,7 @@ async function fill(id) {
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // 页面进程也能以插件的名义发消息，只接受弹窗发来的
   if (sender.url !== chrome.runtime.getURL('main.html')) return;
-  const task = message.cmd === 'list' ? list() : fill(message.id);
+  const task = message.cmd === 'list' ? list(message.profile) : fill(message.profile, message.id);
   task.catch(error => {
     console.error(error);
     return {status: 'error'};

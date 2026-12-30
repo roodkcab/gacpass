@@ -1,4 +1,6 @@
 #include "Session.h"
+#include "BrowserRequest.h"
+#include <ctime>
 
 Session::Session(const std::filesystem::path& _dir, Clock _clock, Background _background)
 	: dir(_dir)
@@ -55,6 +57,10 @@ void Session::Open(std::unique_ptr<Vault> unlocked)
 	autoLockSeconds = unlocked->GetAutoLockMinutes() * 60;
 	sync = std::make_unique<SyncEngine>(*unlocked, clock);
 	vault = std::move(unlocked);
+	browser = std::make_unique<BridgeServer>(*vault, clock, [this](const std::string& request)
+	{
+		return HandleBrowserRequest(*this, request, time(nullptr));
+	});
 	NotifyActivity();
 	StateChanged();
 }
@@ -64,6 +70,7 @@ void Session::Lock()
 	if (!vault) return;
 	Locking();
 	// 先断开全部连接、停止监听
+	browser.reset();
 	sync.reset();
 	vault.reset();
 	StateChanged();
@@ -80,9 +87,27 @@ void Session::NotifyActivity()
 	lastActivity = clock();
 }
 
+bool Session::IsIdle() const
+{
+	return vault && clock() - lastActivity >= autoLockSeconds;
+}
+
 void Session::CheckIdle()
 {
-	if (vault && clock() - lastActivity >= autoLockSeconds) Lock();
+	if (IsIdle()) Lock();
+}
+
+BridgeServer& Session::GetBrowser()
+{
+	GetVault();
+	return *browser;
+}
+
+void Session::PollBrowser()
+{
+	// 在进入 Poll 之前锁定，避免在请求处理过程中销毁服务器。
+	CheckIdle();
+	if (browser && browser->Poll()) BrowserChanged();
 }
 
 void Session::PollSync()

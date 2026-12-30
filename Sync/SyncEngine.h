@@ -1,5 +1,6 @@
 #pragma once
-#include "Channel.h"
+#include "PairExchange.h"
+#include "Wire.h"
 #include <list>
 
 // 两台设备间的配对与同步。只在界面线程使用：由定时器反复调用 Poll，从不阻塞。
@@ -96,9 +97,7 @@ private:
 		int failures = 0;
 		std::string address;				// 空表示本机是监听方
 		Connection* connection = nullptr;
-		MessageType expected = MessageType::PairCommit;
-		std::string nonce;
-		std::string commit;
+		PairExchange exchange;
 		std::optional<PairConfirm> remote;
 		std::string code;
 		std::string message;
@@ -123,7 +122,6 @@ private:
 	void EndPairing(const std::string& message);
 	void OpenPairing(Connection& connection);
 	void HandlePair(Connection& connection, const Message& message);
-	void ShowCode(const std::string& initiatorNonce, const std::string& responderNonce);
 	void CompletePairing();
 
 	Vault& vault;

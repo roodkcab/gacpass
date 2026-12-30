@@ -160,7 +160,7 @@ namespace
 		}
 		Identity GetIdentity()
 		{
-			auto settings = Data().GetSyncSettings();
+			auto settings = Data().GetLocalSettings(Vault::Scope::Sync);
 			return { settings.at("key"), settings.at("certificate") };
 		}
 	};
@@ -681,7 +681,7 @@ TEST(Private_key_only_in_encrypted_database)
 {
 	Node node;
 	CHECK_EQ(node.Sync().IsEnabled(), false);
-	CHECK_EQ(node.Data().GetSyncSettings().size(), 0u);
+	CHECK_EQ(node.Data().GetLocalSettings(Vault::Scope::Sync).size(), 0u);
 	node.Enable();
 	auto identity = node.GetIdentity();
 
@@ -829,7 +829,7 @@ TEST(Pairing_needs_both_confirmations)
 	PUMP_UNTIL(a.Sync().GetPairingStage() == Stage::Waiting, &a, &b);
 	CHECK_EQ(a.Sync().GetPairingMessage(), "Pairing failed: Disconnected. Waiting for another attempt.");
 	CHECK_EQ(a.Sync().GetDevices().size() + b.Sync().GetDevices().size(), 0u);
-	CHECK_EQ(a.Data().GetSyncSettings().size(), 4u);	// enabled、port、key、certificate
+	CHECK_EQ(a.Data().GetLocalSettings(Vault::Scope::Sync).size(), 4u);	// enabled、port、key、certificate
 
 	a.Sync().CancelPairing();
 	PairNodes(a, b);

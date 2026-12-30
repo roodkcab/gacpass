@@ -1,4 +1,5 @@
 #include "Channel.h"
+#include "vault/Crypto.h"
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
@@ -13,8 +14,17 @@ namespace
 	constexpr size_t HeaderSize = 5;	// 4 字节内容长度 + 1 字节类型
 
 	// ALPN 的写法：1 字节长度 + 名字
-	constexpr std::string_view SyncProtocol = "\x0egacpass-sync/1";
-	constexpr std::string_view PairProtocol = "\x0egacpass-pair/1";
+	std::string_view Protocol(Purpose purpose)
+	{
+		switch (purpose)
+		{
+		case Purpose::Sync: return "\x0egacpass-sync/1";
+		case Purpose::Pair: return "\x0egacpass-pair/1";
+		case Purpose::Browser: return "\x11gacpass-browser/1";
+		case Purpose::BrowserPair: return "\x16gacpass-browser-pair/1";
+		}
+		throw ProtocolError("Unknown protocol.");
+	}
 
 	const unsigned char* Bytes(std::string_view text)
 	{
@@ -141,9 +151,9 @@ int TlsContext::SelectPurpose(SSL* ssl, const unsigned char** out, unsigned char
 {
 	auto channel = static_cast<Channel*>(SSL_get_app_data(ssl));
 	std::string_view offered(reinterpret_cast<const char*>(in), inLength);
-	for (auto purpose : { Purpose::Sync, Purpose::Pair })
+	for (auto purpose : { Purpose::Sync, Purpose::Pair, Purpose::Browser, Purpose::BrowserPair })
 	{
-		auto protocol = purpose == Purpose::Sync ? SyncProtocol : PairProtocol;
+		auto protocol = Protocol(purpose);
 		if (offered != protocol || !static_cast<TlsContext*>(self)->policy.acceptPurpose(purpose)) continue;
 		channel->purpose = purpose;
 		*out = Bytes(protocol) + 1;
@@ -204,7 +214,7 @@ std::unique_ptr<Channel> Channel::Connect(TlsContext& context, const sockaddr* a
 	std::unique_ptr<Channel> channel(new Channel(context, fd, true));
 	channel->purpose = purpose;
 	channel->expectedPeer = expectedPeer;
-	auto protocol = purpose == Purpose::Sync ? SyncProtocol : PairProtocol;
+	auto protocol = Protocol(purpose);
 	// 这个函数成功时返回 0
 	Check(SSL_set_alpn_protos(channel->ssl, Bytes(protocol), static_cast<unsigned>(protocol.size())) == 0, "ALPN");
 	if (connect(fd, address, length) == -1)
@@ -280,6 +290,7 @@ void Channel::Send(MessageType type, std::string_view body)
 std::optional<Message> Channel::Receive()
 {
 	size_t limit = purpose == Purpose::Sync ? MaxSyncMessageSize : MaxPairMessageSize;
+	if (purpose == Purpose::Browser) limit = outgoing ? MaxBridgeReply : MaxBridgeRequest;
 	while (true)
 	{
 		if (input.size() >= HeaderSize)

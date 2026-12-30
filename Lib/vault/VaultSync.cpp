@@ -5,7 +5,7 @@ namespace
 {
 	// 对端时钟最多允许比本机快这么多
 	constexpr int64_t MaxClockAheadMilliseconds = 24 * 60 * 60 * 1000;
-	const std::string SettingPrefix = "sync_";
+	const char* Prefix(Vault::Scope scope) { return scope == Vault::Scope::Sync ? "sync_" : "browser_"; }
 }
 
 std::string Vault::GetDeviceId()
@@ -110,22 +110,23 @@ int64_t Vault::GetChangeCount()
 	return db.ChangeCount();
 }
 
-Vault::Settings Vault::GetSyncSettings()
+Vault::Settings Vault::GetLocalSettings(Scope scope)
 {
+	std::string prefix = Prefix(scope);
 	Settings result;
 	auto query = db.Prepare("SELECT name, value FROM meta WHERE substr(name, 1, length(?1)) = ?1");
-	query.Bind(1, SettingPrefix);
-	while (query.Step()) result[query.Text(0).substr(SettingPrefix.size())] = query.Text(1);
+	query.Bind(1, prefix);
+	while (query.Step()) result[query.Text(0).substr(prefix.size())] = query.Text(1);
 	return result;
 }
 
-void Vault::SetSyncSettings(const Settings& settings)
+void Vault::SetLocalSettings(Scope scope, const Settings& settings)
 {
 	Transaction transaction(db);
 	for (auto& [name, value] : settings)
 	{
-		if (value.empty()) db.Prepare("DELETE FROM meta WHERE name = ?").Bind(1, SettingPrefix + name).Run();
-		else SetMeta(SettingPrefix + name, value);
+		if (value.empty()) db.Prepare("DELETE FROM meta WHERE name = ?").Bind(1, Prefix(scope) + name).Run();
+		else SetMeta(Prefix(scope) + name, value);
 	}
 	transaction.Commit();
 }

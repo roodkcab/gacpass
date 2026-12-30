@@ -23,12 +23,14 @@ namespace view
 
 	private:
 		double BuildDevices(double x, double y, double width);
+		double BuildBrowsers(double x, double y, double width);
 		double BuildPairing(double x, double y, double width);
 
 		Ui& ui;
 		vl::Ptr<gacpass::ICodeBookViewModel> viewModel;
 		vl::Ptr<gacpass::ISyncViewModel> sync;
 		Field address;
+		std::string removingBrowser;
 		bool shown = false;
 		bool dismissed = false;				// 配对完成后点了“再配对一台”
 		vl::Ptr<gacpass::ISyncDevice> removing;	// 等待二次确认

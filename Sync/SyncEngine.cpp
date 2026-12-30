@@ -20,7 +20,6 @@ namespace
 	constexpr int64_t PairingTimeout = 120;
 	constexpr int MaxPairingFailures = 3;
 	constexpr int MaxUnopenedConnections = 16;	// 尚未验证身份的连接数上限
-	constexpr size_t NonceSize = 32;
 
 	struct Address
 	{
@@ -59,18 +58,6 @@ namespace
 		if (gethostname(name, MaxDeviceNameSize) != 0) return "Unknown";
 		return name;
 	}
-
-	std::string RandomNonce()
-	{
-		std::string nonce(NonceSize, '\0');
-		RandomBytes(nonce.data(), nonce.size());
-		return nonce;
-	}
-
-	std::string Commitment(const std::string& nonce)
-	{
-		return Sha256("gacpass-pair-commit" + nonce);
-	}
 }
 
 SyncEngine::SyncEngine(Vault& _vault, Clock _clock)
@@ -81,7 +68,7 @@ SyncEngine::SyncEngine(Vault& _vault, Clock _clock)
 	// 向已断开的连接写数据只应返回错误，不应终止程序
 	signal(SIGPIPE, SIG_IGN);
 
-	auto settings = vault.GetSyncSettings();
+	auto settings = vault.GetLocalSettings(Vault::Scope::Sync);
 	for (auto& [name, value] : settings)
 	{
 		if (name == "enabled") enabled = true;
@@ -105,7 +92,7 @@ SyncEngine::~SyncEngine()
 void SyncEngine::SetEnabled(bool value)
 {
 	if (enabled == value) return;
-	vault.SetSyncSettings({ { "enabled", value ? "1" : "" } });
+	vault.SetLocalSettings(Vault::Scope::Sync, { { "enabled", value ? "1" : "" } });
 	enabled = value;
 	changes.status = true;
 	if (enabled) Start();
@@ -116,13 +103,13 @@ void SyncEngine::Start()
 {
 	try
 	{
-		auto settings = vault.GetSyncSettings();
+		auto settings = vault.GetLocalSettings(Vault::Scope::Sync);
 		if (!settings.contains("key"))
 		{
 			auto identity = GenerateIdentity();
 			settings["key"] = identity.key;
 			settings["certificate"] = identity.certificate;
-			vault.SetSyncSettings({ { "key", identity.key }, { "certificate", identity.certificate } });
+			vault.SetLocalSettings(Vault::Scope::Sync, { { "key", identity.key }, { "certificate", identity.certificate } });
 		}
 		Identity identity{ settings.at("key"), settings.at("certificate") };
 		certificate = identity.certificate;
@@ -130,7 +117,7 @@ void SyncEngine::Start()
 		context = std::make_unique<TlsContext>(identity, TlsContext::Policy{
 			[this](Purpose purpose)
 			{
-				return purpose == Purpose::Sync || pairing.stage == PairingStage::Waiting;
+				return purpose == Purpose::Sync || (purpose == Purpose::Pair && pairing.stage == PairingStage::Waiting);
 			},
 			[this](const Channel& channel)
 			{
@@ -170,7 +157,7 @@ void SyncEngine::Stop()
 void SyncEngine::SetPort(int64_t value)
 {
 	if (value < 1024 || value > 65535) throw VaultError(VaultError::Code::InvalidInput, "The port should be between 1024 and 65535.");
-	vault.SetSyncSettings({ { "port", std::to_string(value) } });
+	vault.SetLocalSettings(Vault::Scope::Sync, { { "port", std::to_string(value) } });
 	port = value;
 	if (listener != -1) close(listener);
 	listener = -1;
@@ -239,7 +226,7 @@ std::string SyncEngine::GetSummary() const
 
 void SyncEngine::SavePeer(const std::string& id, const Peer* peer)
 {
-	vault.SetSyncSettings({
+	vault.SetLocalSettings(Vault::Scope::Sync, {
 		{ "peer_certificate:" + id, peer ? peer->certificate : "" },
 		{ "peer_name:" + id, peer ? peer->name : "" },
 		{ "peer_address:" + id, peer ? peer->address : "" },
@@ -596,60 +583,24 @@ void SyncEngine::OpenPairing(Connection& connection)
 	}
 	if (connection.channel->GetPeerCertificate() == certificate) throw ProtocolError("This is the same device.");
 
-	pairing.nonce = RandomNonce();
-	if (connection.channel->IsOutgoing())
-	{
-		connection.channel->Send(MessageType::PairCommit, Commitment(pairing.nonce));
-		pairing.expected = MessageType::PairNonce;
-	}
-	else
-	{
-		pairing.expected = MessageType::PairCommit;
-	}
+	pairing.exchange.Start(*connection.channel);
 }
 
 void SyncEngine::HandlePair(Connection& connection, const Message& message)
 {
-	if (message.type != pairing.expected) throw ProtocolError("Received an unexpected message.");
-	if (message.type != MessageType::PairConfirm && message.body.size() != NonceSize) throw ProtocolError("Received an invalid message.");
-	switch (message.type)
+	if (pairing.code.empty())
 	{
-	case MessageType::PairCommit:
-		pairing.commit = message.body;
-		connection.channel->Send(MessageType::PairNonce, pairing.nonce);
-		pairing.expected = MessageType::PairReveal;
-		break;
-	case MessageType::PairNonce:
-		connection.channel->Send(MessageType::PairReveal, pairing.nonce);
-		ShowCode(pairing.nonce, message.body);
-		break;
-	case MessageType::PairReveal:
-		if (Commitment(message.body) != pairing.commit) throw ProtocolError("The other device changed its random number.");
-		ShowCode(message.body, pairing.nonce);
-		break;
-	default:
-		pairing.remote = DecodePairConfirm(message.body);
-		if (pairing.remote->deviceId == vault.GetDeviceId()) throw ProtocolError("The other device uses a copy of this vault.");
-		pairing.expected = MessageType::Hello;	// 之后不应再有任何配对消息
-		if (pairing.stage == PairingStage::Confirmed) CompletePairing();
+		pairing.code = pairing.exchange.Handle(*connection.channel, certificate, message);
+		if (pairing.code.empty()) return;
+		pairing.stage = PairingStage::Comparing;
+		pairing.message = "Confirm only if both devices show the same code.";
+		changes.status = true;
+		return;
 	}
-}
-
-void SyncEngine::ShowCode(const std::string& initiatorNonce, const std::string& responderNonce)
-{
-	auto& channel = *pairing.connection->channel;
-	auto own = Sha256(certificate), other = Sha256(channel.GetPeerCertificate());
-	auto digest = Sha256("gacpass-pair-code"
-		+ (channel.IsOutgoing() ? own + other : other + own)
-		+ initiatorNonce + responderNonce + channel.SessionBinding());
-	uint64_t value = 0;
-	for (int i = 0; i < 8; i++) value = value << 8 | static_cast<uint8_t>(digest[i]);
-	auto digits = std::to_string(value % 1000000);
-	pairing.code = std::string(6 - digits.size(), '0') + digits;
-	pairing.stage = PairingStage::Comparing;
-	pairing.expected = MessageType::PairConfirm;
-	pairing.message = "Confirm only if both devices show the same code.";
-	changes.status = true;
+	if (message.type != MessageType::PairConfirm || pairing.remote) throw ProtocolError("Received an unexpected message.");
+	pairing.remote = DecodePairConfirm(message.body);
+	if (pairing.remote->deviceId == vault.GetDeviceId()) throw ProtocolError("The other device uses a copy of this vault.");
+	if (pairing.stage == PairingStage::Confirmed) CompletePairing();
 }
 
 void SyncEngine::ConfirmPairing()

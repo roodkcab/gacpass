@@ -1,15 +1,14 @@
-// 浏览器通过 native messaging 启动的桥接程序：把标准输入的一条请求转给正在运行的
-// GacPass，再把回复写到标准输出。只转发，不解析也不保存内容
+// 浏览器启动的 native messaging 客户端。每个配置文件有独立的随机标识。
 #include "Platform.h"
-#include "bridge/BridgeSocket.h"
+#include "bridge/BrowserClient.h"
+#include "Sync/Message.h"
+#include <poll.h>
 #include <cerrno>
 #include <csignal>
 #include <iostream>
 #include <stdexcept>
 #include <string>
 #include <sys/resource.h>
-#include <sys/socket.h>
-#include <sys/time.h>
 #include <system_error>
 #include <unistd.h>
 
@@ -44,65 +43,63 @@ namespace
 		}
 	}
 
-	// 返回值包含长度前缀，可以原样转发
-	std::string ReadMessage(int fd, uint32_t limit)
+	std::string ReadMessage()
 	{
 		uint32_t size;
-		std::string message(sizeof(size), 0);
-		ReadAll(fd, message.data(), sizeof(size));
-		message.copy(reinterpret_cast<char*>(&size), sizeof(size));
-		if (size > limit) throw std::runtime_error("The message is too long.");
-		message.resize(sizeof(size) + size);
-		ReadAll(fd, message.data() + sizeof(size), size);
+		ReadAll(STDIN_FILENO, reinterpret_cast<char*>(&size), sizeof(size));
+		if (size > MaxBridgeRequest) throw std::runtime_error("The message is too long.");
+		std::string message(size, '\0');
+		ReadAll(STDIN_FILENO, message.data(), size);
 		return message;
 	}
 
-	std::string StatusMessage(const std::string& status)
+	void Reply(const std::string& json)
 	{
-		std::string json = "{\"status\":\"" + status + "\"}";
 		uint32_t size = static_cast<uint32_t>(json.size());
-		return std::string(reinterpret_cast<const char*>(&size), sizeof(size)) + json;
+		WriteAll(STDOUT_FILENO, std::string(reinterpret_cast<const char*>(&size), sizeof(size)) + json);
 	}
 
-	std::string Forward(const std::string& request)
+	bool Pair(const std::filesystem::path& path)
 	{
-		auto address = BridgeSocketAddress(BridgeSocketPath(PrepareDataDir()));
-		int fd = OpenBridgeSocket();
-		// 主程序验证主密码时界面会停顿一两秒，等待时间要长于它
-		timeval timeout{ 10, 0 };
-		if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) != 0
-			|| setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) != 0) ThrowErrno("Cannot configure the socket");
-		if (connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0)
+		bool shown = false;
+		return browser::Pair(path, [&](const std::string& code)
 		{
-			if (errno == ENOENT || errno == ECONNREFUSED) return StatusMessage("not_running");
-			ThrowErrno("Cannot connect to GacPass");
-		}
-		if (!IsPeerCurrentUser(fd)) throw std::runtime_error("The socket belongs to another user.");
-		WriteAll(fd, request);
-		return ReadMessage(fd, MaxBridgeReply);
+			if (!shown)
+			{
+				Reply(R"({"status":"compare","code":")" + code + "\"}");
+				shown = true;
+			}
+			pollfd item{ STDIN_FILENO, POLLIN, 0 };
+			int result = poll(&item, 1, 0);
+			if (result == 0) return browser::Decision::Pending;
+			if (result < 0) ThrowErrno("Cannot read confirmation");
+			return ReadMessage() == "\"confirm\"" ? browser::Decision::Confirm : browser::Decision::Cancel;
+		});
 	}
 }
 
 int main()
 {
-	// 与主程序相同：崩溃时不留下含明文的转储文件
 	rlimit noCore{ 0, 0 };
 	setrlimit(RLIMIT_CORE, &noCore);
 	signal(SIGPIPE, SIG_IGN);
 	try
 	{
-		auto request = ReadMessage(STDIN_FILENO, MaxBridgeRequest);
-		std::string reply;
+		auto id = ReadMessage();
+		if (id.size() != 34 || id.front() != '"' || id.back() != '"'
+			|| id.find_first_not_of("0123456789abcdef", 1) != 33) throw std::runtime_error("Invalid browser id.");
+		auto file = PrepareDataDir() / ("browser-" + id.substr(1, 32));
+		auto request = ReadMessage();
 		try
 		{
-			reply = Forward(request);
+			if (request == "\"pair\"") Reply(Pair(file) ? R"({"status":"paired"})" : R"({"status":"pair_failed"})");
+			else Reply(browser::Request(file, request));
 		}
 		catch (const std::exception& error)
 		{
 			std::cerr << error.what() << "\n";
-			reply = StatusMessage("error");
+			Reply(R"({"status":"error"})");
 		}
-		WriteAll(STDOUT_FILENO, reply);
 		return 0;
 	}
 	catch (const std::exception& error)

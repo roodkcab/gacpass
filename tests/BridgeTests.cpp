@@ -2,8 +2,10 @@
 #include "Utf8.h"
 #include "ViewModel/BrowserRequest.h"
 #include "bridge/BridgeServer.h"
-#include "bridge/BridgeSocket.h"
+#include "bridge/BrowserProtocol.h"
+#include <ifaddrs.h>
 #include "bridge/HostMatch.h"
+#include <csignal>
 #include <cstring>
 #include <fstream>
 #include <spawn.h>
@@ -94,32 +96,116 @@ namespace
 		return RunProgram({ BRIDGE_PATH, "chrome-extension://test/" }, input, exitCode, poll);
 	}
 
-	// 已连上的客户端，析构时断开
+	const std::string Profile = Frame(R"("0123456789abcdef0123456789abcdef")");
+
+	std::string Native(const std::string& input, int& exitCode, const std::function<void()>& poll = [] {})
+	{
+		return RunBridge(Profile + input, exitCode, poll);
+	}
+
+	struct Listener
+	{
+		int fd = socket(AF_INET, SOCK_STREAM, 0);
+		explicit Listener(uint16_t port)
+		{
+			auto address = BrowserAddress(port);
+			int on = 1;
+			CHECK_EQ(setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on)), 0);
+			CHECK_EQ(bind(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)), 0);
+			CHECK_EQ(listen(fd, 16), 0);
+		}
+		~Listener() { close(fd); }
+	};
+
+	int Dial(uint16_t port, uint32_t ip = htonl(INADDR_LOOPBACK))
+	{
+		auto address = BrowserAddress(port);
+		address.sin_addr.s_addr = ip;
+		int fd = socket(AF_INET, SOCK_STREAM, 0);
+		if (connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0) return fd;
+		close(fd);
+		return -1;
+	}
+
 	struct Client
 	{
-		int fd = OpenBridgeSocket();
+		Identity identity;
+		TlsContext context;
+		std::unique_ptr<Channel> channel;
 
-		explicit Client(const fs::path& dir)
+		explicit Client(Identity key = GenerateIdentity())
+			: identity(std::move(key))
+			, context(identity, { {}, [](const Channel& c)
+				{ return c.GetExpectedPeer().empty() || c.GetExpectedPeer() == Fingerprint(c.GetPeerCertificate()); } })
 		{
-			auto address = BridgeSocketAddress(BridgeSocketPath(dir));
-			if (connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) throw std::runtime_error("connect failed");
-		}
-		~Client() { close(fd); }
-
-		void Send(const std::string& data)
-		{
-			if (send(fd, data.data(), data.size(), 0) != static_cast<ssize_t>(data.size())) throw std::runtime_error("send failed");
 		}
 
-		// 对方尚未回复返回 "pending"，已断开返回 "closed"
-		std::string Receive()
+		void Connect(Purpose purpose, const std::string& pin = "")
 		{
-			char buffer[256];
-			ssize_t count = recv(fd, buffer, sizeof(buffer), MSG_DONTWAIT);
-			if (count > 0) return { buffer, static_cast<size_t>(count) };
-			return count < 0 && errno == EAGAIN ? "pending" : "closed";
+			auto address = BrowserAddress(BrowserPorts[0]);
+			channel = Channel::Connect(context, reinterpret_cast<sockaddr*>(&address), sizeof(address), purpose, pin);
+		}
+
+		Message Receive(BridgeServer& server)
+		{
+			for (int i = 0; i < 3000; i++)
+			{
+				server.Poll();
+				if (channel->Open() && channel->Flush())
+				{
+					if (auto message = channel->Receive()) return *message;
+				}
+				usleep(1000);
+			}
+			throw std::runtime_error("Timed out waiting for bridge");
+		}
+
+		void ExpectClosed(BridgeServer& server)
+		{
+			try { Receive(server); }
+			catch (const ConnectionError&) { return; }
+			throw std::runtime_error("Unexpected reply");
+		}
+
+		std::string Compare(BridgeServer& server)
+		{
+			server.Begin();
+			Connect(Purpose::BrowserPair);
+			PairExchange exchange;
+			exchange.Start(*channel);
+			auto nonce = Receive(server);
+			auto code = exchange.Handle(*channel, identity.certificate, nonce);
+			for (int i = 0; i < 1000 && server.GetStatus().code.empty(); i++)
+			{
+				channel->Flush();
+				server.Poll();
+				usleep(1000);
+			}
+			CHECK_EQ(code.size(), 6u);
+			CHECK_EQ(server.GetStatus().code, code);
+			return code;
+		}
+
+		void Pair(BridgeServer& server)
+		{
+			auto code = Compare(server);
+			server.Confirm();
+			CHECK_EQ(server.GetStatus().browsers.size(), 0u);
+			channel->Send(MessageType::PairConfirm, code);
+			for (int i = 0; i < 1000 && !server.GetStatus().confirmedByBrowser; i++)
+			{
+				channel->Flush();
+				server.Poll();
+				usleep(1000);
+			}
+			CHECK_EQ(server.GetStatus().confirmedByBrowser, true);
+			CHECK_EQ(server.GetStatus().browsers.size(), 0u);
+			server.Confirm();
+			CHECK_EQ(Receive(server).body, code);
+			CHECK_EQ(server.GetStatus().browsers.size(), 1u);
 		}
 	};
+
 }
 
 /***********************************************************************
@@ -239,7 +325,7 @@ TEST(Locked_vault_answers_nothing_else)
 }
 
 /***********************************************************************
-socket 与桥接程序
+浏览器连接与桥接程序
 ***********************************************************************/
 
 TEST(Bridge_end_to_end)
@@ -248,91 +334,234 @@ TEST(Bridge_end_to_end)
 	setenv("GACPASS_HOME", static_cast<const fs::path&>(app.dir).c_str(), 1);
 	auto request = Frame(R"({"cmd":"list","host":"other.test"})");
 	int exitCode;
-	CHECK_EQ(RunBridge(request, exitCode), Frame(R"({"status":"not_running"})"));
+	CHECK_EQ(Native(request, exitCode), Frame(R"({"status":"unpaired"})"));
 	CHECK_EQ(exitCode, 0);
 
-	// 主程序异常退出会留下没有人监听的 socket 文件
+	// 第一个端口被其他服务占用，客户端要继续寻找。
+	Listener busy(BrowserPorts[0]);
+	app.session->Unlock("Master-1");
+	auto poll = [&]
 	{
-		int stale = OpenBridgeSocket();
-		auto address = BridgeSocketAddress(app.dir / "bridge.sock");
-		CHECK_EQ(bind(stale, reinterpret_cast<sockaddr*>(&address), sizeof(address)), 0);
-		close(stale);
-	}
-	CHECK_EQ(RunBridge(request, exitCode), Frame(R"({"status":"not_running"})"));
+		app.session->PollBrowser();
+		auto& server = app.session->GetBrowser();
+		if (server.GetStatus().confirmedByBrowser) server.Confirm();
+	};
+	auto& server = app.session->GetBrowser();
+	server.Begin();
+	auto result = Native(Frame(R"("pair")") + Frame(R"("confirm")"), exitCode, poll);
+	CHECK_EQ(exitCode, 0);
+	CHECK_EQ(server.GetStatus().browsers.size(), 1u);
+	CHECK_EQ(result.size(), Frame(R"({"status":"compare","code":"000000"})").size() + Frame(R"({"status":"paired"})").size());
+	CHECK_EQ(result.ends_with(Frame(R"({"status":"paired"})")), true);
+	struct stat info;
+	CHECK_EQ(stat((app.dir / "browser-0123456789abcdef0123456789abcdef").c_str(), &info), 0);
+	CHECK_EQ(info.st_mode & 0777, 0600u);
+	for (auto& item : fs::directory_iterator(static_cast<const fs::path&>(app.dir))) CHECK_EQ(item.is_socket(), false);
+
+	auto expected = Frame(R"({"status":"ok","entries":[{"id":")" + app.first + R"(","title":"a\"\\\/\n标题","username":"用户\"\\"}]})");
+	CHECK_EQ(Native(request, exitCode, poll), expected);
+	auto get = R"({"cmd":"get","host":"login.example.com","id":")" + app.second + "\"}";
+	CHECK_EQ(Native(Frame(get), exitCode, poll), Frame(R"({"status":"ok","username":"","password":"second","code":""})"));
+	CHECK_EQ(Native(request.substr(0, 10), exitCode, poll), "");
+	CHECK_EQ(exitCode, 1);
+	CHECK_EQ(Native(Frame(std::string(MaxBridgeRequest + 1, ' ')), exitCode, poll), "");
+	CHECK_EQ(exitCode, 1);
+	app.session->Lock();
+	CHECK_EQ(Dial(BrowserPorts[1]), -1);
+	CHECK_EQ(Native(request, exitCode), Frame(R"({"status":"not_running"})"));
+	app.session = vl::Ptr(new Session(app.dir, [] { return now; }));
+	app.session->Unlock("Master-1");
+	CHECK_EQ(app.session->GetBrowser().GetStatus().browsers.size(), 1u);
+	CHECK_EQ(Native(request, exitCode, poll), expected);
+}
+
+TEST(Loopback_only_and_ports_busy)
+{
+	App app;
+	app.session->Unlock("Master-1");
+	auto fd = Dial(BrowserPorts[0]);
+	CHECK_EQ(fd >= 0, true);
+	close(fd);
+	ifaddrs* interfaces;
+	CHECK_EQ(getifaddrs(&interfaces), 0);
+	for (auto item = interfaces; item; item = item->ifa_next)
 	{
-		BridgeServer server(app.dir, [&](const std::string& json) { return app.Ask(json); });
-		struct stat info;
-		CHECK_EQ(stat((app.dir / "bridge.sock").c_str(), &info), 0);
-		CHECK_EQ(info.st_mode & 0777, 0600u);
-
-		auto poll = [&] { server.Poll(); };
-		CHECK_EQ(RunBridge(request, exitCode, poll), Frame(R"({"status":"locked"})"));
-		app.session->Unlock("Master-1");
-		CHECK_EQ(RunBridge(Frame(R"({"cmd":"get","host":"other.test","id":")" + app.first + "\"}"), exitCode, poll),
-			Frame(R"({"status":"ok","username":"用户\"\\","password":"p\"\\\/\t<\/密码🔑","code":"287082"})"));
-		CHECK_EQ(exitCode, 0);
-
-		// 没有完整的请求时不回复
-		CHECK_EQ(RunBridge(request.substr(0, 10), exitCode, poll), "");
-		CHECK_EQ(exitCode, 1);
-		CHECK_EQ(RunBridge(Frame(std::string(MaxBridgeRequest + 1, ' ')), exitCode, poll), "");
-		CHECK_EQ(exitCode, 1);
+		if (!item->ifa_addr || item->ifa_addr->sa_family != AF_INET) continue;
+		auto ip = reinterpret_cast<sockaddr_in*>(item->ifa_addr)->sin_addr.s_addr;
+		if (ip != htonl(INADDR_LOOPBACK)) CHECK_EQ(Dial(BrowserPorts[0], ip), -1);
 	}
-	CHECK_EQ(fs::exists(app.dir / "bridge.sock"), false);
-	CHECK_EQ(RunBridge(request, exitCode), Frame(R"({"status":"not_running"})"));
+	freeifaddrs(interfaces);
+	app.session->Lock();
+	CHECK_EQ(Dial(BrowserPorts[0]), -1);
+	std::vector<std::unique_ptr<Listener>> busy;
+	for (auto port : BrowserPorts) busy.push_back(std::make_unique<Listener>(port));
+	app.session->Unlock("Master-1");
+	auto& status = app.session->GetBrowser().GetStatus();
+	CHECK_EQ(status.listening, false);
+	CHECK_EQ(status.message, "本机端口 21848–21851 均被占用。请释放一个端口后重新解锁。");
+	CHECK_EQ(app.session->GetVault().List().size(), 2u);
+}
+
+TEST(Handshake_and_revocation)
+{
+	TempDir dir;
+	auto vault = Vault::Create(dir, "Master-1");
+	int handled = 0;
+	BridgeServer server(*vault, [] { return now; }, [&](const auto&) { handled++; return "reply"; });
+	Client client, other;
+	client.Connect(Purpose::BrowserPair);
+	client.ExpectClosed(server);
+	client.Connect(Purpose::Browser);
+	client.ExpectClosed(server);
+	client.Pair(server);
+	CHECK_EQ(vault->VersionsSince({}).size(), 0u);
+	CHECK_EQ(vault->GetLocalSettings(Vault::Scope::Sync).size(), 0u);
+	other.Connect(Purpose::Browser);
+	other.ExpectClosed(server);
+	client.Connect(Purpose::Browser, std::string(64, '0'));
+	client.ExpectClosed(server);
+	for (auto purpose : { Purpose::Sync, Purpose::Pair })
+	{
+		client.Connect(purpose);
+		client.ExpectClosed(server);
+	}
+	client.Connect(Purpose::Browser);
+	CHECK_EQ(client.Receive(server).type == MessageType::BrowserReady, true);
+	server.Remove(Fingerprint(client.identity.certificate));
+	CHECK_EQ(server.GetStatus().browsers.size(), 0u);
+	client.ExpectClosed(server);
+	client.Connect(Purpose::Browser);
+	client.ExpectClosed(server);
+	CHECK_EQ(handled, 0);
+}
+
+TEST(Browser_pairing_ends)
+{
+	App app;
+	app.session->Unlock("Master-1");
+	auto& server = app.session->GetBrowser();
+	Client a, b;
+	auto code = a.Compare(server);
+	server.Begin();
+	b.Connect(Purpose::BrowserPair);
+	b.ExpectClosed(server);
+	CHECK_EQ(server.GetStatus().code, code);
+	a.channel->Send(MessageType::PairConfirm, code == "000000" ? "000001" : "000000");
+	a.ExpectClosed(server);
+	CHECK_EQ(server.GetStatus().pairing, false);
+	a.Compare(server);
+	server.Cancel();
+	a.ExpectClosed(server);
+	CHECK_EQ(server.GetStatus().code, "");
+	a.Compare(server);
+	now += 120;
+	server.Poll();
+	CHECK_EQ(server.GetStatus().message, "配对已超时。");
+	a.ExpectClosed(server);
+	a.Compare(server);
+	app.session->Lock();
+	CHECK_EQ(Dial(BrowserPorts[0]), -1);
+	app.session->Unlock("Master-1");
+	auto& reopened = app.session->GetBrowser();
+	a.ExpectClosed(reopened);
+	CHECK_EQ(reopened.GetStatus().pairing, false);
+	CHECK_EQ(reopened.GetStatus().browsers.size(), 0u);
+}
+
+TEST(Browser_codes_bind_both_sessions)
+{
+	App app;
+	app.session->Unlock("Master-1");
+	auto& server = app.session->GetBrowser();
+	server.Begin();
+	Client first;
+	// 同一对身份的两条 TLS 会话，转发相同的承诺、随机数和揭示。
+	Listener proxy(BrowserPorts[1]);
+	auto address = BrowserAddress(BrowserPorts[1]);
+	auto outgoing = Channel::Connect(first.context, reinterpret_cast<sockaddr*>(&address), sizeof(address), Purpose::BrowserPair, "");
+	auto settings = app.session->GetVault().GetLocalSettings(Vault::Scope::Browser);
+	TlsContext context({ settings.at("key"), settings.at("certificate") },
+		{ [](Purpose p) { return p == Purpose::BrowserPair; }, [](const Channel&) { return true; } });
+	auto incoming = Channel::Accept(context, accept(proxy.fd, nullptr, nullptr));
+	first.Connect(Purpose::BrowserPair);
+	PairExchange exchange;
+	exchange.Start(*outgoing);
+	std::string code;
+	for (int i = 0; i < 3000 && server.GetStatus().code.empty(); i++)
+	{
+		server.Poll();
+		if (outgoing->Open())
+		{
+			outgoing->Flush();
+			if (auto nonce = outgoing->Receive()) code = exchange.Handle(*outgoing, first.identity.certificate, *nonce);
+		}
+		if (incoming->Open() && first.channel->Open())
+		{
+			if (auto message = incoming->Receive()) first.channel->Send(message->type, message->body);
+			if (auto message = first.channel->Receive()) incoming->Send(message->type, message->body);
+			incoming->Flush();
+			first.channel->Flush();
+		}
+		usleep(1000);
+	}
+	CHECK_EQ(code.size(), 6u);
+	CHECK_EQ(server.GetStatus().code.size(), 6u);
+	CHECK_EQ(code == server.GetStatus().code, false);
+	server.Cancel();
+	CHECK_EQ(server.GetStatus().browsers.size(), 0u);
 }
 
 TEST(Server_survives_bad_clients)
 {
 	TempDir dir;
+	auto vault = Vault::Create(dir, "Master-1");
 	int handled = 0;
-	// 回复大于 socket 缓冲区，需要分多次发送
 	std::string reply(MaxBridgeReply, 'x');
-	BridgeServer server(dir, [&](const std::string&) { handled++; return reply; });
-
-	// 长度超限、多余的字节：直接断开，不处理
-	Client tooLong(dir), trailing(dir), partial(dir);
-	tooLong.Send(std::string("\x01\x10\0\0", 4));
-	trailing.Send(Frame("{}") + "x");
-	partial.Send(Frame("{}").substr(0, 5));
-	server.Poll();
-	CHECK_EQ(tooLong.Receive(), "closed");
-	CHECK_EQ(trailing.Receive(), "closed");
-	CHECK_EQ(partial.Receive(), "pending");
-	CHECK_EQ(handled, 0);
-
-	// 分两次到达的请求，以及发完就断开的客户端
+	BridgeServer server(*vault, [] { return now; }, [&](const auto&) { handled++; return reply; });
+	Client client;
+	client.Pair(server);
+	for (bool oversized : { true, false })
 	{
-		Client gone(dir);
-		gone.Send(Frame("{}"));
-		server.Poll();
+		client.Connect(Purpose::Browser);
+		CHECK_EQ(client.Receive(server).type == MessageType::BrowserReady, true);
+		client.channel->Send(oversized ? MessageType::BrowserRequest : MessageType::PairConfirm, std::string(oversized ? 4097 : 1, 'x'));
+		client.ExpectClosed(server);
 	}
-	server.Poll();
+	CHECK_EQ(handled, 0);
+	client.Connect(Purpose::Browser);
+	client.Receive(server);
+	client.channel->Send(MessageType::BrowserRequest, "{}");
+	CHECK_EQ(client.Receive(server).body == reply, true);
 	CHECK_EQ(handled, 1);
-	partial.Send("}");
-	setenv("GACPASS_HOME", static_cast<const fs::path&>(dir).c_str(), 1);
-	int exitCode;
-	CHECK_EQ(RunBridge(Frame("{}"), exitCode, [&] { server.Poll(); }) == Frame(reply), true);
-	CHECK_EQ(handled, 3);
 }
 
 TEST(Idle_connections_time_out)
 {
-	TempDir dir;
-	BridgeServer server(dir, [](const std::string& json) { return json; });
-	// 占满全部名额后，新连接要等旧连接超时
-	std::vector<std::unique_ptr<Client>> idle;
-	for (int i = 0; i < 16; i++) idle.push_back(std::make_unique<Client>(dir));
+	App app;
+	app.session->Unlock("Master-1");
+	auto& server = app.session->GetBrowser();
+	Client client;
+	client.Pair(server);
+	std::vector<int> idle;
+	for (int i = 0; i < 16; i++)
+	{
+		auto fd = Dial(BrowserPorts[0]);
+		CHECK_EQ(fd >= 0, true);
+		idle.push_back(fd);
+	}
 	server.Poll();
-	Client next(dir);
-	next.Send(Frame("{}"));
+	client.Connect(Purpose::Browser);
+	CHECK_EQ(client.Receive(server).type == MessageType::BrowserReady, true);
+	client.channel->Send(MessageType::BrowserRequest, R"({"cmd":"list","host":"none.test"})");
+	CHECK_EQ(client.Receive(server).body, R"({"status":"ok","entries":[]})");
+	now += 5;
 	server.Poll();
-	CHECK_EQ(next.Receive(), "pending");
-	sleep(5);
-	server.Poll();
-	server.Poll();
-	CHECK_EQ(idle[0]->Receive(), "closed");
-	CHECK_EQ(next.Receive(), Frame("{}"));
+	for (auto fd : idle)
+	{
+		char byte;
+		CHECK_EQ(recv(fd, &byte, 1, MSG_DONTWAIT), 0);
+		close(fd);
+	}
 }
 
 /***********************************************************************
@@ -407,5 +636,7 @@ void GuiMain()
 
 int main(int argc, char** argv)
 {
+	// 直接构造服务器的测试也沿用主程序的断连处理。
+	signal(SIGPIPE, SIG_IGN);
 	return RunTest(argc, argv);
 }

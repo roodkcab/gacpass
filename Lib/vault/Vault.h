@@ -148,10 +148,11 @@ public:
 	MergeResult Merge(const std::vector<Version>& versions);
 	// 数据每次改动后都会变大
 	int64_t GetChangeCount();
-	// 同步功能自己的设置，和条目一起加密保存。写入空值表示删除该项
+	// 只属于本机的设置，和条目一起加密保存。写入空值表示删除该项
+	enum class Scope { Sync, Browser };
 	using Settings = std::map<std::string, std::string>;
-	Settings GetSyncSettings();
-	void SetSyncSettings(const Settings& settings);
+	Settings GetLocalSettings(Scope scope);
+	void SetLocalSettings(Scope scope, const Settings& settings);
 
 private:
 	friend struct VaultTestAccess;

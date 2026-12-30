@@ -102,9 +102,8 @@ namespace
 
 	Ptr<JsonObject> Handle(Session& session, const std::string& request, int64_t unixTime)
 	{
-		// 系统刚唤醒时定时器可能还没来得及锁定
-		session.CheckIdle();
-		if (!session.IsUnlocked()) return Status("locked");
+		// 同一轮 Poll 处理多条请求时也不能越过空闲期限
+		if (!session.IsUnlocked() || session.IsIdle()) return Status("locked");
 		auto object = ParseObject(request);
 		auto command = GetString(object, L"cmd");
 		auto host = GetString(object, L"host");

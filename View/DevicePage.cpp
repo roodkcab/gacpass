@@ -1,5 +1,6 @@
 #include "DevicePage.h"
 #include "Messages.h"
+#include "Utf8.h"
 #include <algorithm>
 #include <string>
 
@@ -30,6 +31,7 @@ void DevicePage::Load()
 void DevicePage::Clear()
 {
 	sync = nullptr;
+	removingBrowser.clear();
 	removing = nullptr;
 	shown = false;
 	dismissed = false;
@@ -40,6 +42,7 @@ void DevicePage::Show(bool value)
 {
 	if (shown == value) return;
 	shown = value;
+	removingBrowser.clear();
 	removing = nullptr;
 	ui.ReleaseFocus();
 	ui.Invalidate();
@@ -159,6 +162,62 @@ double DevicePage::BuildDevices(double x, double y, double width)
 		ui.Text(L"这台电脑的地址", x, y, 21, note);
 		y += 21;
 		y += ui.TextBlock(addresses, x, y, width, 21, { Font::Mono, 13, p.ink });
+	}
+	return BuildBrowsers(x, y + 22, width);
+}
+
+double DevicePage::BuildBrowsers(double x, double y, double width)
+{
+	auto& p = *ui.palette;
+	auto& status = sync->GetBrowserStatus();
+	ui.Text(L"浏览器", x, y, 44, { Font::SemiBold, 20, p.ink });
+	if (status.pairing)
+	{
+		ui.Button("browser.cancel", x + width, y, L"取消", false, [this] { sync->CancelBrowser(); }, true);
+	}
+	else if (status.listening)
+	{
+		ui.Button("browser.pair", x + width, y, L"配对浏览器", true, [this]
+		{
+			removingBrowser.clear();
+			sync->PairBrowser();
+		}, true);
+	}
+	y += 52;
+	if (!status.message.empty())
+	{
+		y += ui.TextBlock(FromUtf8(status.message), x, y, width, 21, { Font::Regular, 14, status.listening ? p.sub : p.warn }) + 8;
+	}
+	if (!status.code.empty())
+	{
+		ui.Text(FromUtf8(status.code), x, y, 44, { Font::MonoMedium, 26, p.ink });
+		if (status.confirmedByBrowser)
+		{
+			ui.Button("browser.confirm", x + width, y, L"两边一致", true, [this] { sync->ConfirmBrowser(); }, true);
+		}
+		y += 52;
+	}
+	for (auto& id : status.browsers)
+	{
+		auto key = "browser." + id;
+		ui.Box({ x, y, width, 60 }, radius::Card, p.card, p.line);
+		double right = x + width - 8;
+		if (removingBrowser == id)
+		{
+			right -= ui.Button(key + ".yes", right, y + 8, L"确认移除", true, [this, id]
+			{
+				sync->RemoveBrowser(id);
+				removingBrowser.clear();
+			}, true);
+			right -= ui.Button(key + ".no", right, y + 8, L"取消", false, [this] { removingBrowser.clear(); }, true);
+		}
+		else if (!status.pairing)
+		{
+			right -= ui.Button(key + ".remove", right, y + 8, L"移除", false, [this, id] { removingBrowser = id; }, true);
+		}
+		ui.Text(L"已配对浏览器", x + 14, y + 8, 23, { Font::Medium, 15, p.ink }, right - x - 18);
+		ui.Text(FromUtf8(id.substr(0, 12)), x + 14, y + 31, 20, { Font::Mono, 13, p.sub }, right - x - 18);
+		y += 68;
 	}
 	return y;
 }
