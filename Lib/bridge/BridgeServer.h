@@ -26,6 +26,7 @@ public:
 	const BrowserStatus& GetStatus() const { return status; }
 
 private:
+	friend struct BridgeTestAccess;
 	enum class Stage { Opening, Request, Exchange, Confirm, Waiting, Sending };
 	struct Connection
 	{

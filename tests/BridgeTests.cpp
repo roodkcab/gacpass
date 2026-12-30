@@ -4,6 +4,8 @@
 #include "bridge/BridgeServer.h"
 #include "bridge/BrowserProtocol.h"
 #include <ifaddrs.h>
+#include <net/if.h>
+#include <poll.h>
 #include "bridge/HostMatch.h"
 #include <csignal>
 #include <cstring>
@@ -16,6 +18,12 @@
 
 namespace fs = std::filesystem;
 extern char** environ;
+
+struct BridgeTestAccess
+{
+	static int Listener(BridgeServer& server) { return server.listener; }
+	static size_t Connections(BridgeServer& server) { return server.connections.size(); }
+};
 
 namespace
 {
@@ -379,16 +387,30 @@ TEST(Loopback_only_and_ports_busy)
 {
 	App app;
 	app.session->Unlock("Master-1");
+	auto& server = app.session->GetBrowser();
+	int listener = BridgeTestAccess::Listener(server);
+	sockaddr_in address{};
+	socklen_t length = sizeof(address);
+	CHECK_EQ(getsockname(listener, reinterpret_cast<sockaddr*>(&address), &length), 0);
+	CHECK_EQ(ntohl(address.sin_addr.s_addr), INADDR_LOOPBACK);
+	CHECK_EQ(ntohs(address.sin_port), 21848);
+	pollfd incoming{ listener, POLLIN, 0 };
 	auto fd = Dial(BrowserPorts[0]);
 	CHECK_EQ(fd >= 0, true);
+	CHECK_EQ(poll(&incoming, 1, 1000), 1);
 	close(fd);
+	server.Poll();
 	ifaddrs* interfaces;
 	CHECK_EQ(getifaddrs(&interfaces), 0);
 	for (auto item = interfaces; item; item = item->ifa_next)
 	{
 		if (!item->ifa_addr || item->ifa_addr->sa_family != AF_INET) continue;
 		auto ip = reinterpret_cast<sockaddr_in*>(item->ifa_addr)->sin_addr.s_addr;
-		if (ip != htonl(INADDR_LOOPBACK)) CHECK_EQ(Dial(BrowserPorts[0], ip), -1);
+		if (ip == INADDR_ANY || (item->ifa_flags & IFF_LOOPBACK)) continue;
+		// 同一端口在另一地址上可以属于别的程序。检查本监听器确实没有收到连接。
+		int other = Dial(BrowserPorts[0], ip);
+		CHECK_EQ(poll(&incoming, 1, 100), 0);
+		if (other >= 0) close(other);
 	}
 	freeifaddrs(interfaces);
 	app.session->Lock();
@@ -549,17 +571,27 @@ TEST(Idle_connections_time_out)
 		CHECK_EQ(fd >= 0, true);
 		idle.push_back(fd);
 	}
-	server.Poll();
+	for (int i = 0; i < 1000 && BridgeTestAccess::Connections(server) < 16; i++)
+	{
+		server.Poll();
+		usleep(1000);
+	}
+	CHECK_EQ(BridgeTestAccess::Connections(server), 16u);
 	client.Connect(Purpose::Browser);
 	CHECK_EQ(client.Receive(server).type == MessageType::BrowserReady, true);
 	client.channel->Send(MessageType::BrowserRequest, R"({"cmd":"list","host":"none.test"})");
 	CHECK_EQ(client.Receive(server).body, R"({"status":"ok","entries":[]})");
 	now += 5;
 	server.Poll();
+	CHECK_EQ(BridgeTestAccess::Connections(server), 0u);
 	for (auto fd : idle)
 	{
+		// 服务器 close 后，客户端可能要等下一次内核调度才收到 FIN 或 RST。
+		pollfd item{ fd, POLLIN, 0 };
+		CHECK_EQ(poll(&item, 1, 1000), 1);
 		char byte;
-		CHECK_EQ(recv(fd, &byte, 1, MSG_DONTWAIT), 0);
+		auto count = recv(fd, &byte, 1, MSG_DONTWAIT);
+		CHECK_EQ(count == 0 || (count == -1 && errno == ECONNRESET), true);
 		close(fd);
 	}
 }
