@@ -5,6 +5,9 @@
 #include "SettingsPage.h"
 #include "Sidebar.h"
 #include "VaultPage.h"
+#ifdef __APPLE__
+#include "Summon.h"
+#endif
 
 namespace view
 {
@@ -65,6 +68,10 @@ namespace view
 		bool leaving = false;		// 锁定后主界面还没有完全淡出
 		bool covered = false;		// 最小化期间盖住全部内容
 		std::shared_ptr<void> minimizeObserver;
+#ifdef __APPLE__
+		BrowserReturn browserReturn;
+		std::shared_ptr<void> reopenObserver;
+#endif
 		double silkTime = 0;
 		Rect openingWindow;			// 开锁动画开始时的窗口大小
 	};

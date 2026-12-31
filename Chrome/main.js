@@ -19,13 +19,35 @@ const $ = id => document.getElementById(id);
 // 配置文件只保存公开的随机标识，私钥和服务端指纹由桥接程序管理。
 const profile = localStorage.profile ||= crypto.randomUUID().replaceAll('-', '');
 
+let summoned = false;
+async function summon() {
+  try {
+    const reply = await chrome.runtime.sendMessage({cmd: 'summon'});
+    if (reply.status !== 'opened') console.error('未能打开 GacPass');
+  } catch (error) {
+    console.error(error);
+  }
+}
+$('summon').onclick = summon;
+
+function canSummon(status) {
+  return (status === 'locked' || status === 'not_running') && navigator.platform.startsWith('Mac');
+}
+
 function showState(status) {
-  $('pair').hidden = !['unpaired', 'not_running', 'pair_failed', 'error'].includes(status);
+  const canOpen = canSummon(status);
+  $('summon').hidden = !canOpen;
+  $('pair').hidden = canOpen || !['unpaired', 'not_running', 'pair_failed', 'error'].includes(status);
   $('compare').hidden = status !== 'compare';
   $('continue').hidden = status !== 'paired';
   $('list').hidden = true;
   $('state').hidden = false;
-  [$('state-title').textContent, $('state-text').textContent] = messages[status];
+  [$('state-title').textContent, $('state-text').textContent] = canOpen
+    ? ['请在 GacPass 里输入主密码', '解锁后请重新打开插件。'] : messages[status];
+  if (canOpen && !summoned) {
+    summoned = true;
+    summon();
+  }
 }
 
 $('pair').onclick = () => {
@@ -91,6 +113,7 @@ async function fill(id, row) {
   const reply = await chrome.runtime.sendMessage({cmd: 'fill', profile, id});
   if (sequence !== fillSequence) return;
   if (reply.status !== 'filled') {
+    if (canSummon(reply.status)) return showState(reply.status);
     $('note').textContent = messages[reply.status].join('，');
     $('note').classList.add('failed');
     return;

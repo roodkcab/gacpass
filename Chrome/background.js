@@ -102,7 +102,9 @@ async function fill(profile, id) {
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // 页面进程也能以插件的名义发消息，只接受弹窗发来的
   if (sender.url !== chrome.runtime.getURL('main.html')) return;
-  const task = message.cmd === 'list' ? list(message.profile) : fill(message.profile, message.id);
+  if (message.cmd === 'summon' && sender.id !== chrome.runtime.id) return;
+  const task = message.cmd === 'summon' ? openGacPass()
+    : message.cmd === 'list' ? list(message.profile) : fill(message.profile, message.id);
   task.catch(error => {
     console.error(error);
     return {status: 'error'};

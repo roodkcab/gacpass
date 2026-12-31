@@ -1,4 +1,5 @@
 #include "Test.h"
+#include "View/Summon.h"
 #include "Utf8.h"
 #include "ViewModel/CodeBookViewModel.h"
 #include "ViewModel/Code.h"
@@ -87,6 +88,40 @@ TEST(Register_and_login)
 	CHECK_EQ(app.login->GetLoggedIn(), true);
 	CHECK_EQ(ToUtf8(app.login->GetError()), "");
 	CHECK_EQ(ToUtf8(app.login->GetPassword()), "");
+}
+
+TEST(Return_to_browser)
+{
+	App app;
+	app.Register(L"Master-1");
+	view::BrowserReturn browser(*app.login.Obj(), [] { return now; });
+	int returns = 0;
+	auto summon = [&] { browser.Arm([&] { returns++; }); };
+	auto unlock = [&]
+	{
+		app.Login(L"Master-1");
+		CHECK_EQ(app.login->GetLoggedIn(), true);
+		app.codeBook->Lock();
+	};
+	summon();
+	unlock();
+	CHECK_EQ(returns, 1);
+	unlock();
+	CHECK_EQ(returns, 1);
+	summon();
+	app.Login(L"Master-2");
+	CHECK_EQ(app.login->GetLoggedIn(), false);
+	CHECK_EQ(returns, 1);
+	unlock();
+	CHECK_EQ(returns, 1);
+	summon();
+	now += 600;
+	unlock();
+	CHECK_EQ(returns, 1);
+	summon();
+	browser.Cancel();
+	unlock();
+	CHECK_EQ(returns, 1);
 }
 
 TEST(Add_edit_remove_search)

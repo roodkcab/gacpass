@@ -49,10 +49,12 @@ namespace vl::presentation::osx
 
 @implementation CocoaApplicationDelegate {
     NSMenu* mainMenu;
+    NSAppleEventDescriptor* pendingReopen;
 }
 
 - (void)dealloc
 {
+    [pendingReopen release];
     [mainMenu release];
     [super dealloc];
 }
@@ -151,6 +153,24 @@ namespace vl::presentation::osx
          setKeyEquivalentModifierMask:NSEventModifierFlagControl | NSEventModifierFlagCommand];
     }
 #endif
+}
+
+- (void)deliverReopen
+{
+    if (!pendingReopen) return;
+    NSAppleEventDescriptor* event = [pendingReopen autorelease];
+    pendingReopen = nil;
+    [[NSNotificationCenter defaultCenter] postNotificationName:@"iGacApplicationReopen" object:event];
+}
+
+- (BOOL)applicationShouldHandleReopen:(NSApplication*)sender hasVisibleWindows:(BOOL)visible
+{
+    // The initial event may arrive in finishLaunching, before GuiMain creates a window.
+    [pendingReopen release];
+    pendingReopen = [[[NSAppleEventManager sharedAppleEventManager] currentAppleEvent] retain];
+    auto controller = vl::presentation::osx::GetOSXNativeController();
+    if (controller && controller->WindowService()->GetMainWindow()) [self deliverReopen];
+    return YES;
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)notification
@@ -292,6 +312,7 @@ namespace vl {
                 {
                     mainWindow = window;
                     mainWindow->Show();
+                    [appDelegate deliverReopen];
                     while(RunOneCycle());
                 }
 

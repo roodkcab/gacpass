@@ -202,7 +202,8 @@ add_executable(GacPass
     View/VaultPage.cpp
 )
 if(APPLE)
-    target_sources(GacPass PRIVATE View/CanvasQuartz.mm)
+    target_sources(GacPass PRIVATE View/CanvasQuartz.mm View/Summon.mm)
+    set_source_files_properties(View/Summon.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 else()
     target_sources(GacPass PRIVATE View/CanvasCairo.cpp)
 endif()
@@ -294,6 +295,13 @@ target_compile_definitions(BridgeTests PRIVATE
     INSTALLER_PATH="${CMAKE_SOURCE_DIR}/Bridge/install-native-host.sh")
 
 if(APPLE)
+    gacpass_add_tests(SummonTests tests/SummonTests.mm)
+    target_sources(SummonTests PRIVATE View/Summon.mm)
+    target_include_directories(SummonTests PRIVATE ${CMAKE_SOURCE_DIR})
+    target_compile_options(SummonTests PRIVATE -fobjc-arc)
+    target_compile_definitions(SummonTests PRIVATE SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+    target_link_libraries(SummonTests PRIVATE GacPlatform "-framework JavaScriptCore")
+
     # Exercise the extension client in its own sandbox, without launching Safari.
     add_executable(SafariClient MACOSX_BUNDLE tests/SafariClient.mm)
     set_target_properties(SafariClient PROPERTIES MACOSX_BUNDLE_GUI_IDENTIFIER com.github.roodkcab.gacpass.testclient)

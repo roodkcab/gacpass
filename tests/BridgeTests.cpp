@@ -336,6 +336,21 @@ TEST(Locked_vault_answers_nothing_else)
 浏览器连接与桥接程序
 ***********************************************************************/
 
+TEST(Locked_browser_ports)
+{
+	App app;
+	app.session->Unlock("Master-1");
+	app.session->GetBrowser().Begin();
+	app.session->Lock();
+	for (auto port : { 21848, 21849, 21850, 21851 }) CHECK_EQ(Dial(port), -1);
+	CHECK_EQ(app.Ask(R"({"cmd":"list","host":"other.test"})"), R"({"status":"locked"})");
+	CHECK_EQ(app.Ask(R"({"cmd":"get","host":"other.test","id":")" + app.first + R"("})"), R"({"status":"locked"})");
+	setenv("GACPASS_HOME", static_cast<const fs::path&>(app.dir).c_str(), 1);
+	int exitCode;
+	CHECK_EQ(Native(Frame(R"("pair")"), exitCode), Frame(R"({"status":"pair_failed"})"));
+	CHECK_EQ(exitCode, 0);
+}
+
 TEST(Bridge_end_to_end)
 {
 	App app;

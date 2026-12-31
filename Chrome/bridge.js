@@ -1,3 +1,7 @@
+function openGacPass() {
+  return chrome.runtime.sendNativeMessage('com.unifs.gacpass', 'summon');
+}
+
 function openBridge(id) {
   const bridge = chrome.runtime.connectNative('com.unifs.gacpass');
   bridge.postMessage(id);

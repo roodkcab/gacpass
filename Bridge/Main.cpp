@@ -1,5 +1,8 @@
 // 浏览器启动的 native messaging 客户端。每个配置文件有独立的随机标识。
 #include "Platform.h"
+#ifdef __APPLE__
+#include "Summon.h"
+#endif
 #include "bridge/BrowserClient.h"
 #include "Sync/Message.h"
 #include <poll.h>
@@ -86,6 +89,13 @@ int main()
 	try
 	{
 		auto id = ReadMessage();
+#ifdef __APPLE__
+		if (id == "\"summon\"")
+		{
+			Reply(SummonWindow() ? R"({"status":"opened"})" : R"({"status":"error"})");
+			return 0;
+		}
+#endif
 		if (id.size() != 34 || id.front() != '"' || id.back() != '"'
 			|| id.find_first_not_of("0123456789abcdef", 1) != 33) throw std::runtime_error("Invalid browser id.");
 		auto file = PrepareDataDir() / ("browser-" + id.substr(1, 32));

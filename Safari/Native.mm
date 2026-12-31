@@ -1,4 +1,5 @@
 #import "Native.h"
+#include "Bridge/Summon.h"
 #include "Platform.h"
 #include "Sync/Message.h"
 #include "bridge/BrowserClient.h"
@@ -94,6 +95,8 @@ NSDictionary* SafariRequest(NSDictionary* message)
 	try
 	{
 		if (![message isKindOfClass:NSDictionary.class]) return Status(@"error");
+		if ([message isEqual:@{ @"cmd": @"summon" }])
+			return Status(SummonWindow() ? @"opened" : @"error");
 		NSString* profile = message[@"profile"];
 		if (![profile isKindOfClass:NSString.class] || profile.length != 32 ||
 			[profile rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdef"].invertedSet].location != NSNotFound)

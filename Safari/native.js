@@ -1,5 +1,9 @@
 // sendNativeMessage 每次只能回一条消息。pair 始终等到双方确认或取消，
 // 用独立消息取短码、提交选择。事件页重启后用本次配对标识查询最终结果。
+function openGacPass() {
+  return chrome.runtime.sendNativeMessage('com.github.roodkcab.gacpass', {cmd: 'summon'});
+}
+
 function askGacPass(profile, request) {
   return chrome.runtime.sendNativeMessage('com.github.roodkcab.gacpass', {profile, ...request});
 }

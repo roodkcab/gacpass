@@ -1,5 +1,8 @@
 #include "MainWindow.h"
 #include "Messages.h"
+#ifdef __APPLE__
+#include "Platform.h"
+#endif
 
 using namespace vl;
 using namespace vl::presentation::compositions;
@@ -64,6 +67,9 @@ MainWindow::MainWindow(Ptr<gacpass::IViewModel> viewModel, const std::filesystem
 	, edit(ui, toast, codeBook)
 	, devices(ui, codeBook)
 	, settings(ui, codeBook)
+#ifdef __APPLE__
+	, browserReturn(*login.Obj(), MonotonicSeconds)
+#endif
 {
 	SetText(L"GacPass");
 	GetContainerComposition()->SetPreferredMinSize({ 360, 480 });
@@ -154,6 +160,14 @@ MainWindow::MainWindow(Ptr<gacpass::IViewModel> viewModel, const std::filesystem
 		GetGraphicsHost()->RenderImmediately();
 	});
 
+#ifdef __APPLE__
+	reopenObserver = OnReopen(GetNativeWindow(), browserReturn, [this]
+	{
+		if (phase != Phase::Locked || login->GetLoggedIn() || lockPage.IsRegistering()) return false;
+		lockPage.Focus();
+		return true;
+	});
+#endif
 	AddAnimation(Ptr(new FrameAnimation([this](double now) { Update(now); })));
 	ForceCalculateSizeImmediately();
 	lockPage.Focus();
@@ -215,6 +229,9 @@ void MainWindow::Submit(const WString& password, const WString& confirm)
 
 void MainWindow::SubmitFailed(const WString& message)
 {
+#ifdef __APPLE__
+	browserReturn.Cancel();
+#endif
 	phase = Phase::Locked;
 	silk.Fail();
 	lockPage.Fail(message);
@@ -223,6 +240,9 @@ void MainWindow::SubmitFailed(const WString& message)
 
 void MainWindow::Lock()
 {
+#ifdef __APPLE__
+	browserReturn.Cancel();
+#endif
 	phase = Phase::Locked;
 	ui.drag.Cancel();
 	menu.Clear();
