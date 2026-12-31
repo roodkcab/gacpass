@@ -10,46 +10,28 @@ async function getActivePage() {
   return {tabId: tab.id, origin: url.origin, host: url.hostname};
 }
 
-function openBridge(id) {
-  const bridge = chrome.runtime.connectNative('com.unifs.gacpass');
-  bridge.postMessage(id);
-  return bridge;
-}
-
-function askGacPass(profile, request) {
-  return new Promise(resolve => {
-    const bridge = openBridge(profile);
-    bridge.onMessage.addListener(reply => {
-      bridge.disconnect();
-      resolve(reply);
-    });
-    bridge.onDisconnect.addListener(() => {
-      if (chrome.runtime.lastError) console.error(chrome.runtime.lastError.message);
-      resolve({status: 'no_bridge'});
-    });
-    bridge.postMessage(request);
-  });
-}
+// Chrome 的 service worker 加载桥接程序适配层。Safari 在事件页清单里先加载原生消息适配层。
+if (typeof importScripts === 'function') importScripts('bridge.js');
 
 // 后台持有原生连接。只有弹窗还没确认就关闭时才取消配对。
 let pairing = null;
-let pairResult = null;
 chrome.runtime.onConnect.addListener(popup => {
   if (popup.sender?.url !== chrome.runtime.getURL('main.html') || pairing) {
     popup.disconnect();
     return;
   }
-  const bridge = openBridge(popup.name);
+  const bridge = startPair(popup.name, reply => {
+    if (reply.status !== 'compare') finish(reply);
+    else if (connected && pairing === bridge) popup.postMessage(reply);
+  });
   pairing = bridge;
-  pairResult = null;
   let confirmed = false;
   let connected = true;
   function finish(reply) {
     if (pairing !== bridge) return;
     pairing = null;
     if (connected) popup.postMessage(reply);
-    else if (confirmed) pairResult = reply.status;
-    bridge.disconnect();
+    bridge.close(!connected && confirmed ? reply : null);
   }
   popup.onDisconnect.addListener(() => {
     connected = false;
@@ -57,18 +39,9 @@ chrome.runtime.onConnect.addListener(popup => {
   });
   popup.onMessage.addListener(message => {
     if (message !== 'confirm' || confirmed || pairing !== bridge) return;
-    bridge.postMessage('confirm');
+    bridge.confirm();
     confirmed = true;
   });
-  bridge.onMessage.addListener(reply => {
-    if (reply.status !== 'compare') finish(reply);
-    else if (connected) popup.postMessage(reply);
-  });
-  bridge.onDisconnect.addListener(() => {
-    if (chrome.runtime.lastError) console.error(chrome.runtime.lastError.message);
-    finish({status: 'pair_failed'});
-  });
-  bridge.postMessage('pair');
 });
 
 // 在页面的各个框架里执行。credentials 为空时只检查有没有可填的密码框
@@ -103,11 +76,8 @@ function runInPage(target, origin, credentials) {
 
 async function list(profile) {
   if (pairing) return {status: 'waiting'};
-  if (pairResult) {
-    const status = pairResult;
-    pairResult = null;
-    return {status};
-  }
+  const result = await takePairResult(profile);
+  if (result) return result;
   const page = await getActivePage();
   if (!page) return {status: 'unsupported_page'};
   return {...await askGacPass(profile, {cmd: 'list', host: page.host}), host: page.host};

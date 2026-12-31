@@ -229,11 +229,7 @@ if(APPLE)
     set(BRIDGE_INSTALLER ${CMAKE_SOURCE_DIR}/Bridge/install-native-host.sh)
     target_sources(GacPass PRIVATE ${BRIDGE_INSTALLER})
     set_source_files_properties(${BRIDGE_INSTALLER} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
-    add_dependencies(GacPass gacpass-bridge)
-    set_property(TARGET GacPass APPEND PROPERTY LINK_DEPENDS $<TARGET_FILE:gacpass-bridge>)
-    add_custom_command(TARGET GacPass POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:gacpass-bridge> $<TARGET_FILE_DIR:GacPass>
-        COMMAND codesign --force --sign - $<TARGET_BUNDLE_DIR:GacPass>)
+    include(Safari/Package.cmake)
     install(TARGETS GacPass BUNDLE DESTINATION .)
 else()
     install(TARGETS GacPass gacpass-bridge RUNTIME DESTINATION bin)
@@ -256,6 +252,9 @@ enable_testing()
 function(gacpass_add_tests target source)
     add_executable(${target} ${source})
     file(STRINGS ${source} lines REGEX "^TEST\\(")
+    if(NOT APPLE)
+        list(REMOVE_ITEM lines "TEST(Safari_pairing)")
+    endif()
     foreach(line IN LISTS lines)
         string(REGEX REPLACE "^TEST\\((.*)\\).*" "\\1" name "${line}")
         add_test(NAME ${target}.${name} COMMAND ${target} ${name})
@@ -293,3 +292,20 @@ add_dependencies(BridgeTests gacpass-bridge)
 target_compile_definitions(BridgeTests PRIVATE
     BRIDGE_PATH="$<TARGET_FILE:gacpass-bridge>"
     INSTALLER_PATH="${CMAKE_SOURCE_DIR}/Bridge/install-native-host.sh")
+
+if(APPLE)
+    # Exercise the extension client in its own sandbox, without launching Safari.
+    add_executable(SafariClient MACOSX_BUNDLE tests/SafariClient.mm)
+    set_target_properties(SafariClient PROPERTIES MACOSX_BUNDLE_GUI_IDENTIFIER com.github.roodkcab.gacpass.testclient)
+    target_compile_options(SafariClient PRIVATE -fobjc-arc)
+    target_link_libraries(SafariClient PRIVATE SafariNative "-framework JavaScriptCore")
+    set(web_tests ${CMAKE_SOURCE_DIR}/tests/SafariWeb.js)
+    set_property(TARGET SafariClient APPEND PROPERTY LINK_DEPENDS ${sandbox} ${resources} ${web_tests})
+    add_custom_command(TARGET SafariClient POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_DIR:SafariClient>/Contents/Resources"
+        COMMAND ${CMAKE_COMMAND} -E copy ${resources} ${web_tests} "$<TARGET_BUNDLE_DIR:SafariClient>/Contents/Resources/"
+        COMMAND codesign --force --sign - --entitlements ${sandbox} $<TARGET_BUNDLE_DIR:SafariClient>
+        VERBATIM)
+    add_dependencies(BridgeTests SafariClient)
+    target_compile_definitions(BridgeTests PRIVATE SAFARI_CLIENT="$<TARGET_FILE:SafariClient>")
+endif()

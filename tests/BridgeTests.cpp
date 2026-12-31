@@ -383,6 +383,46 @@ TEST(Bridge_end_to_end)
 	CHECK_EQ(Native(request, exitCode, poll), expected);
 }
 
+#ifdef SAFARI_CLIENT
+TEST(Safari_pairing)
+{
+	App app;
+	app.session->Unlock("Master-1");
+	auto& server = app.session->GetBrowser();
+	auto& status = server.GetStatus();
+	auto run = [&](std::string mode)
+	{
+		std::string code;
+		int exitCode;
+		auto output = RunProgram({ SAFARI_CLIENT, mode, app.first, app.second }, "", exitCode, [&]
+		{
+			server.Poll();
+			if (!status.code.empty()) code = status.code;
+			if (status.confirmedByBrowser && mode == "pair") server.Confirm();
+		});
+		CHECK_EQ(exitCode, 0);
+		CHECK_EQ(output, code);
+		if (mode != "read") CHECK_EQ(code.size(), 6u);
+	};
+	server.Begin();
+	run("cancel");
+	server.Poll();
+	CHECK_EQ(status.pairing, false);
+	CHECK_EQ(status.code, "");
+	CHECK_EQ(status.confirmedByBrowser, false);
+	CHECK_EQ(status.browsers.size(), 0u);
+	std::cout << "PASS Safari close before confirmation cleared pairing and code\n";
+
+	server.Begin();
+	run("pair");
+	CHECK_EQ(status.browsers.size(), 1u);
+	CHECK_EQ(status.pairing, false);
+	std::cout << "PASS Safari compare 30s, confirm, close, server confirm, identity 0600\n";
+	run("read");
+	std::cout << "PASS Safari new process, result, list/get, host, frame origins, document IDs, hidden inputs\n";
+}
+#endif
+
 TEST(Loopback_only_and_ports_busy)
 {
 	App app;
