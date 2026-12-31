@@ -1,7 +1,40 @@
+// Minimal WebExtension and DOM boundaries shared by the popup tests.
+function browser() {
+  const listeners = {};
+  const on = name => ({addListener(fn) { listeners[name] = fn; }});
+  const tab = {id: 7, windowId: 1, url: 'https://example.com/login'};
+  const field = {type: 'password', checkVisibility: () => true, events: [],
+    dispatchEvent(event) { this.events.push(event.type); }};
+  const frame = {documentId: 'first', origin: 'https://example.com', location: {href: tab.url},
+    addEventListener(name, fn) { listeners[name] = fn; }};
+  const window = {addEventListener(name, fn) { listeners.popupHide = fn; }};
+  const tabs = {query: async () => [tab], onActivated: on('activate'), onUpdated: on('update'),
+    onRemoved: on('remove')};
+  const scripting = {async executeScript({target, func, args = []}) {
+    if (target.tabId !== tab.id || (target.documentIds && !target.documentIds.includes(frame.documentId))) return [];
+    return [{frameId: 0, documentId: frame.documentId, result: func(...args)}];
+  }};
+  return {tabs, scripting, tab, frame, field, window, listeners};
+}
+
+// JavaScriptCore does not supply these Web APIs.
+class URL {
+  constructor(url) {
+    const [, protocol, hostname] = /^(https?:)[/][/]([^/]+)/.exec(url);
+    Object.assign(this, {protocol, hostname, origin: protocol + '//' + hostname});
+  }
+}
+class Event { constructor(type) { this.type = type; } }
+class TextEncoder { encode(text) { return [...text].map(c => c.charCodeAt(0)); } }
+
 // JavaScriptCore supplies the packaged scripts. Only the browser APIs are simulated.
 async function testPopup(adapter, platform, status) {
+  const {tabs, scripting, window, frame: self} = browser();
+  const top = self, location = self.location;
+  const setTimeout = () => { check(platform === 'MacIntel'); };
+  const clearTimeout = () => {};
   const calls = [];
-  const elements = {};
+  const elements = {entries: {replaceChildren() {}}};
   const document = {getElementById: id => elements[id] ||= {hidden: true}};
   const navigator = {platform};
   const localStorage = {profile: 'test'};
@@ -10,7 +43,7 @@ async function testPopup(adapter, platform, status) {
     if (!condition) throw Error([adapter, platform, status, JSON.stringify(calls)].join(' '));
   };
   let receive;
-  const chrome = {runtime: {
+  const chrome = {tabs, scripting, runtime: {
     id: 'own',
     getURL: file => 'extension://own/' + file,
     onConnect: {addListener() {}},
@@ -49,7 +82,153 @@ async function testPopup(adapter, platform, status) {
     if (status === 'not_running') check(elements['state-title'].textContent === '请打开并解锁 GacPass');
   }
 }
+async function testResume(scenario) {
+  function check(ok, label) {
+    if (!ok) throw Error(scenario + ': ' + label);
+  }
+  const {tabs, scripting, tab, frame: self, field, window, listeners} = browser();
+  const top = self, location = self.location;
+  const navigator = {platform: 'MacIntel'};
+  const localStorage = Object.freeze({profile: 'test'});
+  const crypto = {randomUUID: () => 'popup-request'};
+  const elements = {};
+  const node = () => ({hidden: true, classList: {add() {}}, querySelector: node,
+    addEventListener(name, fn) { this[name] = fn; }});
+  let rows = [];
+  const document = {getElementById: id => elements[id] ||= node(), querySelector: () => null,
+    querySelectorAll: () => [field]};
+  elements.entry = {content: {firstElementChild: {cloneNode: node}}};
+  elements.entries = {replaceChildren(...items) { rows = items; }};
+
+  let now = 0;
+  const Date = {now: () => now};
+  const timers = new Set();
+  function setTimeout(fn, delay) {
+    const timer = {fn, at: now + delay};
+    timers.add(timer);
+    return timer;
+  }
+  const clearTimeout = timer => timers.delete(timer);
+  async function advance(ms) {
+    now += ms;
+    for (const timer of [...timers]) {
+      if (timer.at <= now && timers.delete(timer)) await timer.fn();
+    }
+  }
+
+  const entry = {id: 'one', title: 'One', username: 'test'};
+  let lists = 0, gets = 0, opens = 0, release;
+  const popup = {id: 'own', url: 'extension://own/main.html'};
+  let receive, confirm;
+  const runtime = {
+    id: 'own', getURL: file => 'extension://own/' + file,
+    onConnect: {addListener() {}},
+    onMessage: {
+      addListener(fn) { if (receive) confirm = fn; else receive = fn; },
+      removeListener(fn) { check(confirm === fn, 'listener'); confirm = null; },
+    },
+    sendMessage(message) {
+      return new Promise(resolve => {
+        const send = message.check && !message.cmd ? confirm : receive;
+        check(send(message, popup, resolve) === true, 'message not handled');
+      });
+    },
+    async sendNativeMessage(host, request) {
+      if (request.cmd === 'summon') {
+        opens++;
+        return {status: 'opened'};
+      }
+      check(request.host === 'example.com', 'host');
+      if (request.cmd === 'get') {
+        gets++;
+        check(request.id === 'one', 'entry');
+        if (scenario === 'during get') listeners.pagehide();
+        if (scenario === 'closed during get') listeners.popupHide();
+        if (scenario === 'relocked') return {status: 'locked'};
+        return {status: 'ok', password: 'fixture'};
+      }
+      check(request.cmd === 'list', 'list');
+      if (++lists === 1) return {status: 'not_running'};
+      if (scenario === 'retry' || scenario === 'late') await new Promise(resolve => {
+        check(!release, 'overlapping queries');
+        release = resolve;
+      });
+      if (scenario === 'locked' && lists === 2) return {status: 'locked'};
+      if (scenario === 'unpaired') return {status: 'unpaired'};
+      if (scenario === 'during list') self.documentId = 'next';
+      return {status: 'ok', entries: scenario === 'none' ? [] :
+        scenario === 'many' ? [entry, {...entry, id: 'two'}] : [entry]};
+    },
+  };
+  const chrome = {runtime, tabs, scripting};
+  function loadBackground() { eval(scripts.safari + '\n' + scripts.background); }
+  loadBackground();
+  await eval(scripts.main);
+  check(lists === 1 && opens === 1 && timers.size === 2, 'initial wait');
+  check(elements['state-text'].textContent === '保持弹窗打开，解锁后会自动接着填写。', 'wait text');
+  const changes = {
+    refresh() { self.documentId = 'next'; },
+    navigate() { tab.url = 'https://example.com/next'; },
+    switch() { tab.id = 9; },
+    origin() { self.origin = 'null'; },
+    back() { listeners.update(7, {status: 'loading'}); },
+    restore() { listeners.pagehide(); },
+    reselect() { listeners.activate({windowId: 1, tabId: 9}); listeners.activate({windowId: 1, tabId: 7}); },
+    remove() { listeners.remove(7); },
+    close() { listeners.popupHide(); },
+  };
+  if (changes[scenario]) changes[scenario]();
+  if (scenario === 'timeout') await advance(60000);
+  if (scenario === 'retry' || scenario === 'late') {
+    const pending = advance(1000);
+    for (let i = 0; i < 50 && !release; i++) await Promise.resolve();
+    check(!!release, 'pending list');
+    await advance(58000);
+    if (scenario === 'retry') {
+      await elements.summon.onclick();
+      check(opens === 2 && timers.size === 1, 'restart only deadline');
+    }
+    await advance(2000);
+    check(lists === 2 && gets === 0, 'single outstanding list');
+    release();
+    await pending;
+  } else {
+    await advance(999);
+    check(lists === 1, 'too early');
+    await advance(1);
+    if (scenario === 'locked') {
+      check(lists === 2 && opens === 1 && gets === 0, 'still locked');
+      await advance(1000);
+    }
+  }
+  check(!timers.size && !confirm, 'finished');
+  await advance(61000);
+  const title = elements['state-title'].textContent;
+  if (['one', 'locked', 'retry'].includes(scenario)) {
+    check(lists === (scenario === 'locked' ? 3 : 2), 'no extra list');
+    check(gets === 1 && field.value === 'fixture' && field.events.join() === 'input,change', 'fill once');
+    check(elements.state.hidden && !elements.list.hidden && rows.length === 1, 'show row');
+  } else {
+    check(!field.events.length && !field.value, 'unexpected fill');
+    const got = ['during get', 'closed during get', 'relocked'].includes(scenario);
+    check(gets === (got ? 1 : 0), 'get count');
+    if (scenario === 'many') check(rows.length === 2 && !elements.list.hidden && elements.state.hidden, 'choices');
+    else if (scenario === 'none') check(title === '没有匹配的条目', 'empty');
+    else if (scenario === 'unpaired') check(title === '浏览器尚未配对' && !elements.pair.hidden, 'pair');
+    else if (scenario === 'relocked') check(title === 'GacPass 已锁定', 'no second wait');
+    else {
+      const expired = ['timeout', 'late'].includes(scenario);
+      check(title === (expired ? '等待解锁超时' : '页面已变化'), 'stopped');
+      check(elements['state-text'].textContent === '请重新打开插件。', 'reopen');
+      if (changes[scenario] || scenario === 'timeout') check(lists === 1, 'no more lists');
+    }
+  }
+}
+
 async function test() {
+  for (const scenario of ['one', 'many', 'none', 'unpaired', 'locked', 'refresh', 'navigate', 'switch',
+    'origin', 'back', 'restore', 'reselect', 'remove', 'close', 'during list', 'during get',
+    'closed during get', 'relocked', 'timeout', 'late', 'retry']) await testResume(scenario);
   for (const adapter of ['safari', 'chrome']) {
     for (const status of ['locked', 'not_running', 'unpaired', 'ok', 'no_match', 'unsupported_page',
       'no_bridge', 'error', 'paired', 'waiting', 'pair_failed']) {

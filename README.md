@@ -90,7 +90,9 @@ macOS 上的程序路径是 `GacPass.app/Contents/MacOS/GacPass`。
 2. 核对两端的 6 位短码。不同就取消。相同则先在插件里点“两边一致”，再切回 GacPass 点“两边一致”。确认前关掉弹窗会取消，确认后关掉不影响配对。重新打开插件查看结果。超时或锁定后请重新开始配对。
 3. 在“设备”页的“浏览器”栏可以移除已配对的浏览器。移除会立即断开连接，之后需要重新配对。
 
-macOS 上，如果 GacPass 已锁定或没运行，在登录页按 Command+Y 或点插件图标会自动打开 GacPass。每次打开弹窗只尝试一次，没看到窗口时可点“打开 GacPass”。请只在 GacPass 窗口里输入主密码。如果在 60 秒内一次解锁成功，焦点会回到浏览器。再按一次 Command+Y 填写。输错密码、切到别处或自己打开 GacPass 解锁时，焦点不会自动切回。Linux 上请先手动打开并解锁 GacPass。
+macOS 上，如果 GacPass 已锁定或没运行，在登录页按 Command+Y 或点插件图标会自动打开 GacPass。每次打开弹窗只尝试一次，没看到窗口时可点“打开 GacPass”。请只在 GacPass 窗口里输入主密码。如果在 60 秒内一次解锁成功，焦点会回到浏览器。输错密码、切到别处或自己打开 GacPass 解锁时，焦点不会自动切回。
+
+保持原弹窗打开，解锁后会自动接着填写。一条匹配直接填，多条匹配列出来供选择。点“打开 GacPass”会重新计时。关闭弹窗、刷新、跳转、切换标签页或等待 60 秒仍未解锁，都会停止等待。此时请重新按 Command+Y。Linux 上请先手动打开并解锁 GacPass。
 
 GacPass 解锁后，在登录页按 Ctrl+Y（macOS 为 Command+Y）或点插件按钮填写。只填写主机名与条目网址相同、或是其子域的网站：条目写 `example.com` 时也用于 `login.example.com`，反过来不行。
 
@@ -218,7 +220,9 @@ Paired devices sync automatically and reconnect every 10 seconds after a disconn
 2. Compare the two six-digit codes. Cancel if they differ. If they match, click “两边一致” (Codes match) in the popup first, then in GacPass. Closing the popup before confirming cancels pairing. After confirming, you can close it and reopen it to see the result. If pairing times out or the vault locks, start pairing again.
 3. To revoke a browser, choose “移除” (Remove) under “浏览器” (Browsers) on the Devices page. This disconnects it immediately. It must pair again before it can reconnect.
 
-On macOS, press Command+Y or click the extension on a login page to bring up GacPass if it is locked or closed. The popup tries once each time it opens. Click “打开 GacPass” (Open GacPass) to retry. Enter the master password only in the GacPass window. Unlock on the first try within 60 seconds and focus returns to the browser. Press Command+Y again to fill. If you enter a wrong password, switch away or open GacPass yourself, focus stays where you put it. On Linux, open and unlock GacPass manually first.
+On macOS, press Command+Y or click the extension on a login page to bring up GacPass if it is locked or closed. The popup tries once each time it opens. Click “打开 GacPass” (Open GacPass) to retry. Enter the master password only in the GacPass window. Unlock on the first try within 60 seconds and focus returns to the browser. If you enter a wrong password, switch away or open GacPass yourself, focus stays where you put it.
+
+Keep the popup open. Once you unlock GacPass, it fills a single match automatically or lists multiple matches for you to choose from. Clicking “打开 GacPass” restarts the 60-second wait. If you close the popup, reload, navigate away, switch tabs or leave GacPass locked for 60 seconds, the popup stops waiting. Press Command+Y again to fill. On Linux, open and unlock GacPass manually first.
 
 With GacPass unlocked, press Ctrl+Y (Command+Y on macOS) or click the extension button on a login page. Only sites whose host name equals the website of an entry, or is a subdomain of it, are filled: an entry for `example.com` also works on `login.example.com`, but not the other way round.
 

@@ -7,7 +7,7 @@ async function getActivePage() {
   if (!tab?.url) return null;
   const url = new URL(tab.url);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
-  return {tabId: tab.id, origin: url.origin, host: url.hostname};
+  return {tabId: tab.id, url: tab.url, origin: url.origin, host: url.hostname};
 }
 
 // Chrome 的 service worker 加载桥接程序适配层。Safari 在事件页清单里先加载原生消息适配层。
@@ -45,9 +45,10 @@ chrome.runtime.onConnect.addListener(popup => {
 });
 
 // 在页面的各个框架里执行。credentials 为空时只检查有没有可填的密码框
-function fillFrame(origin, credentials) {
+function fillFrame(origin, credentials, original) {
   // 不能用 location.origin：沙箱框架的真实来源是 "null"，它却仍返回网址里的域名
   if (self.origin !== origin) return false;
+  if (original && (top.location.href !== original.url || top.gacPassHides !== original.hides)) return false;
   const inputs = [...document.querySelectorAll('input')]
     .filter(input => input.checkVisibility() && !input.disabled && !input.readOnly);
   const password = inputs.find(input => input.type === 'password');
@@ -70,32 +71,43 @@ function fillFrame(origin, credentials) {
   return true;
 }
 
-function runInPage(target, origin, credentials) {
-  return chrome.scripting.executeScript({target, func: fillFrame, args: [origin, credentials]});
+function runInPage(target, origin, credentials, original) {
+  const guard = original ? {url: original.url, hides: original.hides} : null;
+  return chrome.scripting.executeScript({target, func: fillFrame, args: [origin, credentials, guard]});
 }
 
-async function list(profile) {
+function matches(page, original) {
+  return page?.tabId === original.tabId && page.url === original.url;
+}
+
+async function list(profile, original) {
   if (pairing) return {status: 'waiting'};
   const result = await takePairResult(profile);
   if (result) return result;
   const page = await getActivePage();
+  if (original && !matches(page, original)) return {status: 'changed'};
   if (!page) return {status: 'unsupported_page'};
   return {...await askGacPass(profile, {cmd: 'list', host: page.host}), host: page.host};
 }
 
 // 重新读取标签页的网址，由主程序再次核对条目与它是否匹配，弹窗打开后页面跳转也不会填错
-async function fill(profile, id) {
+async function fill(profile, id, original, check) {
   const page = await getActivePage();
+  if (original && !matches(page, original)) return {status: 'changed'};
   if (!page) return {status: 'unsupported_page'};
-  const frames = await runInPage({tabId: page.tabId, allFrames: true}, page.origin, null);
-  const documentIds = frames.filter(frame => frame.result).map(frame => frame.documentId);
+  const frames = await runInPage({tabId: page.tabId, allFrames: true}, page.origin, null, original);
+  const documentIds = frames.filter(frame => frame.result &&
+    (!original || original.documentIds.includes(frame.documentId))).map(frame => frame.documentId);
+  if (original && !await chrome.runtime.sendMessage({check})) return {status: 'changed'};
   if (documentIds.length === 0) return {status: 'no_field'};
 
   const reply = await askGacPass(profile, {cmd: 'get', host: page.host, id});
   if (reply.status !== 'ok') return {status: reply.status};
   // 只发给刚才检查过的同源文档，跨源框架收不到密码
   const {username, password, code} = reply;
-  await runInPage({tabId: page.tabId, documentIds}, page.origin, {username, password, code});
+  if (original && !await chrome.runtime.sendMessage({check})) return {status: 'changed'};
+  const filled = await runInPage({tabId: page.tabId, documentIds}, page.origin, {username, password, code}, original);
+  if (original && !filled.some(frame => frame.result)) return {status: 'changed'};
   return {status: 'filled', code};
 }
 
@@ -104,7 +116,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (sender.url !== chrome.runtime.getURL('main.html')) return;
   if (message.cmd === 'summon' && sender.id !== chrome.runtime.id) return;
   const task = message.cmd === 'summon' ? openGacPass()
-    : message.cmd === 'list' ? list(message.profile) : fill(message.profile, message.id);
+    : message.cmd === 'list' ? list(message.profile, message.page)
+    : fill(message.profile, message.id, message.page, message.check);
   task.catch(error => {
     console.error(error);
     return {status: 'error'};
