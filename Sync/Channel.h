@@ -2,7 +2,7 @@
 #include "Message.h"
 #include <functional>
 #include <memory>
-#include <openssl/ssl.h>
+#include <openssl/types.h>
 #include <optional>
 #include <string>
 #ifdef _WIN32
