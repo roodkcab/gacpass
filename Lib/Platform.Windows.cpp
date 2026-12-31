@@ -56,7 +56,7 @@ fs::path PrepareDataDir()
 		// Also replace explicit or protected ACLs on files copied into an existing vault.
 		auto restrictAccess = [acl](const fs::path& path)
 		{
-			DWORD error = SetNamedSecurityInfoW(path.c_str(), SE_FILE_OBJECT,
+			DWORD error = SetNamedSecurityInfoW(path.wstring().data(), SE_FILE_OBJECT,
 				DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, nullptr, nullptr, acl, nullptr);
 			if (error != ERROR_SUCCESS) Fail("Restrict vault access", error);
 		};

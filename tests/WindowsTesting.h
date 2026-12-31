@@ -9,7 +9,7 @@ inline void CheckPrivateAcl(const std::filesystem::path& path)
 {
 	PACL acl;
 	PSECURITY_DESCRIPTOR descriptor;
-	CHECK_EQ(GetNamedSecurityInfoW(path.c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
+	CHECK_EQ(GetNamedSecurityInfoW(path.wstring().data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
 		nullptr, nullptr, &acl, nullptr, &descriptor), ERROR_SUCCESS);
 	std::unique_ptr<void, decltype(&LocalFree)> release(descriptor, LocalFree);
 	CHECK_EQ(acl != nullptr, true);

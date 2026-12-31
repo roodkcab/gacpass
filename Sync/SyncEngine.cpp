@@ -4,6 +4,7 @@
 #include <cstring>
 #ifndef _WIN32
 #include <netdb.h>
+#include <unistd.h>
 #endif
 
 namespace
