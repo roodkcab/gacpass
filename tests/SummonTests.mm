@@ -27,20 +27,37 @@ TEST(Restore_window)
 {
 	[NSApplication sharedApplication];
 	[NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+	[NSApp finishLaunching];
 	auto window = [[NSWindow alloc] initWithContentRect:NSMakeRect(-30000, -30000, 200, 100)
 		styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskMiniaturizable backing:NSBackingStoreBuffered defer:NO];
 	window.releasedWhenClosed = NO;
 	window.animationBehavior = NSWindowAnimationBehaviorNone;
 	[window setFrameOrigin:NSMakePoint(-30000, -30000)];
 	view::RestoreWindow(nil);
+	// Miniaturization is asynchronous even with window animations disabled.
+	auto waitForWindow = [&](BOOL minimized)
+	{
+		auto deadline = [NSDate dateWithTimeIntervalSinceNow:3];
+		while ((window.miniaturized != minimized || (!minimized && !window.visible)) && deadline.timeIntervalSinceNow > 0)
+		{
+			auto event = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]
+				inMode:NSDefaultRunLoopMode dequeue:YES];
+			if (event) [NSApp sendEvent:event];
+			[NSApp updateWindows];
+		}
+	};
 	auto restore = [&]
 	{
 		view::RestoreWindow(window);
+		waitForWindow(NO);
 		CHECK_EQ(window.visible, YES);
 		CHECK_EQ(window.miniaturized, NO);
 	};
-	[window orderFront:nil];
+	[window makeKeyAndOrderFront:nil];
+	waitForWindow(NO);
+	CHECK_EQ(window.visible, YES);
 	[window miniaturize:nil];
+	waitForWindow(YES);
 	CHECK_EQ(window.miniaturized, YES);
 	restore();
 	[window orderOut:nil];
