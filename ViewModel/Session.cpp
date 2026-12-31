@@ -1,5 +1,7 @@
 #include "Session.h"
+#ifndef _WIN32
 #include "BrowserRequest.h"
+#endif
 #include <ctime>
 
 Session::Session(const std::filesystem::path& _dir, Clock _clock, Background _background)
@@ -57,10 +59,12 @@ void Session::Open(std::unique_ptr<Vault> unlocked)
 	autoLockSeconds = unlocked->GetAutoLockMinutes() * 60;
 	sync = std::make_unique<SyncEngine>(*unlocked, clock);
 	vault = std::move(unlocked);
+#ifndef _WIN32
 	browser = std::make_unique<BridgeServer>(*vault, clock, [this](const std::string& request)
 	{
 		return HandleBrowserRequest(*this, request, time(nullptr));
 	});
+#endif
 	NotifyActivity();
 	StateChanged();
 }
@@ -70,7 +74,9 @@ void Session::Lock()
 	if (!vault) return;
 	Locking();
 	// 先断开全部连接、停止监听
+#ifndef _WIN32
 	browser.reset();
+#endif
 	sync.reset();
 	vault.reset();
 	StateChanged();
@@ -97,6 +103,7 @@ void Session::CheckIdle()
 	if (IsIdle()) Lock();
 }
 
+#ifndef _WIN32
 BridgeServer& Session::GetBrowser()
 {
 	GetVault();
@@ -109,6 +116,7 @@ void Session::PollBrowser()
 	CheckIdle();
 	if (browser && browser->Poll()) BrowserChanged();
 }
+#endif
 
 void Session::PollSync()
 {

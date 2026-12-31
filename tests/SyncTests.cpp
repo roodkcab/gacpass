@@ -2,12 +2,10 @@
 #include "Utf8.h"
 #include "ViewModel/ViewModel.h"
 #include "ViewModel/SyncViewModel.h"
+#include "Sync/Socket.h"
 #include <algorithm>
-#include <arpa/inet.h>
 #include <chrono>
-#include <fcntl.h>
 #include <fstream>
-#include <netinet/in.h>
 #include <openssl/err.h>
 #include <openssl/x509.h>
 #include <random>
@@ -95,7 +93,7 @@ namespace
 
 	int FreePort()
 	{
-		int fd = socket(AF_INET, SOCK_STREAM, 0);
+		auto fd = socket(AF_INET, SOCK_STREAM, 0);
 		sockaddr_in address{};
 		address.sin_family = AF_INET;
 		address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
@@ -104,27 +102,27 @@ namespace
 		{
 			throw std::runtime_error("no free port");
 		}
-		close(fd);
+		net::Close(fd);
 		return ntohs(address.sin_port);
 	}
 
-	int ConnectTo(int port)
+	SocketHandle ConnectTo(int port)
 	{
-		int fd = socket(AF_INET, SOCK_STREAM, 0);
+		auto fd = socket(AF_INET, SOCK_STREAM, 0);
 		sockaddr_in address{};
 		address.sin_family = AF_INET;
 		address.sin_port = htons(static_cast<uint16_t>(port));
 		address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 		if (connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0) return fd;
-		close(fd);
-		return -1;
+		net::Close(fd);
+		return InvalidSocket;
 	}
 
 	bool IsListening(int port)
 	{
-		int fd = ConnectTo(port);
-		if (fd != -1) close(fd);
-		return fd != -1;
+		auto fd = ConnectTo(port);
+		if (fd != InvalidSocket) net::Close(fd);
+		return fd != InvalidSocket;
 	}
 
 	std::string LocalAddress(int port)
@@ -744,10 +742,10 @@ namespace
 			X509_free(certificate);
 			EVP_PKEY_free(key);
 		}
-		int fd = ConnectTo(server.port);
-		fcntl(fd, F_SETFL, O_NONBLOCK);
+		auto fd = ConnectTo(server.port);
+		CHECK_EQ(net::NonBlocking(fd), true);
 		std::unique_ptr<SSL, decltype(&SSL_free)> ssl(SSL_new(context.get()), SSL_free);
-		SSL_set_fd(ssl.get(), fd);
+		CHECK_EQ(SSL_set_fd(ssl.get(), static_cast<int>(fd)), 1);
 		SSL_set_alpn_protos(ssl.get(), reinterpret_cast<const unsigned char*>("\x0egacpass-sync/1"), 15);
 		SSL_set_connect_state(ssl.get());
 
@@ -765,7 +763,7 @@ namespace
 			return !result.empty();
 		};
 		PUMP_UNTIL(finished(), &server);
-		close(fd);
+		net::Close(fd);
 		return result;
 	}
 }
@@ -847,7 +845,7 @@ TEST(Pairing_codes_differ_with_man_in_the_middle)
 	// 中间人两边各建一段 TLS，原样转发所有配对消息
 	Raw middle(GenerateIdentity());
 	int port = FreePort();
-	int listener = socket(AF_INET, SOCK_STREAM, 0);
+	auto listener = socket(AF_INET, SOCK_STREAM, 0);
 	sockaddr_in address{};
 	address.sin_family = AF_INET;
 	address.sin_port = htons(static_cast<uint16_t>(port));
@@ -856,7 +854,7 @@ TEST(Pairing_codes_differ_with_man_in_the_middle)
 	CHECK_EQ(listen(listener, 1), 0);
 	a.Sync().PairWith(LocalAddress(port));
 	auto toA = Channel::Accept(middle.context, accept(listener, nullptr, nullptr));
-	close(listener);
+	net::Close(listener);
 	PUMP_UNTIL(toA->Open(), &a);
 	middle.Connect(b, Purpose::Pair);
 	auto relay = [&]
@@ -1086,12 +1084,12 @@ TEST(Version_one_is_incompatible_on_both_sides)
 		AddEntry(node.Data(), "not sent");
 		auto before = Dump(node.Data());
 
-		int listener = -1;
+		SocketHandle listener = InvalidSocket;
 		if (!incoming)
 		{
 			listener = socket(AF_INET, SOCK_STREAM, 0);
 			int on = 1;
-			setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
+			CHECK_EQ(setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&on), sizeof(on)), 0);
 			sockaddr_in address{};
 			address.sin_family = AF_INET;
 			address.sin_port = htons(static_cast<uint16_t>(old.port));
@@ -1126,7 +1124,7 @@ TEST(Version_one_is_incompatible_on_both_sides)
 		}
 		CHECK_EQ(notified, 0);
 		CHECK_EQ(Dump(node.Data()) == before, true);
-		if (listener != -1) close(listener);
+		if (listener != InvalidSocket) net::Close(listener);
 	}
 }
 
@@ -1238,10 +1236,10 @@ TEST(Malformed_messages_only_disconnect)
 	}
 
 	// 不是 TLS 的数据
-	int fd = ConnectTo(server.port);
-	CHECK_EQ(write(fd, "GET / HTTP/1.1\r\n\r\n", 18), 18);
+	auto fd = ConnectTo(server.port);
+	CHECK_EQ(send(fd, "GET / HTTP/1.1\r\n\r\n", 18, 0), 18);
 	PumpFor({ &server }, 50);
-	close(fd);
+	net::Close(fd);
 
 	// 正常设备仍能同步
 	AddEntry(server.Data(), "after");
@@ -1419,5 +1417,6 @@ void GuiMain()
 
 int main(int argc, char** argv)
 {
+	net::Initialize();
 	return RunTest(argc, argv);
 }

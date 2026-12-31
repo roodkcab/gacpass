@@ -10,6 +10,13 @@ if(APPLE)
     if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
         set(CMAKE_OSX_DEPLOYMENT_TARGET 13.3 CACHE STRING "" FORCE)
     endif()
+elseif(WIN32)
+    if(NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+        message(FATAL_ERROR "Use MSVC x64")
+    endif()
+    set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)
+    add_compile_options(/utf-8 /bigobj)
+    add_compile_definitions(UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
 elseif(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     message(FATAL_ERROR "wGac 不能用 gcc 编译，请用较新的 clang（CC=clang CXX=clang++）")
 endif()
@@ -23,9 +30,7 @@ include(ExternalProject)
 set(GACUI_DIR ${CMAKE_SOURCE_DIR}/ThirdParty/GacUI)
 add_library(GacUI STATIC
     ${GACUI_DIR}/Vlpp.cpp
-    ${GACUI_DIR}/Vlpp.Linux.cpp
     ${GACUI_DIR}/VlppOS.cpp
-    ${GACUI_DIR}/VlppOS.Linux.cpp
     ${GACUI_DIR}/VlppRegex.cpp
     ${GACUI_DIR}/VlppReflection.cpp
     ${GACUI_DIR}/VlppGlrParser.cpp
@@ -35,6 +40,12 @@ add_library(GacUI STATIC
 target_include_directories(GacUI SYSTEM PUBLIC ${GACUI_DIR})
 target_compile_definitions(GacUI PUBLIC VCZH_DEBUG_NO_REFLECTION)
 target_compile_options(GacUI PRIVATE -w)
+
+if(WIN32)
+    target_sources(GacUI PRIVATE ${GACUI_DIR}/Vlpp.Windows.cpp ${GACUI_DIR}/VlppOS.Windows.cpp)
+else()
+    target_sources(GacUI PRIVATE ${GACUI_DIR}/Vlpp.Linux.cpp ${GACUI_DIR}/VlppOS.Linux.cpp)
+endif()
 
 if(APPLE)
     # VlppOS.Linux.cpp 在 macOS 上用到 std::malloc 却没有包含 <cstdlib>
@@ -59,7 +70,7 @@ if(APPLE)
     target_link_libraries(GacPlatform PUBLIC GacUI
         "-framework Cocoa" "-framework Quartz" "-framework CoreGraphics"
         "-framework UniformTypeIdentifiers" "-framework Carbon")
-else()
+elseif(NOT WIN32)
     find_package(PkgConfig REQUIRED)
     find_package(Threads REQUIRED)
     find_package(X11 REQUIRED COMPONENTS Xfixes)
@@ -77,7 +88,9 @@ else()
         ${WGAC_DIR} ${WGAC_DIR}/Renderers ${WGAC_DIR}/Services ${WGAC_DIR}/Protocol)
     target_link_libraries(GacPlatform PUBLIC GacUI PkgConfig::WGAC X11::X11 X11::Xfixes ${CMAKE_DL_LIBS} rt)
 endif()
-target_compile_options(GacPlatform PRIVATE -w)
+if(TARGET GacPlatform)
+    target_compile_options(GacPlatform PRIVATE -w)
+endif()
 
 # ---------------------------------------------------------------- SQLite3MultipleCiphers
 FetchContent_Declare(sqlite3mc
@@ -95,32 +108,40 @@ target_compile_definitions(sqlite3mc_static PRIVATE
     SQLITE3MC_SECURE_MEMORY=1               # 释放内存前清零
 )
 target_compile_options(sqlite3mc_static PRIVATE -w)
-if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+if(NOT MSVC AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
     target_compile_options(sqlite3mc_static PRIVATE -msse4.2 -maes)
 endif()
 
 # ---------------------------------------------------------------- OpenSSL（需要 >= 3.5）
-if(APPLE)
-    set(OPENSSL_PREFIX ${CMAKE_BINARY_DIR}/openssl)
-    ExternalProject_Add(openssl_build
+if(APPLE OR WIN32)
+    set(openssl_download
         URL https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
         URL_HASH SHA256=809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
-        DOWNLOAD_EXTRACT_TIMESTAMP FALSE
-        CONFIGURE_COMMAND <SOURCE_DIR>/Configure darwin64-${CMAKE_SYSTEM_PROCESSOR}-cc
-            no-shared no-tests no-docs no-apps no-module --prefix=${OPENSSL_PREFIX} --libdir=lib
-            -mmacosx-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET}
-        BUILD_COMMAND make -j8
-        INSTALL_COMMAND make install_dev
-        BUILD_BYPRODUCTS ${OPENSSL_PREFIX}/lib/libssl.a ${OPENSSL_PREFIX}/lib/libcrypto.a
-        LOG_CONFIGURE ON LOG_BUILD ON LOG_INSTALL ON LOG_OUTPUT_ON_FAILURE ON)
-    file(MAKE_DIRECTORY ${OPENSSL_PREFIX}/include)
-    foreach(name IN ITEMS crypto ssl)
-        add_library(openssl_${name} STATIC IMPORTED)
-        set_target_properties(openssl_${name} PROPERTIES
-            IMPORTED_LOCATION ${OPENSSL_PREFIX}/lib/lib${name}.a
-            INTERFACE_INCLUDE_DIRECTORIES ${OPENSSL_PREFIX}/include)
-        add_dependencies(openssl_${name} openssl_build)
-    endforeach()
+        DOWNLOAD_EXTRACT_TIMESTAMP FALSE)
+    if(WIN32)
+        FetchContent_Declare(openssl ${openssl_download})
+        FetchContent_MakeAvailable(openssl)
+        add_subdirectory(ThirdParty/OpenSSL-Windows)
+    else()
+        set(OPENSSL_PREFIX ${CMAKE_BINARY_DIR}/openssl)
+        ExternalProject_Add(openssl_build
+            ${openssl_download}
+            CONFIGURE_COMMAND <SOURCE_DIR>/Configure darwin64-${CMAKE_SYSTEM_PROCESSOR}-cc
+                no-shared no-tests no-docs no-apps no-module --prefix=${OPENSSL_PREFIX} --libdir=lib
+                -mmacosx-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET}
+            BUILD_COMMAND make -j8
+            INSTALL_COMMAND make install_dev
+            BUILD_BYPRODUCTS ${OPENSSL_PREFIX}/lib/libssl.a ${OPENSSL_PREFIX}/lib/libcrypto.a
+            LOG_CONFIGURE ON LOG_BUILD ON LOG_INSTALL ON LOG_OUTPUT_ON_FAILURE ON)
+        file(MAKE_DIRECTORY ${OPENSSL_PREFIX}/include)
+        foreach(name IN ITEMS crypto ssl)
+            add_library(openssl_${name} STATIC IMPORTED)
+            set_target_properties(openssl_${name} PROPERTIES
+                IMPORTED_LOCATION ${OPENSSL_PREFIX}/lib/lib${name}.a
+                INTERFACE_INCLUDE_DIRECTORIES ${OPENSSL_PREFIX}/include)
+            add_dependencies(openssl_${name} openssl_build)
+        endforeach()
+    endif()
     add_library(OpenSSL::Crypto ALIAS openssl_crypto)
     add_library(OpenSSL::SSL ALIAS openssl_ssl)
 else()
@@ -128,23 +149,20 @@ else()
 endif()
 
 # 两端共用的原生客户端与传输层，不链接数据库或界面
-add_library(BrowserTransport STATIC
-    Lib/Platform.cpp
-    Lib/bridge/BrowserClient.cpp
+add_library(GacPassTransport STATIC
     Lib/vault/Crypto.cpp
+    Sync/Socket.cpp
     Sync/Channel.cpp
     Sync/PairExchange.cpp
 )
-target_include_directories(BrowserTransport PUBLIC ${CMAKE_SOURCE_DIR} Lib)
-target_link_libraries(BrowserTransport PUBLIC OpenSSL::SSL OpenSSL::Crypto)
+target_include_directories(GacPassTransport PUBLIC ${CMAKE_SOURCE_DIR} Lib)
+target_link_libraries(GacPassTransport PUBLIC OpenSSL::SSL OpenSSL::Crypto)
 
 # ---------------------------------------------------------------- 保险库与工具，不依赖界面
 add_library(GacPassCore STATIC
     Lib/PasswordGenerator.cpp
     Lib/Totp.cpp
     Lib/Utf8.cpp
-    Lib/bridge/BridgeServer.cpp
-    Lib/bridge/HostMatch.cpp
     Lib/vault/LegacyImport.cpp
     Lib/vault/Sqlite.cpp
     Lib/vault/Vault.cpp
@@ -154,11 +172,10 @@ add_library(GacPassCore STATIC
     Sync/Wire.cpp
 )
 target_include_directories(GacPassCore PUBLIC ${CMAKE_SOURCE_DIR} Lib)
-target_link_libraries(GacPassCore PUBLIC GacUI BrowserTransport PRIVATE sqlite3mc_static)
+target_link_libraries(GacPassCore PUBLIC GacUI GacPassTransport PRIVATE sqlite3mc_static)
 
 # ---------------------------------------------------------------- 界面
 add_library(GacPassUI STATIC
-    ViewModel/BrowserRequest.cpp
     ViewModel/ClipboardGuard.cpp
     ViewModel/Code.cpp
     ViewModel/CodeBookViewModel.cpp
@@ -175,6 +192,17 @@ add_library(GacPassUI STATIC
 target_include_directories(GacPassUI PUBLIC ${CMAKE_SOURCE_DIR})
 target_link_libraries(GacPassUI PUBLIC GacPassCore)
 
+if(WIN32)
+    target_sources(GacPassTransport PRIVATE Lib/Platform.Windows.cpp)
+    target_link_libraries(GacPassTransport PUBLIC iphlpapi)
+    target_sources(GacPassCore INTERFACE ${CMAKE_SOURCE_DIR}/Lib/SecureDelete.cpp)
+else()
+    target_sources(GacPassTransport PRIVATE Lib/Platform.cpp Lib/bridge/BrowserClient.cpp)
+    target_sources(GacPassCore PRIVATE Lib/bridge/BridgeServer.cpp Lib/bridge/HostMatch.cpp)
+    target_sources(GacPassUI PRIVATE ViewModel/BrowserRequest.cpp)
+endif()
+
+if(NOT WIN32)
 # SecureDelete 没有被直接引用，放在可执行文件里才不会被链接器丢掉
 add_executable(GacPass
     Cli.cpp
@@ -211,7 +239,7 @@ target_link_libraries(GacPass PRIVATE GacPassUI GacPlatform)
 
 # ---------------------------------------------------------------- 浏览器启动的桥接程序
 add_executable(gacpass-bridge Bridge/Main.cpp)
-target_link_libraries(gacpass-bridge PRIVATE BrowserTransport)
+target_link_libraries(gacpass-bridge PRIVATE GacPassTransport)
 
 # ---------------------------------------------------------------- 打包
 file(GLOB LICENSES ${CMAKE_SOURCE_DIR}/ThirdParty/licenses/*)
@@ -247,6 +275,8 @@ else()
         \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/share/applications/GacPass.desktop\" @ONLY)")
 endif()
 
+endif()
+
 # ---------------------------------------------------------------- 测试
 enable_testing()
 # 每个 TEST(名字) 注册成一条 ctest 用例
@@ -255,6 +285,11 @@ function(gacpass_add_tests target source)
     file(STRINGS ${source} lines REGEX "^TEST\\(")
     if(NOT APPLE)
         list(REMOVE_ITEM lines "TEST(Safari_pairing)")
+    endif()
+    if(WIN32)
+        list(REMOVE_ITEM lines "TEST(Return_to_browser)")
+    else()
+        list(REMOVE_ITEM lines "TEST(Lock_released_after_process_termination)")
     endif()
     foreach(line IN LISTS lines)
         string(REGEX REPLACE "^TEST\\((.*)\\).*" "\\1" name "${line}")
@@ -286,6 +321,10 @@ target_compile_definitions(GlideTests PRIVATE REFERENCE_PATH="${CMAKE_SOURCE_DIR
 gacpass_add_tests(DragTests tests/DragTests.cpp)
 target_sources(DragTests PRIVATE View/Drag.cpp)
 target_link_libraries(DragTests PRIVATE GacPassCore)
+
+if(WIN32)
+    return()
+endif()
 
 gacpass_add_tests(BridgeTests tests/BridgeTests.cpp)
 target_link_libraries(BridgeTests PRIVATE GacPassUI)

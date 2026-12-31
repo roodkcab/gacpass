@@ -130,7 +130,7 @@ private:
 	int64_t port;
 	std::string certificate;
 	std::unique_ptr<TlsContext> context;	// 非空表示正在运行
-	int listener = -1;
+	SocketHandle listener = InvalidSocket;
 	int64_t nextListen = 0;
 	std::string error;						// 无法启动或无法监听的原因
 	std::map<std::string, Peer> peers;		// 以证书指纹为键

@@ -1,14 +1,10 @@
 #include "SyncEngine.h"
+#include "Socket.h"
 #include <algorithm>
-#include <cerrno>
-#include <csignal>
 #include <cstring>
-#include <fcntl.h>
-#include <ifaddrs.h>
-#include <net/if.h>
+#ifndef _WIN32
 #include <netdb.h>
-#include <netinet/in.h>
-#include <unistd.h>
+#endif
 
 namespace
 {
@@ -44,7 +40,7 @@ namespace
 			{
 				Address address;
 				memcpy(&address.storage, found->ai_addr, found->ai_addrlen);
-				address.length = found->ai_addrlen;
+				address.length = static_cast<SocketLength>(found->ai_addrlen);
 				freeaddrinfo(found);
 				return address;
 			}
@@ -65,9 +61,6 @@ SyncEngine::SyncEngine(Vault& _vault, Clock _clock)
 	, clock(_clock)
 	, port(DefaultPort)
 {
-	// 向已断开的连接写数据只应返回错误，不应终止程序
-	signal(SIGPIPE, SIG_IGN);
-
 	auto settings = vault.GetLocalSettings(Vault::Scope::Sync);
 	for (auto& [name, value] : settings)
 	{
@@ -143,8 +136,8 @@ void SyncEngine::Stop()
 {
 	EndPairing("");
 	connections.clear();
-	if (listener != -1) close(listener);
-	listener = -1;
+	if (listener != InvalidSocket) net::Close(listener);
+	listener = InvalidSocket;
 	context.reset();
 	error.clear();
 	for (auto& [id, peer] : peers)
@@ -159,31 +152,15 @@ void SyncEngine::SetPort(int64_t value)
 	if (value < 1024 || value > 65535) throw VaultError(VaultError::Code::InvalidInput, "The port should be between 1024 and 65535.");
 	vault.SetLocalSettings(Vault::Scope::Sync, { { "port", std::to_string(value) } });
 	port = value;
-	if (listener != -1) close(listener);
-	listener = -1;
+	if (listener != InvalidSocket) net::Close(listener);
+	listener = InvalidSocket;
 	nextListen = 0;
 	changes.status = true;
 }
 
 std::vector<std::string> SyncEngine::GetAddresses() const
 {
-	std::vector<std::string> v4, v6;
-	ifaddrs* interfaces = nullptr;
-	if (getifaddrs(&interfaces) != 0) return {};
-	for (auto item = interfaces; item; item = item->ifa_next)
-	{
-		if (!item->ifa_addr || !(item->ifa_flags & IFF_UP) || (item->ifa_flags & IFF_LOOPBACK)) continue;
-		int family = item->ifa_addr->sa_family;
-		if (family != AF_INET && family != AF_INET6) continue;
-		if (family == AF_INET6 && IN6_IS_ADDR_LINKLOCAL(&reinterpret_cast<sockaddr_in6*>(item->ifa_addr)->sin6_addr)) continue;
-		char host[NI_MAXHOST];
-		socklen_t length = family == AF_INET ? sizeof(sockaddr_in) : sizeof(sockaddr_in6);
-		if (getnameinfo(item->ifa_addr, length, host, sizeof(host), nullptr, 0, NI_NUMERICHOST) != 0) continue;
-		if (family == AF_INET) v4.push_back(std::string(host) + ":" + std::to_string(port));
-		else v6.push_back("[" + std::string(host) + "]:" + std::to_string(port));
-	}
-	freeifaddrs(interfaces);
-	return v4.empty() ? v6 : v4;
+	return net::Addresses(port);
 }
 
 std::vector<SyncEngine::Device> SyncEngine::GetDevices() const
@@ -274,15 +251,14 @@ SyncEngine::Changes SyncEngine::Poll()
 
 void SyncEngine::Listen(int64_t now)
 {
-	if (listener != -1 || now < nextListen) return;
+	if (listener != InvalidSocket || now < nextListen) return;
 	nextListen = now + RetryInterval;
 
 	// 优先用同时接受 IPv4 的 IPv6 套接字，系统关闭了 IPv6 时退回 IPv4
 	for (int family : { AF_INET6, AF_INET })
 	{
-		int fd = socket(family, SOCK_STREAM, 0);
-		if (fd == -1) continue;
-		int on = 1, off = 0;
+		auto fd = socket(family, SOCK_STREAM, 0);
+		if (fd == InvalidSocket) continue;
 		Address address;
 		if (family == AF_INET6)
 		{
@@ -298,10 +274,7 @@ void SyncEngine::Listen(int64_t now)
 			v4.sin_port = htons(static_cast<uint16_t>(port));
 			address.length = sizeof(v4);
 		}
-		if (setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on)) == 0
-			&& (family == AF_INET || setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &off, sizeof(off)) == 0)
-			&& fcntl(fd, F_SETFL, O_NONBLOCK) == 0
-			&& fcntl(fd, F_SETFD, FD_CLOEXEC) == 0
+		if (net::PrepareListener(fd, family)
 			&& bind(fd, reinterpret_cast<sockaddr*>(&address.storage), address.length) == 0
 			&& listen(fd, MaxUnopenedConnections) == 0)
 		{
@@ -310,25 +283,25 @@ void SyncEngine::Listen(int64_t now)
 			error.clear();
 			return;
 		}
-		int failure = errno;
-		auto reason = "cannot listen on port " + std::to_string(port) + " (" + strerror(failure) + ").";
-		close(fd);
+		int failure = net::LastError();
+		auto reason = "cannot listen on port " + std::to_string(port) + " (" + net::ErrorText(failure) + ").";
+		net::Close(fd);
 		if (error != reason) changes.status = true;
 		error = reason;
 		// 端口被占用时不能退回 IPv4，否则两个程序会各占一半
-		if (failure == EADDRINUSE) return;
+		if (net::AddressInUse(failure)) return;
 	}
 }
 
 void SyncEngine::Accept(int64_t now)
 {
-	if (listener == -1) return;
+	if (listener == InvalidSocket) return;
 	auto unopened = std::count_if(connections.begin(), connections.end(), [](const Connection& connection) { return !connection.open; });
 	for (; unopened < MaxUnopenedConnections; unopened++)
 	{
-		int fd = accept(listener, nullptr, nullptr);
+		auto fd = accept(listener, nullptr, nullptr);
 		// 没有新连接，或对方已放弃；真正的资源不足会在下次再试
-		if (fd == -1) return;
+		if (fd == InvalidSocket) return;
 		try
 		{
 			Connection connection;

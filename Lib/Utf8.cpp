@@ -1,13 +1,23 @@
 #include "Utf8.h"
 
-static_assert(sizeof(wchar_t) == 4, "macOS 与 Linux 的 wchar_t 是 UTF-32");
-
 std::string ToUtf8(const vl::WString& text)
 {
 	std::string result;
 	for (vl::vint i = 0; i < text.Length(); i++)
 	{
 		uint32_t c = static_cast<uint32_t>(text[i]);
+		if constexpr (sizeof(wchar_t) == 2)
+		{
+			if (c >= 0xD800 && c <= 0xDBFF && i + 1 < text.Length())
+			{
+				uint32_t low = text[i + 1];
+				if (low >= 0xDC00 && low <= 0xDFFF)
+				{
+					c = 0x10000 + ((c - 0xD800) << 10) + low - 0xDC00;
+					i++;
+				}
+			}
+		}
 		// 不是合法字符的值不能写成 UTF-8
 		if (c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) c = 0xFFFD;
 		if (c < 0x80)
@@ -55,6 +65,15 @@ vl::WString FromUtf8(std::string_view text)
 			c = c << 6 | (next & 0x3F);
 		}
 		valid = valid && c >= minimum[length] && c <= 0x10FFFF && !(c >= 0xD800 && c <= 0xDFFF);
+		if constexpr (sizeof(wchar_t) == 2)
+		{
+			if (valid && c >= 0x10000)
+			{
+				c -= 0x10000;
+				result += static_cast<wchar_t>(0xD800 + (c >> 10));
+				c = 0xDC00 + (c & 0x3FF);
+			}
+		}
 		// 非法序列只跳过一个字节，不吞掉后面的合法字符
 		result += valid ? static_cast<wchar_t>(c) : L'\xFFFD';
 		i += valid ? length : 1;

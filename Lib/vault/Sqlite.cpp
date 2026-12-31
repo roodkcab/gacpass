@@ -66,7 +66,7 @@ Database::Database(const std::filesystem::path& path, Mode mode, const Key256* k
 		: SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE;
 	try
 	{
-		if (sqlite3_open_v2(path.c_str(), &db, flags, nullptr) != SQLITE_OK) Fail(db, "open");
+		if (sqlite3_open_v2(reinterpret_cast<const char*>(path.u8string().c_str()), &db, flags, nullptr) != SQLITE_OK) Fail(db, "open");
 		if (key)
 		{
 			Execute("PRAGMA memory_security = fill");

@@ -1,13 +1,10 @@
 #include "Channel.h"
 #include "vault/Crypto.h"
-#include <cerrno>
-#include <cstring>
-#include <fcntl.h>
+#include "Socket.h"
+#include <limits>
 #include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/x509.h>
-#include <poll.h>
-#include <unistd.h>
 
 namespace
 {
@@ -20,8 +17,10 @@ namespace
 		{
 		case Purpose::Sync: return "\x0egacpass-sync/1";
 		case Purpose::Pair: return "\x0egacpass-pair/1";
+#ifndef _WIN32
 		case Purpose::Browser: return "\x11gacpass-browser/1";
 		case Purpose::BrowserPair: return "\x16gacpass-browser-pair/1";
+#endif
 		}
 		throw ProtocolError("Unknown protocol.");
 	}
@@ -113,6 +112,8 @@ TlsContext::TlsContext(const Identity& identity, Policy _policy)
 {
 	try
 	{
+		// Covers both sync and the Unix browser transport before they open sockets.
+		net::Initialize();
 		auto keyData = Bytes(identity.key), certificateData = Bytes(identity.certificate);
 		KeyPtr key(d2i_AutoPrivateKey(nullptr, &keyData, identity.key.size()), EVP_PKEY_free);
 		CertificatePtr certificate(d2i_X509(nullptr, &certificateData, identity.certificate.size()), X509_free);
@@ -151,7 +152,13 @@ int TlsContext::SelectPurpose(SSL* ssl, const unsigned char** out, unsigned char
 {
 	auto channel = static_cast<Channel*>(SSL_get_app_data(ssl));
 	std::string_view offered(reinterpret_cast<const char*>(in), inLength);
-	for (auto purpose : { Purpose::Sync, Purpose::Pair, Purpose::Browser, Purpose::BrowserPair })
+	constexpr Purpose purposes[] = {
+		Purpose::Sync, Purpose::Pair,
+#ifndef _WIN32
+		Purpose::Browser, Purpose::BrowserPair,
+#endif
+	};
+	for (auto purpose : purposes)
 	{
 		auto protocol = Protocol(purpose);
 		if (offered != protocol || !static_cast<TlsContext*>(self)->policy.acceptPurpose(purpose)) continue;
@@ -178,23 +185,25 @@ int TlsContext::VerifyPeer(X509_STORE_CTX* store, void* self)
 Channel
 ***********************************************************************/
 
-Channel::Channel(TlsContext& context, int _fd, bool _outgoing)
+Channel::Channel(TlsContext& context, SocketHandle _fd, bool _outgoing)
 	: fd(_fd)
 	, outgoing(_outgoing)
 {
 	try
 	{
-		if (fcntl(fd, F_SETFL, O_NONBLOCK) == -1 || fcntl(fd, F_SETFD, FD_CLOEXEC) == -1) throw ConnectionError(strerror(errno));
+		if (!net::NonBlocking(fd)) throw ConnectionError(net::ErrorText(net::LastError()));
 		ssl = Check(SSL_new(context.context), "SSL_new");
 		SSL_set_app_data(ssl, this);
-		Check(SSL_set_fd(ssl, fd) == 1, "SSL_set_fd");
+		// OpenSSL's socket BIO accepts an int, even on Win64.
+		if (fd > std::numeric_limits<int>::max()) throw ConnectionError("Socket handle out of range.");
+		Check(SSL_set_fd(ssl, static_cast<int>(fd)) == 1, "SSL_set_fd");
 		if (outgoing) SSL_set_connect_state(ssl);
 		else SSL_set_accept_state(ssl);
 	}
 	catch (...)
 	{
 		SSL_free(ssl);
-		close(fd);
+		net::Close(fd);
 		throw;
 	}
 }
@@ -204,13 +213,13 @@ Channel::~Channel()
 	if (open) SSL_shutdown(ssl);
 	ERR_clear_error();
 	SSL_free(ssl);
-	close(fd);
+	net::Close(fd);
 }
 
-std::unique_ptr<Channel> Channel::Connect(TlsContext& context, const sockaddr* address, socklen_t length, Purpose purpose, const std::string& expectedPeer)
+std::unique_ptr<Channel> Channel::Connect(TlsContext& context, const sockaddr* address, SocketLength length, Purpose purpose, const std::string& expectedPeer)
 {
-	int fd = socket(address->sa_family, SOCK_STREAM, 0);
-	if (fd == -1) throw ConnectionError(strerror(errno));
+	SocketHandle fd = socket(address->sa_family, SOCK_STREAM, 0);
+	if (fd == InvalidSocket) throw ConnectionError(net::ErrorText(net::LastError()));
 	std::unique_ptr<Channel> channel(new Channel(context, fd, true));
 	channel->purpose = purpose;
 	channel->expectedPeer = expectedPeer;
@@ -219,13 +228,14 @@ std::unique_ptr<Channel> Channel::Connect(TlsContext& context, const sockaddr* a
 	Check(SSL_set_alpn_protos(channel->ssl, Bytes(protocol), static_cast<unsigned>(protocol.size())) == 0, "ALPN");
 	if (connect(fd, address, length) == -1)
 	{
-		if (errno != EINPROGRESS) throw ConnectionError(strerror(errno));
+		int error = net::LastError();
+		if (!net::ConnectPending(error)) throw ConnectionError(net::ErrorText(error));
 		channel->connecting = true;
 	}
 	return channel;
 }
 
-std::unique_ptr<Channel> Channel::Accept(TlsContext& context, int fd)
+std::unique_ptr<Channel> Channel::Accept(TlsContext& context, SocketHandle fd)
 {
 	return std::unique_ptr<Channel>(new Channel(context, fd, false));
 }
@@ -257,12 +267,7 @@ bool Channel::Open()
 	if (open) return true;
 	if (connecting)
 	{
-		pollfd item{ fd, POLLOUT, 0 };
-		if (poll(&item, 1, 0) != 1) return false;
-		int error = 0;
-		socklen_t size = sizeof(error);
-		if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &size) == -1) error = errno;
-		if (error != 0) throw ConnectionError(strerror(error));
+		if (!net::Connected(fd)) return false;
 		connecting = false;
 	}
 	ERR_clear_error();
@@ -290,7 +295,9 @@ void Channel::Send(MessageType type, std::string_view body)
 std::optional<Message> Channel::Receive()
 {
 	size_t limit = purpose == Purpose::Sync ? MaxSyncMessageSize : MaxPairMessageSize;
+#ifndef _WIN32
 	if (purpose == Purpose::Browser) limit = outgoing ? MaxBridgeReply : MaxBridgeRequest;
+#endif
 	while (true)
 	{
 		if (input.size() >= HeaderSize)

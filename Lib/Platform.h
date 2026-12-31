@@ -2,7 +2,7 @@
 #include <cstdint>
 #include <filesystem>
 
-// 保险库目录：GACPASS_HOME > 平台默认位置。返回前确保目录存在且权限为 700
+// 保险库目录：GACPASS_HOME > 平台默认位置。返回前确保目录存在且仅限本用户（Windows 另允许 SYSTEM 和管理员）
 std::filesystem::path PrepareDataDir();
 
 // 单实例锁，进程退出时由系统释放
@@ -16,7 +16,11 @@ public:
 	bool Acquired() const { return acquired; }
 
 private:
+#ifdef _WIN32
+	void* handle;
+#else
 	int fd = -1;
+#endif
 	bool acquired = false;
 };
 

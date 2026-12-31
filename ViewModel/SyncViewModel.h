@@ -23,7 +23,9 @@ private:
 	vl::Ptr<Session> session;
 	vl::Ptr<vl::EventHandler> stateChangedHandler;
 	vl::Ptr<vl::EventHandler> syncChangedHandler;
+#ifndef _WIN32
 	vl::Ptr<vl::EventHandler> browserChangedHandler;
+#endif
 	vl::collections::ObservableList<vl::Ptr<gacpass::ISyncDevice>> devices;
 	vl::Ptr<gacpass::ISyncDevice> selectedDevice;
 	vl::WString port;
@@ -59,9 +61,11 @@ public:
 	vl::WString GetPairingCode()override;
 	vl::WString GetMessage()override;
 
+#ifndef _WIN32
 	const BrowserStatus& GetBrowserStatus()override;
 	void PairBrowser()override;
 	void ConfirmBrowser()override;
 	void CancelBrowser()override;
 	void RemoveBrowser(const std::string& id)override;
+#endif
 };

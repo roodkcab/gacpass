@@ -7,7 +7,11 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#ifdef _WIN32
+#include "vault/Crypto.h"
+#else
 #include <unistd.h>
+#endif
 
 using TestMap = std::map<std::string, std::function<void()>>;
 inline TestMap& Tests()
@@ -37,15 +41,20 @@ class TempDir
 public:
 	TempDir()
 	{
+#ifdef _WIN32
+		path = std::filesystem::temp_directory_path() / ("gacpass-test-" + NewUuid());
+		if (!std::filesystem::create_directory(path)) throw std::runtime_error("cannot create test directory");
+#else
 		std::string pattern = (std::filesystem::temp_directory_path() / "gacpass-test-XXXXXX").string();
 		if (!mkdtemp(pattern.data())) throw std::runtime_error("mkdtemp failed");
 		path = pattern;
+#endif
 	}
 	~TempDir() { std::filesystem::remove_all(path); }
 	TempDir(const TempDir&) = delete;
 	TempDir& operator=(const TempDir&) = delete;
 	operator const std::filesystem::path&() const { return path; }
-	std::filesystem::path operator/(const char* name) const { return path / name; }
+	std::filesystem::path operator/(const char* name) const { return path / std::filesystem::u8path(name); }
 
 private:
 	std::filesystem::path path;

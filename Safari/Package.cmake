@@ -10,7 +10,7 @@ target_link_libraries(gacpass-bridge PRIVATE WindowLauncher)
 
 add_library(SafariNative STATIC Safari/Native.mm)
 target_compile_options(SafariNative PRIVATE -fobjc-arc -fapplication-extension)
-target_link_libraries(SafariNative PUBLIC BrowserTransport WindowLauncher)
+target_link_libraries(SafariNative PUBLIC GacPassTransport WindowLauncher)
 
 add_executable(GacPassSafari Safari/Handler.mm)
 target_compile_options(GacPassSafari PRIVATE -fobjc-arc -fapplication-extension)

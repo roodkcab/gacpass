@@ -6,7 +6,13 @@
 #include <fcntl.h>
 #include <regex>
 #include <system_error>
+#ifdef _WIN32
+#include <io.h>
+#include <sys/stat.h>
+#include <windows.h>
+#else
 #include <unistd.h>
+#endif
 
 namespace fs = std::filesystem;
 
@@ -21,6 +27,12 @@ namespace
 	constexpr uint32_t MinIterations = 3, MaxIterations = 64;
 	constexpr uint32_t MaxLanes = 64;
 
+	std::string PathText(const fs::path& path)
+	{
+		auto bytes = path.u8string();
+		return { bytes.begin(), bytes.end() };
+	}
+
 	[[noreturn]] void ThrowErrno(const std::string& what)
 	{
 		throw std::system_error(errno, std::generic_category(), what);
@@ -34,7 +46,12 @@ namespace
 	{
 	public:
 		File(const fs::path& path, int flags)
-			: name(path.string()), fd(open(path.c_str(), flags | O_CLOEXEC, 0600))
+			: name(PathText(path))
+#ifdef _WIN32
+			, fd(_wopen(path.c_str(), flags | _O_BINARY | _O_NOINHERIT, _S_IREAD | _S_IWRITE))
+#else
+			, fd(open(path.c_str(), flags | O_CLOEXEC, 0600))
+#endif
 		{
 			if (fd == -1) ThrowErrno("Cannot open " + name);
 		}
@@ -48,7 +65,7 @@ namespace
 			char buffer[4096];
 			while (true)
 			{
-				ssize_t count = read(fd, buffer, sizeof(buffer));
+				auto count = read(fd, buffer, sizeof(buffer));
 				if (count < 0) ThrowErrno("Cannot read " + name);
 				if (count == 0) return content;
 				content.append(buffer, count);
@@ -60,7 +77,7 @@ namespace
 		{
 			while (!content.empty())
 			{
-				ssize_t count = write(fd, content.data(), content.size());
+				auto count = write(fd, content.data(), content.size());
 				if (count < 0) ThrowErrno("Cannot write " + name);
 				content.remove_prefix(count);
 			}
@@ -68,7 +85,11 @@ namespace
 
 		void Sync()
 		{
+#ifdef _WIN32
+			if (_commit(fd) != 0) ThrowErrno("Cannot sync " + name);
+#else
 			if (fsync(fd) != 0) ThrowErrno("Cannot sync " + name);
+#endif
 		}
 
 	private:
@@ -76,9 +97,15 @@ namespace
 		int fd;
 	};
 
-	void SyncDirectory(const fs::path& dir)
+	void Publish(const fs::path& temporary, const fs::path& path)
 	{
-		File(dir, O_RDONLY | O_DIRECTORY).Sync();
+#ifdef _WIN32
+		if (!MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+			throw std::system_error(GetLastError(), std::system_category(), "Cannot publish " + PathText(path));
+#else
+		fs::rename(temporary, path);
+		File(path.parent_path(), O_RDONLY | O_DIRECTORY).Sync();
+#endif
 	}
 
 	// 中途断电也只会留下完整的旧文件或完整的新文件
@@ -91,8 +118,7 @@ namespace
 			file.WriteAll(content);
 			file.Sync();
 		}
-		fs::rename(temporary, path);
-		SyncDirectory(path.parent_path());
+		Publish(temporary, path);
 	}
 
 	/***********************************************************************
@@ -172,7 +198,7 @@ namespace
 
 	KeyFile ReadKeyFile(const fs::path& dir)
 	{
-		if (!Vault::Exists(dir)) throw VaultError(VaultError::Code::NotFound, "There is no vault in " + dir.string() + ".");
+		if (!Vault::Exists(dir)) throw VaultError(VaultError::Code::NotFound, "There is no vault in " + PathText(dir) + ".");
 		return ParseKeyFile(File(dir / KeyFileName, O_RDONLY).ReadAll(4096));
 	}
 
@@ -254,9 +280,9 @@ bool Vault::Exists(const fs::path& dir)
 std::unique_ptr<Vault> Vault::Create(const fs::path& dir, const std::string& password, const std::function<void(Vault&)>& fill)
 {
 	auto databasePath = dir / DatabaseFileName;
-	if (Exists(dir)) throw VaultError(VaultError::Code::AlreadyExists, "A vault already exists in " + dir.string() + ".");
+	if (Exists(dir)) throw VaultError(VaultError::Code::AlreadyExists, "A vault already exists in " + PathText(dir) + ".");
 	// vault.json 可能只是被误删或误移走，数据库还有机会找回，不能覆盖
-	if (fs::exists(databasePath)) throw VaultError(VaultError::Code::AlreadyExists, databasePath.string() + " exists but vault.json is missing.");
+	if (fs::exists(databasePath)) throw VaultError(VaultError::Code::AlreadyExists, PathText(databasePath) + " exists but vault.json is missing.");
 
 	Key256 dataKey;
 	RandomBytes(dataKey.data(), dataKey.size());
@@ -266,7 +292,9 @@ std::unique_ptr<Vault> Vault::Create(const fs::path& dir, const std::string& pas
 	auto temporary = databasePath;
 	temporary += ".new";
 	fs::remove(temporary);
-	fs::remove(temporary.string() + "-journal");
+	auto journal = temporary;
+	journal += "-journal";
+	fs::remove(journal);
 	try
 	{
 		Vault vault(temporary, Database::Mode::Create, dataKey);
@@ -281,7 +309,7 @@ std::unique_ptr<Vault> Vault::Create(const fs::path& dir, const std::string& pas
 		fs::remove(temporary);
 		throw;
 	}
-	fs::rename(temporary, databasePath);
+	Publish(temporary, databasePath);
 	ReplaceFile(dir / KeyFileName, keyFile.Serialize());
 	return std::unique_ptr<Vault>(new Vault(databasePath, Database::Mode::ReadWrite, dataKey));
 }

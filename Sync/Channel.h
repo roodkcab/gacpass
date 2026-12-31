@@ -5,7 +5,16 @@
 #include <openssl/ssl.h>
 #include <optional>
 #include <string>
+#ifdef _WIN32
+struct sockaddr;
+using SocketHandle = uintptr_t;
+using SocketLength = int;
+#else
 #include <sys/socket.h>
+using SocketHandle = int;
+using SocketLength = socklen_t;
+#endif
+constexpr SocketHandle InvalidSocket = static_cast<SocketHandle>(-1);
 
 // 连不上、断开、对方拒绝或 TLS 出错
 class ConnectionError : public std::runtime_error
@@ -27,7 +36,13 @@ std::string Sha256(std::string_view data);
 std::string Fingerprint(std::string_view certificate);
 
 // 用 ALPN 分开设备和浏览器的配对、业务连接
-enum class Purpose { Sync, Pair, Browser, BrowserPair };
+enum class Purpose
+{
+	Sync, Pair,
+#ifndef _WIN32
+	Browser, BrowserPair,
+#endif
+};
 
 class Channel;
 
@@ -61,9 +76,9 @@ class Channel
 {
 public:
 	// 连出去。expectedPeer 是对方证书指纹，配对时为空
-	static std::unique_ptr<Channel> Connect(TlsContext& context, const sockaddr* address, socklen_t length, Purpose purpose, const std::string& expectedPeer);
+	static std::unique_ptr<Channel> Connect(TlsContext& context, const sockaddr* address, SocketLength length, Purpose purpose, const std::string& expectedPeer);
 	// 对方连进来，接管 fd
-	static std::unique_ptr<Channel> Accept(TlsContext& context, int fd);
+	static std::unique_ptr<Channel> Accept(TlsContext& context, SocketHandle fd);
 	~Channel();
 	Channel(const Channel&) = delete;
 	Channel& operator=(const Channel&) = delete;
@@ -85,11 +100,11 @@ public:
 
 private:
 	friend class TlsContext;
-	Channel(TlsContext& context, int fd, bool outgoing);
+	Channel(TlsContext& context, SocketHandle fd, bool outgoing);
 	// 暂时不可读写时返回，其余情况抛出
 	void CheckRetry(int result);
 
-	int fd;
+	SocketHandle fd;
 	SSL* ssl = nullptr;
 	bool outgoing;
 	bool connecting = false;

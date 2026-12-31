@@ -3,10 +3,14 @@
 #include "Platform.h"
 #include "ViewModel/Session.h"
 #include <iostream>
-#include <poll.h>
 #include <sstream>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <poll.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
 
 namespace
 {
@@ -95,7 +99,12 @@ namespace
 
 int main()
 {
+#ifdef _WIN32
+	auto input = GetStdHandle(STD_INPUT_HANDLE);
+	auto type = GetFileType(input);
+#else
 	umask(077);
+#endif
 	auto dir = PrepareDataDir();
 	InstanceLock lock(dir);
 	if (!lock.Acquired())
@@ -108,10 +117,25 @@ int main()
 	while (true)
 	{
 		session.PollSync();
+		char data[4096];
+#ifdef _WIN32
+		DWORD count;
+		if (type == FILE_TYPE_PIPE)
+		{
+			if (!PeekNamedPipe(input, nullptr, 0, nullptr, &count, nullptr)) return GetLastError() == ERROR_BROKEN_PIPE ? 0 : 1;
+			if (count == 0)
+			{
+				Sleep(10);
+				continue;
+			}
+		}
+		else if (type == FILE_TYPE_CHAR && WaitForSingleObject(input, 10) == WAIT_TIMEOUT) continue;
+		if (!ReadFile(input, data, sizeof(data), &count, nullptr)) return GetLastError() == ERROR_BROKEN_PIPE ? 0 : 1;
+#else
 		pollfd input{ STDIN_FILENO, POLLIN, 0 };
 		if (poll(&input, 1, 10) <= 0) continue;
-		char data[4096];
 		auto count = read(STDIN_FILENO, data, sizeof(data));
+#endif
 		if (count <= 0) return 0;
 		buffer.append(data, count);
 		for (auto end = buffer.find('\n'); end != std::string::npos; end = buffer.find('\n'))

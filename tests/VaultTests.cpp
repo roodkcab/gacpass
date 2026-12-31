@@ -10,7 +10,11 @@
 #include <fstream>
 #include <mutex>
 #include <set>
+#ifdef _WIN32
+#include "WindowsTesting.h"
+#else
 #include <sys/stat.h>
+#endif
 #include <thread>
 
 namespace fs = std::filesystem;
@@ -89,7 +93,7 @@ TEST(Unicode_survives_reopen)
 {
 	TempDir temp;
 	// 路径本身也含非 ASCII 字符
-	auto dir = temp / "保険庫-🔐";
+	auto dir = temp / "保険庫 中文-🔐";
 	fs::create_directory(dir);
 	{
 		auto vault = Vault::Create(dir, Password);
@@ -112,8 +116,14 @@ TEST(Unicode_survives_reopen)
 TEST(Utf8_conversion_bytes)
 {
 	CHECK_EQ(ToUtf8(L"a中é🔑𠮷"), "a\xE4\xB8\xAD\xC3\xA9\xF0\x9F\x94\x91\xF0\xA0\xAE\xB7");
+#ifdef _WIN32
+	CHECK_EQ(FromUtf8("\xF0\x9F\x94\x91").Length(), 2);
+	CHECK_EQ(static_cast<int>(FromUtf8("\xF0\x9F\x94\x91")[0]), 0xD83D);
+	CHECK_EQ(static_cast<int>(FromUtf8("\xF0\x9F\x94\x91")[1]), 0xDD11);
+#else
 	CHECK_EQ(FromUtf8("\xF0\x9F\x94\x91").Length(), 1);
 	CHECK_EQ(static_cast<uint32_t>(FromUtf8("\xF0\x9F\x94\x91")[0]), 0x1F511u);
+#endif
 	// 单独的代理项不能写成非法 UTF-8
 	CHECK_EQ(ToUtf8(vl::WString::FromChar(static_cast<wchar_t>(0xD83D))), "\xEF\xBF\xBD");
 }
@@ -133,7 +143,7 @@ TEST(Utf8_invalid_sequences)
 		{ "\xF8\xFF\xFE", L"\xFFFD\xFFFD\xFFFD" },
 		// 各长度的边界值是合法的
 		{ "\x7F\xC2\x80\xDF\xBF\xE0\xA0\x80\xED\x9F\xBF\xEE\x80\x80\xEF\xBF\xBF\xF0\x90\x80\x80\xF4\x8F\xBF\xBF",
-			L"\x7F\x80\x7FF\x800\xD7FF\xE000\xFFFF\x10000\x10FFFF" },
+			L"\x7F\x80\x7FF\x800\xD7FF\xE000\xFFFF\U00010000\U0010FFFF" },
 	};
 	for (auto& [bytes, expected] : cases)
 	{
@@ -144,6 +154,24 @@ TEST(Utf8_invalid_sequences)
 TEST(Data_dir_from_environment)
 {
 	TempDir temp;
+#ifdef _WIN32
+	auto dir = temp / "数据 目录";
+	CHECK_EQ(_wputenv_s(L"GACPASS_HOME", dir.c_str()), 0);
+	CHECK_EQ(PrepareDataDir(), dir);
+	CheckPrivateAcl(dir);
+	InstanceLock first(dir);
+	CHECK_EQ(first.Acquired(), true);
+	CHECK_EQ(InstanceLock(dir).Acquired(), false);
+	CheckPrivateAcl(dir / "lock");
+	Vault::Create(dir, Password);
+	Vault::ChangePassword(dir, Password, "New-Master-3");
+	CheckPrivateAcl(dir / "vault.json");
+	CheckPrivateAcl(dir / "gacpass.db");
+	CHECK_EQ(fs::exists(dir / "vault.json.new"), false);
+	CHECK_EQ(_wputenv_s(L"LOCALAPPDATA", (temp / "local").c_str()), 0);
+	CHECK_EQ(_wputenv_s(L"GACPASS_HOME", L""), 0);
+	CHECK_EQ(PrepareDataDir(), temp / "local/GacPass");
+#else
 	setenv("GACPASS_HOME", (temp / "数据").c_str(), 1);
 	CHECK_EQ(PrepareDataDir().string(), (temp / "数据").string());
 	struct stat info;
@@ -164,7 +192,36 @@ TEST(Data_dir_from_environment)
 	unsetenv("XDG_DATA_HOME");
 	CHECK_EQ(PrepareDataDir().string(), (temp / "home/.local/share/GacPass").string());
 #endif
+#endif
 }
+
+#ifdef _WIN32
+TEST(Lock_released_after_process_termination)
+{
+	TempDir temp;
+	auto dir = temp / "锁 目录";
+	CHECK_EQ(_wputenv_s(L"GACPASS_HOME", dir.c_str()), 0);
+	PrepareDataDir();
+	auto name = L"GacPassTest-" + std::to_wstring(GetCurrentProcessId());
+	std::unique_ptr<void, decltype(&CloseHandle)> ready(CreateEventW(nullptr, TRUE, FALSE, name.c_str()), CloseHandle);
+	CHECK_EQ(ready != nullptr, true);
+	wchar_t exe[MAX_PATH];
+	CHECK_EQ(GetModuleFileNameW(nullptr, exe, MAX_PATH) > 0, true);
+	std::wstring command = L"\"" + std::wstring(exe) + L"\" hold-lock " + name;
+	STARTUPINFOW startup{ sizeof(startup) };
+	PROCESS_INFORMATION child{};
+	CHECK_EQ(CreateProcessW(exe, command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &child), TRUE);
+	CloseHandle(child.hThread);
+	std::unique_ptr<void, decltype(&CloseHandle)> process(child.hProcess, CloseHandle);
+	DWORD result = WaitForSingleObject(ready.get(), 10000);
+	bool refused = !InstanceLock(dir).Acquired();
+	CHECK_EQ(TerminateProcess(process.get(), 42), TRUE);
+	CHECK_EQ(WaitForSingleObject(process.get(), 10000), WAIT_OBJECT_0);
+	CHECK_EQ(result, WAIT_OBJECT_0);
+	CHECK_EQ(refused, true);
+	CHECK_EQ(InstanceLock(dir).Acquired(), true);
+}
+#endif
 
 /***********************************************************************
 保险库
@@ -334,6 +391,10 @@ TEST(Unlock_detects_damaged_database)
 TEST(No_plaintext_on_disk)
 {
 	TempDir dir;
+#ifdef _WIN32
+	CHECK_EQ(_wputenv_s(L"GACPASS_HOME", static_cast<const fs::path&>(dir).c_str()), 0);
+	PrepareDataDir();
+#endif
 	const std::string secret = "PlainTextMarker-7f3a";
 	auto vault = Vault::Create(dir, Password + secret);
 	auto entry = SampleEntry();
@@ -351,9 +412,13 @@ TEST(No_plaintext_on_disk)
 			CHECK_EQ(content.find(secret), std::string::npos);
 			CHECK_EQ(content.find("SQLite format 3"), std::string::npos);
 			CHECK_EQ(content.find("device_id"), std::string::npos);
+#ifdef _WIN32
+			CheckPrivateAcl(file.path());
+#else
 			struct stat info;
 			CHECK_EQ(stat(file.path().c_str(), &info), 0);
 			CHECK_EQ(info.st_mode & 0777, 0600u);
+#endif
 		}
 	};
 	{
@@ -1010,5 +1075,16 @@ TEST(Generated_password_shape)
 
 int main(int argc, char** argv)
 {
+#ifdef _WIN32
+	if (argc == 3 && std::string_view(argv[1]) == "hold-lock")
+	{
+		InstanceLock lock(PrepareDataDir());
+		auto ready = OpenEventA(EVENT_MODIFY_STATE, FALSE, argv[2]);
+		if (!lock.Acquired() || !ready || !SetEvent(ready)) return 1;
+		CloseHandle(ready);
+		Sleep(15000);
+		return 2;
+	}
+#endif
 	return RunTest(argc, argv);
 }
