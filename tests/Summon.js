@@ -1,5 +1,5 @@
 // Minimal WebExtension and DOM boundaries shared by the popup tests.
-function browser() {
+function browser(scenario) {
   const listeners = {};
   const on = name => ({addListener(fn) { listeners[name] = fn; }});
   const tab = {id: 7, windowId: 1, url: 'https://example.com/login'};
@@ -8,8 +8,8 @@ function browser() {
   const frame = {documentId: 'first', origin: 'https://example.com', location: {href: tab.url},
     addEventListener(name, fn) { listeners[name] = fn; }};
   const window = {addEventListener(name, fn) { listeners.popupHide = fn; }};
-  const tabs = {query: async () => [tab], onActivated: on('activate'), onUpdated: on('update'),
-    onRemoved: on('remove')};
+  const tabs = {query: async () => [tab], onActivated: on('activate'), onRemoved: on('remove')};
+  if (scenario === 'loading') tabs.onUpdated = on('update');
   const scripting = {async executeScript({target, func, args = []}) {
     if (target.tabId !== tab.id || (target.documentIds && !target.documentIds.includes(frame.documentId))) return [];
     return [{frameId: 0, documentId: frame.documentId, result: func(...args)}];
@@ -86,7 +86,7 @@ async function testResume(scenario) {
   function check(ok, label) {
     if (!ok) throw Error(scenario + ': ' + label);
   }
-  const {tabs, scripting, tab, frame: self, field, window, listeners} = browser();
+  const {tabs, scripting, tab, frame: self, field, window, listeners} = browser(scenario);
   const top = self, location = self.location;
   const navigator = {platform: 'MacIntel'};
   const localStorage = Object.freeze({profile: 'test'});
@@ -171,8 +171,12 @@ async function testResume(scenario) {
     navigate() { tab.url = 'https://example.com/next'; },
     switch() { tab.id = 9; },
     origin() { self.origin = 'null'; },
-    back() { listeners.update(7, {status: 'loading'}); },
+    back() { listeners.pagehide(); self.documentId = 'returned'; },
     restore() { listeners.pagehide(); },
+    loading() {
+      tab.status = 'loading';
+      listeners.update?.(tab.id, {status: tab.status, url: tab.url}, tab);
+    },
     reselect() { listeners.activate({windowId: 1, tabId: 9}); listeners.activate({windowId: 1, tabId: 7}); },
     remove() { listeners.remove(7); },
     close() { listeners.popupHide(); },
@@ -204,7 +208,7 @@ async function testResume(scenario) {
   check(!timers.size && !confirm, 'finished');
   await advance(61000);
   const title = elements['state-title'].textContent;
-  if (['one', 'locked', 'retry'].includes(scenario)) {
+  if (['one', 'locked', 'retry', 'loading'].includes(scenario)) {
     check(lists === (scenario === 'locked' ? 3 : 2), 'no extra list');
     check(gets === 1 && field.value === 'fixture' && field.events.join() === 'input,change', 'fill once');
     check(elements.state.hidden && !elements.list.hidden && rows.length === 1, 'show row');
@@ -227,7 +231,7 @@ async function testResume(scenario) {
 
 async function test() {
   for (const scenario of ['one', 'many', 'none', 'unpaired', 'locked', 'refresh', 'navigate', 'switch',
-    'origin', 'back', 'restore', 'reselect', 'remove', 'close', 'during list', 'during get',
+    'origin', 'back', 'restore', 'loading', 'reselect', 'remove', 'close', 'during list', 'during get',
     'closed during get', 'relocked', 'timeout', 'late', 'retry']) await testResume(scenario);
   for (const adapter of ['safari', 'chrome']) {
     for (const status of ['locked', 'not_running', 'unpaired', 'ok', 'no_match', 'unsupported_page',

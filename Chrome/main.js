@@ -54,13 +54,11 @@ async function rememberPage() {
   chrome.tabs.onActivated.addListener(info => {
     if (info.windowId === tab.windowId && info.tabId !== tab.id) pageChanged();
   });
-  chrome.tabs.onUpdated.addListener((id, change) => {
-    if (id === tab.id && (change.status === 'loading' || change.url)) pageChanged();
-  });
   chrome.tabs.onRemoved.addListener(id => { if (id === tab.id) pageChanged(); });
   window.addEventListener('pagehide', pageChanged);
   const frames = await chrome.scripting.executeScript({
     target: {tabId: tab.id, allFrames: true},
+    injectImmediately: true,
     func: () => {
       if (self === top && self.gacPassHides === undefined) {
         self.gacPassHides = 0;
@@ -84,6 +82,7 @@ async function samePage() {
     if (!original || tab?.id !== original.tabId || tab.url !== original.url) return false;
     const [frame] = await chrome.scripting.executeScript({
       target: {tabId: tab.id},
+      injectImmediately: true,
       func: (url, hides) => self.origin === new URL(url).origin && location.href === url &&
         self.gacPassHides === hides,
       args: [tab.url, original.hides],
