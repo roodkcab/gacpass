@@ -30,8 +30,18 @@ std::shared_ptr<void> view::OnReopen(vl::presentation::INativeWindow* native, Br
 		if (!app || ![@[@"com.apple.Safari", @"com.google.Chrome", @"com.microsoft.edgemac"] containsObject:app.bundleIdentifier]) return;
 		browser.Arm([app]
 		{
-			if (NSApp.active && !app.terminated && ![app activateWithOptions:0])
-				NSLog(@"Could not reactivate the browser.");
+			if (!NSApp.active || app.terminated) return;
+			BOOL requested;
+			if (@available(macOS 14.0, *))
+			{
+				[NSApp yieldActivationToApplication:app];
+				requested = [app activateFromApplication:NSRunningApplication.currentApplication options:0];
+			}
+			else
+			{
+				requested = [app activateWithOptions:0];
+			}
+			if (!requested) NSLog(@"Could not reactivate the browser.");
 		});
 	}];
 	auto cancel = ^(NSNotification*) { browser.Cancel(); };

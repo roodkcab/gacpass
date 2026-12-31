@@ -18,7 +18,7 @@ bool SummonWindow()
 		[event setParamDescriptor:[NSAppleEventDescriptor descriptorWithInt32:browser.processIdentifier] forKeyword:'summ'];
 		auto config = [NSWorkspaceOpenConfiguration configuration];
 		config.appleEvent = event;
-		config.activates = NO;
+		config.activates = YES;
 		config.allowsRunningApplicationSubstitution = NO;
 		config.promptsUserIfNeeded = NO;
 		config.addsToRecentItems = NO;
