@@ -27,7 +27,7 @@ std::shared_ptr<void> view::OnReopen(vl::presentation::INativeWindow* native, Br
 		[NSApp activateIgnoringOtherApps:YES];
 		if (!focusPassword()) return;
 		auto app = [NSRunningApplication runningApplicationWithProcessIdentifier:sender.int32Value];
-		if (![@[@"com.apple.Safari", @"com.google.Chrome", @"com.microsoft.edgemac"] containsObject:app.bundleIdentifier]) return;
+		if (!app || ![@[@"com.apple.Safari", @"com.google.Chrome", @"com.microsoft.edgemac"] containsObject:app.bundleIdentifier]) return;
 		browser.Arm([app]
 		{
 			if (NSApp.active && !app.terminated && ![app activateWithOptions:0])

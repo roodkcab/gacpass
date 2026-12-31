@@ -297,7 +297,7 @@ target_compile_definitions(BridgeTests PRIVATE
 if(APPLE)
     gacpass_add_tests(SummonTests tests/SummonTests.mm)
     target_sources(SummonTests PRIVATE View/Summon.mm)
-    target_include_directories(SummonTests PRIVATE ${CMAKE_SOURCE_DIR})
+    target_include_directories(SummonTests PRIVATE ${CMAKE_SOURCE_DIR} Lib)
     target_compile_options(SummonTests PRIVATE -fobjc-arc)
     target_compile_definitions(SummonTests PRIVATE SOURCE_DIR="${CMAKE_SOURCE_DIR}")
     target_link_libraries(SummonTests PRIVATE GacPlatform "-framework JavaScriptCore")

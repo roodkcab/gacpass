@@ -19,6 +19,9 @@ bool SummonWindow()
 		auto config = [NSWorkspaceOpenConfiguration configuration];
 		config.appleEvent = event;
 		config.activates = NO;
+		config.allowsRunningApplicationSubstitution = NO;
+		config.promptsUserIfNeeded = NO;
+		config.addsToRecentItems = NO;
 		auto complete = dispatch_semaphore_create(0);
 		__block bool opened = false;
 		[NSWorkspace.sharedWorkspace openApplicationAtURL:host configuration:config completionHandler:^(NSRunningApplication* app, NSError* error)
