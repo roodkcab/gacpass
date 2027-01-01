@@ -1,0 +1,162 @@
+# User guide
+
+[← Back to the README](../README.en.md) · [中文](guide.md)
+
+- [Everyday use](#everyday-use)
+- [Syncing devices](#syncing-devices)
+- [Browser extension](#browser-extension)
+- [Data and backup](#data-and-backup)
+- [Importing a 1.x database](#importing-a-1x-database)
+
+The interface is in Chinese. Labels are quoted as they appear, with a translation.
+
+## Everyday use
+
+**Copying.** Double-click an entry, or select it in the search box with the arrow keys and press Enter, to copy the password. Copied text leaves the clipboard after 30 seconds, and immediately when GacPass locks or quits. If you have copied something else in the meantime, GacPass leaves it alone.
+
+**Deleting.** A deletion can be undone for 6 seconds; only then is it final and synced to other devices. Locking or quitting completes a pending deletion at once.
+
+**Tags.** Click “+ 标签” (add tag) in an entry, or drag entries onto a tag in the sidebar. <kbd>⌘</kbd>-click (<kbd>Ctrl</kbd>-click on Windows and Linux) selects several entries or filters by several tags. Tag names are unique within a group but may repeat across groups. Moving a tag to a group that already has the name merges the two, which can be undone.
+
+**Searching tags**
+
+| Type | To find |
+|---|---|
+| `#tag` | the tag in any group |
+| `#group/tag` | the tag in that group only |
+| `#group/` | any tag in that group |
+
+**Locking.** The vault locks after 10 idle minutes; you can change this in the settings (设置). The buttons at the bottom left switch between the dark and light theme, lock the vault and open the settings.
+
+## Syncing devices
+
+Devices sync directly with each other, without a server. Each device has its own vault and master password, and syncing happens only while both are unlocked.
+
+1. Open the devices page (设备) on both devices and turn on syncing (同步). The default TCP port is 21847, which firewalls must allow. If macOS asks for access to the local network, allow it.
+2. On one device, click “等对方连接这台电脑” (wait for the other device). On the other, enter the address of the first, for example `192.0.2.1:21847`, and click “连接” (connect).
+3. Click “两边一致” (codes match) on both devices only if both show the same 6-digit code.
+
+Paired devices sync automatically and reconnect every 10 seconds after a disconnection.
+
+> [!WARNING]
+> Do not copy a vault to another device and pair the two; this is refused. Create a new vault on the second device.
+
+<details>
+<summary><b>Sync rules and limits</b></summary>
+
+- **Versions.** Upgrade all paired devices together. Devices with different versions of the sync protocol do not sync; no data is affected, and syncing resumes once all are upgraded.
+- **Addresses.** Only numeric IP addresses work, not host names. Only the device on which the address was entered connects actively. Pair again if the other device's IP changes.
+- **Merging.** Different fields of an entry are merged separately. For the same field the later change wins, and the overwritten value is kept in the history.
+- **Deleting.** If one device deletes an entry and another edits it, it is deleted, regardless of the order.
+- **Restoring a backup.** Sync before you edit anything; otherwise some changes made after the backup may not come back.
+- **Clocks.** Changes dated more than 24 hours ahead of the local time are rejected. If a device's clock was ahead by that much while data was edited, its new changes stay rejected even after the clock is corrected, until the time of the other devices catches up.
+- **Size.** A field cannot be larger than 1 MiB.
+
+</details>
+
+## Browser extension
+
+Available on macOS and Linux. Windows is not supported yet.
+
+### Installing: Safari
+
+1. Move `GacPass.app` to Applications and open it once.
+2. GacPass has no paid signature, so unsigned extensions must be allowed first: turn on “Show features for web developers” under Safari → Settings → Advanced, then select “Allow unsigned extensions” under Developer. **Repeat the second step each time you quit Safari.**
+3. Enable GacPass under Safari → Settings → Extensions, and allow access to the login pages when prompted.
+
+Older Safari versions without document targeting or input visibility checks may be unable to fill forms.
+
+### Installing: Chromium browsers
+
+1. Run the install script to register the bridge program for the current user. It supports Chrome and Edge on macOS, and Chrome and Chromium on Linux.
+
+   | System | Script |
+   |---|---|
+   | macOS | `GacPass.app/Contents/Resources/install-native-host.sh` |
+   | Linux download | `./share/gacpass/install-native-host.sh` |
+   | Linux, own build | `~/.local/share/gacpass/install-native-host.sh` |
+
+   Run it again after moving GacPass. Use `--uninstall` to remove it.
+2. Turn on developer mode on the browser's extensions page, choose “Load unpacked” and select the `Chrome` directory in the download or in this repository.
+
+### Pairing
+
+Each browser profile is paired separately. Device sync can stay off.
+
+1. Unlock GacPass and click “配对浏览器” (pair browser) on the devices page (设备).
+2. Open the extension on a login page and click “配对” (pair). Place the two windows side by side and keep the popup open while you compare.
+3. Compare the two 6-digit codes. **Cancel if they differ.** If they match, click “两边一致” (codes match) in the popup first, then in GacPass.
+
+Closing the popup before confirming cancels pairing. After confirming you can close it, and reopen it to see the result. If pairing times out or the vault locks, start again.
+
+To remove a browser, click “移除” (remove) under “浏览器” (browsers) on the devices page. It is disconnected immediately and must pair again.
+
+### Filling
+
+Press <kbd>⌘</kbd><kbd>Y</kbd> (<kbd>Ctrl</kbd><kbd>Y</kbd> on Linux) on a login page, or click the extension icon.
+
+**On macOS**, the extension brings up GacPass if it is locked or not running. Enter the master password only in the GacPass window. Keep the popup open: after you unlock, it fills a single match or lists several for you to choose from. **On Linux**, open and unlock GacPass yourself first.
+
+<details>
+<summary><b>How filling continues after unlocking</b></summary>
+
+- The popup tries to bring up GacPass once each time it opens. If you see no window, click “打开 GacPass” (open GacPass), which also restarts the timer.
+- If you unlock on the first try within 60 seconds, focus returns to the browser. If you enter a wrong password, switch away or open GacPass yourself, focus stays where you put it.
+- Closing the popup, reloading, navigating away, switching tabs or leaving GacPass locked for 60 seconds stops the wait. Press <kbd>⌘</kbd><kbd>Y</kbd> again.
+
+</details>
+
+<details>
+<summary><b>Which sites match</b></summary>
+
+Only sites whose host name equals the website of an entry, or is a subdomain of it, are filled. An entry for `example.com` also works on `login.example.com`, but not the other way round.
+
+- Every website of an entry is matched.
+- Public suffixes are not treated specially: a website stored as `com` or `github.io` matches every site below it.
+- Internationalized domain names must be stored in their `xn--` form.
+- Filling from the browser does not count as activity and does not postpone the auto lock.
+
+</details>
+
+## Data and backup
+
+| System | Data directory |
+|---|---|
+| Windows | `%LOCALAPPDATA%\GacPass` |
+| macOS | `~/Library/Application Support/GacPass` |
+| Linux | `${XDG_DATA_HOME:-~/.local/share}/GacPass` |
+
+Set the environment variable `GACPASS_HOME` to use another location.
+
+| File | Contents |
+|---|---|
+| `gacpass.db` | the fully encrypted database |
+| `vault.json` | the data key, encrypted with the master password |
+| `theme` | the chosen dark or light theme |
+
+> [!IMPORTANT]
+> Always back up `gacpass.db` and `vault.json` **together**; neither opens without the other. Data cannot be recovered without the master password.
+
+Existing encrypted vaults open directly. On the first unlock, entries with a website of the server or database type get a tag of that name (服务器, 数据库).
+
+## Importing a 1.x database
+
+**Import before you create a vault**; importing is refused if one already exists. The old database is opened read-only and not changed. Its login password becomes the new master password.
+
+1. Back up the old database and quit GacPass.
+2. Import it, then verify the result:
+
+   ```sh
+   GacPass --import <old database> [--set-username <old id>=<value>]...
+   GacPass --verify-import <old database>
+   ```
+
+Replace `GacPass` with the program on your system:
+
+| System | Program |
+|---|---|
+| Windows | the downloaded `GacPass-*-windows-x64.exe` |
+| macOS | `GacPass.app/Contents/MacOS/GacPass` |
+| Linux | `./bin/GacPass` |
+
+Verification prints only counts and the old ids and field names that differ. The exit code is 0 if everything matches and 3 if there are differences; fields changed by `--set-username` are listed too.
