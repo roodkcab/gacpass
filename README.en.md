@@ -1,0 +1,123 @@
+<div align="center">
+
+<img src="docs/images/icon.png" width="112" alt="GacPass icon">
+
+# GacPass
+
+**Your passwords stay on your own devices**
+
+An open-source, local password manager for Windows, macOS and Linux.<br>
+No account, no server. Devices sync directly with each other, encrypted.
+
+[![Latest release](https://img.shields.io/github/v/release/roodkcab/gacpass?style=flat-square&label=release&color=4f8fff)](https://github.com/roodkcab/gacpass/releases/latest)
+[![Build](https://img.shields.io/github/actions/workflow/status/roodkcab/gacpass/release.yml?branch=master&style=flat-square&label=build)](https://github.com/roodkcab/gacpass/actions/workflows/release.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-12b596?style=flat-square)](LICENSE.md)
+
+[**Download**](#download) · [User guide](docs/guide.en.md) · [Security design](docs/security.en.md) · [Building](docs/building.en.md) · [中文](README.md)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/vault-dark.png">
+  <img src="docs/images/vault-light.png" width="880" alt="The GacPass main window: tags on the left, entries in the middle, and the user name, password and one-time code on the right">
+</picture>
+
+</div>
+
+> [!NOTE]
+> The interface is currently available in Chinese only. The guides give an English translation next to each label.
+
+## Features
+
+| | |
+|---|---|
+| 🔒 **Fully encrypted vault** | The whole database file is encrypted with AES-256. Argon2id protects the key with your master password. Neither the password nor its hash is stored. |
+| 🔄 **Direct device sync** | Compare a 6-digit code once and two devices sync directly, without any server. Connections use a post-quantum hybrid key exchange. |
+| 🌐 **Browser filling** | Press <kbd>⌘</kbd><kbd>Y</kbd> or <kbd>Ctrl</kbd><kbd>Y</kbd> on a login page to fill in the user name and password. Works with Safari and Chromium browsers. |
+| ⏱️ **One-time codes** | Two-factor codes sit next to the password and copy with one click. |
+| 🏷️ **Tags and groups** | Drag entries onto a tag, then find them with a search like `#work/mail`. |
+| 🧹 **Cleans up after itself** | Copied passwords leave the clipboard after 30 seconds, and the vault locks after 10 idle minutes. |
+| 🎨 **Native interface** | Written in C++ with [GacUI](https://github.com/vczh-libraries/GacUI), with no embedded browser. Comes with a dark and a light theme. |
+
+<div align="center">
+<img src="docs/images/unlock.webp" width="720" alt="The unlock animation: a thread of light traces the whole interface">
+<br><sub>On unlock, a thread of light traces the interface</sub>
+</div>
+
+## Download
+
+Get the latest version from [GitHub Releases](https://github.com/roodkcab/gacpass/releases/latest).
+
+| System | File | Install |
+|---|---|---|
+| **Windows** 10/11 x64 | `GacPass-*-windows-x64.exe` | Double-click to run, nothing to install |
+| **macOS** 13.3+, Apple silicon | `GacPass-*-macos-arm64.zip` | Unzip and move to Applications |
+| **Linux** x86_64, Wayland | `GacPass-*-linux-x86_64.tar.gz` | Extract and run `./bin/GacPass` |
+
+> [!NOTE]
+> The downloads have no paid code signature, so Windows and macOS block the first launch. The [release notes](RELEASE.md) explain how to allow it and list the Linux dependencies. Check your file against `SHA256SUMS.txt` first.
+
+## Quick start
+
+1. **Set a master password.** Open GacPass, choose a master password and unlock the vault.
+2. **Add an entry.** Click <kbd>+</kbd> and enter the website, user name and password. GacPass can generate the password.
+3. **Copy a password.** Double-click an entry, or select it in the search box and press Enter.
+4. **Connect a browser or another device.** Pair it on the devices page (设备). Confirm only if both sides show the same 6-digit code.
+
+> [!IMPORTANT]
+> Your data **cannot be recovered** without the master password. Always back up `gacpass.db` and `vault.json` together; here is [where to find them](docs/guide.en.md#data-and-backup).
+
+Upgrading from 1.x? [Import the old database](docs/guide.en.md#importing-a-1x-database) **before** you create a new vault.
+
+## Platform support
+
+| | Windows | macOS | Linux |
+|---|:---:|:---:|:---:|
+| Passwords, one-time codes, tags | ✅ | ✅ | ✅ |
+| Device sync | ✅ | ✅ | ✅ |
+| Extension for Chromium browsers | — | ✅ | ✅ |
+| Safari extension | — | ✅ | — |
+| Opening a locked vault from the extension | — | ✅ | — |
+
+## Security
+
+```mermaid
+flowchart LR
+    P([Master password]) -->|Argon2id| K[Wrapping key]
+    K -->|AES-256-GCM| D[Random data key]
+    D -->|AES-256 + HMAC| V[(gacpass.db)]
+    V <-->|TLS 1.3 · X25519MLKEM768 · ML-DSA-65| O[(Your other device)]
+```
+
+- Changing the master password only wraps the data key again; the vault itself is not re-encrypted.
+- Every device has its own certificate. Unpaired devices are refused, and the 6-digit code reveals a man in the middle.
+- Locking closes the database, drops connections and wipes keys and entries from memory.
+
+GacPass **cannot protect you** from malware already running as your user, or from a compromised operating system. The [security design](docs/security.en.md) has the details, including what cannot be wiped.
+
+## Building
+
+CMake 3.25 or later is required. On macOS, for example:
+
+```sh
+git clone https://github.com/roodkcab/gacpass.git
+cd gacpass
+cmake -S . -B build
+cmake --build build -j8
+ctest --test-dir build --output-on-failure
+```
+
+Windows and Linux need different toolchains; see [Building GacPass](docs/building.en.md).
+
+## Roadmap
+
+- [ ] Chrome and Edge extension on Windows
+- [ ] iTerm and Windows Terminal plugins
+- [ ] iOS and Android
+- [ ] More interface languages
+
+Found a problem or have an idea? [Open an issue](https://github.com/roodkcab/gacpass/issues).
+
+## Credits and license
+
+GacPass is built on [GacUI](https://github.com/vczh-libraries/GacUI), [iGac](https://github.com/vczh-libraries/iGac), [wGac](https://github.com/vczh-libraries/wGac), [SQLite3 Multiple Ciphers](https://github.com/utelle/SQLite3MultipleCiphers), [OpenSSL](https://github.com/openssl/openssl) and the [Geist](https://github.com/vercel/geist-font) typeface.
+
+The code is released under the [Apache License 2.0](LICENSE.md). Third-party licenses are in [`ThirdParty/licenses`](ThirdParty/licenses).
