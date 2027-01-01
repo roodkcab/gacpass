@@ -42,7 +42,7 @@ private:
 	Vault& vault;
 	Clock clock;
 	Handler handler;
-	int listener = -1;
+	SocketHandle listener = InvalidSocket;
 	std::unique_ptr<TlsContext> context;
 	std::string certificate;
 	std::map<std::string, std::string> peers;

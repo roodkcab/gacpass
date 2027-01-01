@@ -8,6 +8,20 @@
 105 RCDATA "fonts/GeistMono-Medium.ttf"
 106 RCDATA "../ThirdParty/licenses/Geist-OFL-1.1.txt"
 
+201 RCDATA "../Chrome/manifest.json"
+202 RCDATA "../Chrome/background.js"
+203 RCDATA "../Chrome/bridge.js"
+204 RCDATA "../Chrome/main.js"
+205 RCDATA "../Chrome/main.html"
+206 RCDATA "../Chrome/icon-16.png"
+207 RCDATA "../Chrome/icon-32.png"
+208 RCDATA "../Chrome/icon-48.png"
+209 RCDATA "../Chrome/icon-128.png"
+210 RCDATA "../Chrome/toolbar-16.png"
+211 RCDATA "../Chrome/toolbar-24.png"
+212 RCDATA "../Chrome/toolbar-32.png"
+213 RCDATA "../Chrome/toolbar-48.png"
+
 1 VERSIONINFO
 FILEVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
 PRODUCTVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0

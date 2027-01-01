@@ -30,6 +30,11 @@ namespace view
 		vl::Ptr<gacpass::ICodeBookViewModel> viewModel;
 		vl::Ptr<gacpass::ISyncViewModel> sync;
 		Field address;
+#ifdef _WIN32
+		void BrowserAction(void (*action)());
+		bool connected = false;
+		vl::WString registrationError;
+#endif
 		std::string removingBrowser;
 		bool shown = false;
 		bool dismissed = false;				// 配对完成后点了“再配对一台”

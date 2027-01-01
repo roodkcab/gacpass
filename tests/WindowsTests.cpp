@@ -1,9 +1,15 @@
 #include "Test.h"
+#include "Platform.h"
+#include "Bridge/BrowserWindows.h"
+#include "bridge/BrowserClient.h"
+#include <fstream>
 #include "Utf8.h"
 #include "View/MainWindow.h"
 #include "ViewModel/ViewModel.h"
 #include "ViewModel/WindowsClipboard.h"
 #include "GacUI.Windows.h"
+#include "bridge/BrowserProtocol.h"
+#include "WindowsTesting.h"
 #include <wrl/client.h>
 #include <imm.h>
 #include <memory>
@@ -240,6 +246,14 @@ namespace view
 			CHECK_EQ(session->IsUnlocked(), false);
 			Settle();
 			CHECK_EQ(privateFrame(Render(window, 1), true), true);
+			ui.ReleaseFocus();
+			ShowWindow(hwnd, SW_MINIMIZE);
+			CHECK_EQ(IsIconic(hwnd), TRUE);
+			CHECK_EQ(browser::Reopen(0), true);
+			CHECK_EQ(IsIconic(hwnd), FALSE);
+			CHECK_EQ(ui.IsFocused("password"), true);
+			CHECK_EQ(browser::Reopen(0), true);
+			CHECK_EQ(GetActiveWindow(), hwnd);
 			CHECK_EQ(ToUtf8(clipboard->text), "");
 		}
 	};
@@ -259,4 +273,142 @@ TEST(Window_input_and_privacy)
 int main(int argc, char** argv)
 {
 	return RunTest(argc, argv);
+}
+
+namespace fs = std::filesystem;
+
+TEST(Browser_registration)
+{
+	TempDir temp;
+	auto dir = temp / "插件 测试";
+	CHECK_EQ(_wputenv_s(L"GACPASS_HOME", dir.c_str()), 0);
+	PrepareDataDir();
+	auto manifest = dir / "com.unifs.gacpass.json";
+	auto folder = dir / "Chrome";
+	const wchar_t* keys[]{
+		L"Software\\Microsoft\\Edge\\NativeMessagingHosts\\com.unifs.gacpass",
+		L"Software\\Google\\Chrome\\NativeMessagingHosts\\com.unifs.gacpass",
+	};
+	auto absent = [&]
+	{
+		for (auto key : keys)
+		{
+			HKEY handle;
+			CHECK_EQ(RegOpenKeyExW(HKEY_CURRENT_USER, key, 0, KEY_READ, &handle), ERROR_FILE_NOT_FOUND);
+		}
+		CHECK_EQ(fs::exists(manifest), false);
+		CHECK_EQ(fs::exists(folder), false);
+	};
+	absent();
+	browser::RefreshRegistration();
+	absent();
+	auto bytes = [](const fs::path& path)
+	{
+		std::ifstream stream(path, std::ios::binary);
+		CHECK_EQ(stream.good(), true);
+		return std::string(std::istreambuf_iterator<char>(stream), {});
+	};
+	auto check = [&]
+	{
+		for (auto key : keys)
+		{
+			wchar_t value[32768];
+			DWORD size = sizeof(value);
+			CHECK_EQ(RegGetValueW(HKEY_CURRENT_USER, key, nullptr, RRF_RT_REG_SZ, nullptr, value, &size), ERROR_SUCCESS);
+			CHECK_EQ(fs::path(value), manifest);
+		}
+		auto path = ToUtf8(browser::Executable().c_str());
+		for (size_t i = 0; (i = path.find('\\', i)) != path.npos; i += 2) path.insert(i, "\\");
+		CHECK_EQ(bytes(manifest), R"({"name":"com.unifs.gacpass","description":"GacPass","type":"stdio","path":")"
+			+ path + R"(","allowed_origins":["chrome-extension://knldjmfmopnpolahpmmgbagdohdnhkik/"]})");
+		size_t count = 0;
+		for (auto& file : fs::directory_iterator(CHROME_DIR))
+		{
+			CHECK_EQ(bytes(folder / file.path().filename()) == bytes(file.path()), true);
+			++count;
+		}
+		CHECK_EQ(std::distance(fs::directory_iterator(folder), fs::directory_iterator{}), count);
+	};
+	browser::ConnectBrowsers();
+	try
+	{
+		check();
+		std::ofstream(manifest) << R"({"path":"C:\\old\\GacPass.exe"})";
+		std::ofstream(folder / "main.js") << "old";
+		browser::RefreshRegistration();
+		check();
+	}
+	catch (...)
+	{
+		browser::DisconnectBrowsers();
+		throw;
+	}
+	browser::DisconnectBrowsers();
+	absent();
+}
+
+TEST(Browser_identity_permissions)
+{
+	TempDir temp;
+	auto dir = temp / "身份 文件";
+	CHECK_EQ(_wputenv_s(L"GACPASS_HOME", dir.c_str()), 0);
+	auto file = PrepareDataDir() / "browser-0123456789abcdef0123456789abcdef";
+	CHECK_EQ(browser::Request(file, "{}"), R"({"status":"unpaired"})");
+	std::string data(100, 'x');
+	WritePrivateFile(file, data);
+	CheckPrivateAcl(file);
+	CHECK_EQ(ReadBrowserIdentity(file), data);
+	PSECURITY_DESCRIPTOR descriptor;
+	CHECK_EQ(ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:P(A;;FA;;;WD)", SDDL_REVISION_1,
+		&descriptor, nullptr), TRUE);
+	std::unique_ptr<void, decltype(&LocalFree)> release(descriptor, LocalFree);
+	CHECK_EQ(SetFileSecurityW(file.c_str(), DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, descriptor), TRUE);
+	PrepareDataDir();
+	bool refused = false;
+	try { ReadBrowserIdentity(file); }
+	catch (const std::runtime_error& error) { refused = std::string(error.what()) == "Invalid browser identity permissions."; }
+	CHECK_EQ(refused, true);
+}
+
+struct BridgeTestAccess
+{
+	static SocketHandle Listener(BridgeServer& server) { return server.listener; }
+};
+
+TEST(Browser_exclusive_loopback)
+{
+	net::Initialize();
+	struct Listener
+	{
+		SOCKET fd = socket(AF_INET, SOCK_STREAM, 0);
+		bool Bind(uint16_t port)
+		{
+			auto addr = BrowserAddress(port);
+			BOOL reuse = TRUE;
+			CHECK_EQ(setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<char*>(&reuse), sizeof(reuse)), 0);
+			return bind(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0 && listen(fd, 1) == 0;
+		}
+		~Listener() { closesocket(fd); }
+	};
+	TempDir dir;
+	auto session = Ptr(new Session(dir, MonotonicSeconds));
+	Vault::Create(dir, "Fixture-1");
+	Listener busy;
+	CHECK_EQ(busy.Bind(21848), true);
+	CHECK_EQ(Listener().Bind(21849), true);
+	session->Unlock("Fixture-1");
+	sockaddr_in bound{};
+	int length = sizeof(bound);
+	CHECK_EQ(getsockname(BridgeTestAccess::Listener(session->GetBrowser()), reinterpret_cast<sockaddr*>(&bound), &length), 0);
+	CHECK_EQ(ntohl(bound.sin_addr.s_addr), 0x7f000001u);
+	CHECK_EQ(ntohs(bound.sin_port), 21849);
+	CHECK_EQ(Listener().Bind(21849), false);
+	session->Lock();
+	Listener second, third, last;
+	CHECK_EQ(second.Bind(21849), true);
+	CHECK_EQ(third.Bind(21850), true);
+	CHECK_EQ(last.Bind(21851), true);
+	session->Unlock("Fixture-1");
+	CHECK_EQ(session->GetBrowser().GetStatus().listening, false);
+	CHECK_EQ(session->GetBrowser().GetStatus().message, "本机端口 21848–21851 均被占用。请释放一个端口后重新解锁。");
 }

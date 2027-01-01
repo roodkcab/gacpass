@@ -1,11 +1,7 @@
 #include "BridgeServer.h"
 #include "BrowserProtocol.h"
 #include <algorithm>
-#include <cerrno>
-#include <fcntl.h>
 #include <iostream>
-#include <system_error>
-#include <unistd.h>
 
 namespace
 {
@@ -63,19 +59,17 @@ void BridgeServer::Listen()
 	for (auto port : BrowserPorts)
 	{
 		auto address = BrowserAddress(port);
-		int fd = socket(AF_INET, SOCK_STREAM, 0);
-		int on = 1;
-		if (fd >= 0 && fcntl(fd, F_SETFD, FD_CLOEXEC) == 0 && fcntl(fd, F_SETFL, O_NONBLOCK) == 0
-			&& setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on)) == 0
+		auto fd = socket(AF_INET, SOCK_STREAM, 0);
+		if (fd != InvalidSocket && net::PrepareListener(fd, AF_INET, true)
 			&& bind(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0 && listen(fd, MaxConnections) == 0)
 		{
 			listener = fd;
 			status.listening = true;
 			return;
 		}
-		int error = errno;
-		if (fd >= 0) close(fd);
-		if (error != EADDRINUSE) throw std::system_error(error, std::generic_category(), "Browser listener");
+		int error = net::LastError();
+		if (fd != InvalidSocket) net::Close(fd);
+		if (!net::AddressInUse(error, true)) throw ConnectionError("Browser listener: " + net::ErrorText(error));
 	}
 	status.message = "本机端口 21848–21851 均被占用。请释放一个端口后重新解锁。";
 	std::cerr << "The browser extension is unavailable: all browser ports are in use.\n";
@@ -83,7 +77,7 @@ void BridgeServer::Listen()
 
 BridgeServer::~BridgeServer()
 {
-	if (listener >= 0) close(listener);
+	if (listener != InvalidSocket) net::Close(listener);
 }
 
 void BridgeServer::Begin()
@@ -150,11 +144,12 @@ void BridgeServer::Accept(int64_t now)
 {
 	for (int i = 0; i < MaxConnections; i++)
 	{
-		int fd = accept(listener, nullptr, nullptr);
-		if (fd == -1)
+		auto fd = accept(listener, nullptr, nullptr);
+		if (fd == InvalidSocket)
 		{
-			if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
-				std::cerr << "Cannot accept browser connection: " << std::generic_category().message(errno) << "\n";
+			int error = net::LastError();
+			if (!net::AcceptPending(error))
+				std::cerr << "Cannot accept browser connection: " << net::ErrorText(error) << "\n";
 			return;
 		}
 		// 半截握手不能占满所有名额。只替换最早的未认证连接。
@@ -163,7 +158,7 @@ void BridgeServer::Accept(int64_t now)
 			auto old = std::ranges::find(connections, Stage::Opening, &Connection::stage);
 			if (old == connections.end())
 			{
-				close(fd);
+				net::Close(fd);
 				return;
 			}
 			connections.erase(old);

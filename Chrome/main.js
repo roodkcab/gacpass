@@ -22,7 +22,9 @@ const $ = id => document.getElementById(id);
 // 配置文件只保存公开的随机标识，私钥和服务端指纹由桥接程序管理。
 const profile = localStorage.profile ||= crypto.randomUUID().replaceAll('-', '');
 
-const mac = navigator.platform.startsWith('Mac');
+const windows = navigator.platform.startsWith('Win');
+const supportsSummon = windows || navigator.platform.startsWith('Mac');
+if (windows) messages.no_bridge[1] = '请在 GacPass 的“设备”页连接 Edge 和 Chrome。';
 let original;
 let deadline, timeout, poll;
 let resumed = false;
@@ -142,7 +144,7 @@ $('summon').onclick = () => {
 };
 
 function canSummon(status) {
-  return (status === 'locked' || status === 'not_running') && mac;
+  return (status === 'locked' || status === 'not_running') && supportsSummon;
 }
 
 function showState(status) {
@@ -276,7 +278,7 @@ async function showResult(reply) {
 
 async function start() {
   if (deadline) return;
-  if (mac && original === undefined) {
+  if (supportsSummon && original === undefined) {
     try {
       await rememberPage();
     } catch (error) {

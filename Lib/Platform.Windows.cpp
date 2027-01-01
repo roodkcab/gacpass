@@ -1,4 +1,5 @@
 #include "Platform.h"
+#include "vault/Crypto.h"
 #include <windows.h>
 #include <aclapi.h>
 #include <sddl.h>
@@ -13,13 +14,6 @@ namespace
 	[[noreturn]] void Fail(const char* operation, DWORD error = GetLastError())
 	{
 		throw std::system_error(error, std::system_category(), operation);
-	}
-
-	fs::path DataDir()
-	{
-		if (auto custom = _wgetenv(L"GACPASS_HOME"); custom && *custom) return custom;
-		if (auto local = _wgetenv(L"LOCALAPPDATA"); local && *local) return fs::path(local) / L"GacPass";
-		throw std::runtime_error("Cannot determine the local application data directory.");
 	}
 
 	// Use the token user, even when an elevated process creates files owned by Administrators.
@@ -38,6 +32,13 @@ namespace
 		if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1, &descriptor, nullptr)) Fail("Create private ACL");
 		return std::unique_ptr<void, decltype(&LocalFree)>(descriptor, LocalFree);
 	}
+}
+
+fs::path DataDir()
+{
+	if (auto custom = _wgetenv(L"GACPASS_HOME"); custom && *custom) return custom;
+	if (auto local = _wgetenv(L"LOCALAPPDATA"); local && *local) return fs::path(local) / L"GacPass";
+	throw std::runtime_error("Cannot determine the local application data directory.");
 }
 
 fs::path PrepareDataDir()
@@ -62,7 +63,8 @@ fs::path PrepareDataDir()
 		};
 		restrictAccess(dir);
 		for (auto& item : fs::directory_iterator(dir))
-			if (item.is_regular_file() && !item.is_symlink()) restrictAccess(item.path());
+			if (item.is_regular_file() && !item.is_symlink() && !item.path().filename().native().starts_with(L"browser-"))
+				restrictAccess(item.path());
 	}
 	return dir;
 }
@@ -84,4 +86,78 @@ int64_t MonotonicSeconds()
 {
 	// Includes sleep and hibernation: https://learn.microsoft.com/windows/win32/sysinfo/interrupt-time
 	return GetTickCount64() / 1000;
+}
+
+std::string ReadBrowserIdentity(const fs::path& file)
+{
+	auto handle = CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+		FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+	if (handle == INVALID_HANDLE_VALUE)
+	{
+		if (GetLastError() == ERROR_FILE_NOT_FOUND) return {};
+		Fail("Open browser identity");
+	}
+	std::unique_ptr<void, decltype(&CloseHandle)> close(handle, CloseHandle);
+	BY_HANDLE_FILE_INFORMATION info{};
+	if (!GetFileInformationByHandle(handle, &info)) Fail("Inspect browser identity");
+	if ((info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) || info.nNumberOfLinks != 1 ||
+		info.nFileSizeHigh || info.nFileSizeLow <= 64 || info.nFileSizeLow > 65536)
+		throw std::runtime_error("Invalid browser identity file.");
+
+	PSID owner;
+	PACL acl;
+	PSECURITY_DESCRIPTOR security;
+	auto error = GetSecurityInfo(handle, SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+		&owner, nullptr, &acl, nullptr, &security);
+	if (error) Fail("Inspect browser permissions", error);
+	std::unique_ptr<void, decltype(&LocalFree)> release(security, LocalFree);
+	auto expected = PrivateDescriptor();
+	PACL allowed;
+	BOOL present, defaulted;
+	if (!GetSecurityDescriptorDacl(expected.get(), &present, &allowed, &defaulted)) Fail("GetSecurityDescriptorDacl");
+	auto valid = [&]
+	{
+		if (!acl || acl->AceCount != allowed->AceCount) return false;
+		bool trustedOwner = false;
+		for (DWORD i = 0; i < allowed->AceCount; ++i)
+		{
+			void* entry;
+			if (!GetAce(allowed, i, &entry)) return false;
+			auto sid = &static_cast<ACCESS_ALLOWED_ACE*>(entry)->SidStart;
+			if (EqualSid(owner, sid)) trustedOwner = true;
+			bool found = false;
+			for (DWORD j = 0; j < acl->AceCount; ++j)
+			{
+				if (!GetAce(acl, j, &entry)) return false;
+				auto ace = static_cast<ACCESS_ALLOWED_ACE*>(entry);
+				if (ace->Header.AceType == ACCESS_ALLOWED_ACE_TYPE && !(ace->Header.AceFlags & INHERIT_ONLY_ACE)
+					&& ace->Mask == FILE_ALL_ACCESS && EqualSid(sid, &ace->SidStart)) found = true;
+			}
+			if (!found) return false;
+		}
+		return trustedOwner;
+	};
+	if (!valid()) throw std::runtime_error("Invalid browser identity permissions.");
+	std::string data(info.nFileSizeLow, '\0');
+	DWORD count;
+	if (!ReadFile(handle, data.data(), info.nFileSizeLow, &count, nullptr) || count != info.nFileSizeLow)
+		throw std::runtime_error("Cannot read browser identity.");
+	return data;
+}
+
+void WritePrivateFile(const fs::path& file, const std::string& data)
+{
+	auto descriptor = PrivateDescriptor();
+	SECURITY_ATTRIBUTES attributes{ sizeof(attributes), descriptor.get(), FALSE };
+	auto temp = file;
+	temp += "." + NewUuid();
+	auto handle = CreateFileW(temp.c_str(), GENERIC_WRITE, 0, &attributes, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+	if (handle == INVALID_HANDLE_VALUE) Fail("Create private file");
+	DWORD count;
+	bool written = WriteFile(handle, data.data(), static_cast<DWORD>(data.size()), &count, nullptr)
+		&& count == data.size() && FlushFileBuffers(handle);
+	if (CloseHandle(handle) && written && MoveFileExW(temp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return;
+	auto error = GetLastError();
+	fs::remove(temp);
+	Fail("Save private file", error);
 }

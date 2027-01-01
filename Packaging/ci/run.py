@@ -57,8 +57,8 @@ def tests(build, binaries):
             reason = None
             if SYSTEM != "Windows" and (source.stem == "WindowsTests" or name == "Lock_released_after_process_termination"):
                 reason = "requires Win32"
-            elif SYSTEM == "Windows" and (source.stem == "BridgeTests" or name == "Return_to_browser"):
-                reason = "no browser bridge on Windows"
+            elif SYSTEM == "Windows" and source.stem == "BridgeTests":
+                reason = "requires POSIX sockets and process APIs"
             elif SYSTEM != "Darwin" and (source.stem == "SummonTests" or name == "Safari_pairing"):
                 reason = "requires macOS"
             if reason:

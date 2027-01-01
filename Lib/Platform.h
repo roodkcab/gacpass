@@ -1,6 +1,13 @@
 #pragma once
 #include <cstdint>
 #include <filesystem>
+#include <string>
+
+#ifdef _WIN32
+std::filesystem::path DataDir();
+std::string ReadBrowserIdentity(const std::filesystem::path& file);
+void WritePrivateFile(const std::filesystem::path& file, const std::string& data);
+#endif
 
 // 保险库目录：GACPASS_HOME > 平台默认位置。返回前确保目录存在且仅限本用户（Windows 另允许 SYSTEM 和管理员）
 std::filesystem::path PrepareDataDir();

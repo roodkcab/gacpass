@@ -49,7 +49,7 @@ cmake --build --preset windows
 ctest --test-dir out/windows -C Release --output-on-failure
 ```
 
-只需复制 `out/windows/Release/GacPass.exe`。旧的 `Gacpass.sln` 编不出新版。Windows 版支持设备同步，不支持浏览器插件，也不启动浏览器桥接服务。
+只需复制 `out/windows/Release/GacPass.exe`。旧的 `Gacpass.sln` 编不出新版。Windows 版的浏览器桥接和插件文件都内嵌在这个程序里。
 
 ### 数据
 数据目录：Windows 为 `%LOCALAPPDATA%\GacPass`，macOS 为 `~/Library/Application Support/GacPass`，Linux 为 `${XDG_DATA_HOME:-~/.local/share}/GacPass`，可用环境变量 `GACPASS_HOME` 指定。
@@ -93,7 +93,13 @@ macOS 上的程序路径是 `GacPass.app/Contents/MacOS/GacPass`。
 2. 对于 ad-hoc 签名的本地构建，在 Safari → 设置 → 高级打开“显示网页开发者功能”，再在“开发者”中勾选“允许未签名的扩展”。每次退出 Safari 后需要重新勾选。旧版 Safari 如果不支持按文档标识注入脚本或检查输入框可见性，可能无法填充。
 3. 按下方“配对与移除”操作。在登录页按 ⌘Y 或点工具栏图标打开弹窗。把两个窗口并排放好，核对时保持弹窗打开。
 
-**Chrome 系浏览器**
+**Windows 上的 Edge 和 Chrome**
+
+1. 解锁 GacPass，在“设备”页的“浏览器”栏点“连接 Edge 和 Chrome”。这会为当前用户登记两个浏览器。移动或升级程序后，打开一次新位置的 GacPass 即可更新路径和插件文件。
+2. 点“打开插件文件夹”，复制文件夹路径。在 `edge://extensions` 或 `chrome://extensions` 开启开发人员模式，选择“加载解压缩的扩展”，选中这个文件夹。更新后在扩展页重新加载插件。
+3. 按下方步骤配对。要停止使用，先移除已配对的浏览器，在扩展页删除插件，再回到“设备”页点“取消登记”。取消登记同时适用于 Edge 和 Chrome。
+
+**macOS 和 Linux 上的 Chrome 系浏览器**
 
 1. 运行安装脚本，为当前用户注册桥接程序（macOS 支持 Chrome、Edge，Linux 支持 Chrome、Chromium）。移动 GacPass 后要重新运行；加 `--uninstall` 卸载。
    - macOS：`GacPass.app/Contents/Resources/install-native-host.sh`
@@ -106,9 +112,9 @@ macOS 上的程序路径是 `GacPass.app/Contents/MacOS/GacPass`。
 2. 核对两端的 6 位短码。不同就取消。相同则先在插件里点“两边一致”，再切回 GacPass 点“两边一致”。确认前关掉弹窗会取消，确认后关掉不影响配对。重新打开插件查看结果。超时或锁定后请重新开始配对。
 3. 在“设备”页的“浏览器”栏可以移除已配对的浏览器。移除会立即断开连接，之后需要重新配对。
 
-macOS 上，如果 GacPass 已锁定或没运行，在登录页按 Command+Y 或点插件图标会自动打开 GacPass。每次打开弹窗只尝试一次，没看到窗口时可点“打开 GacPass”。请只在 GacPass 窗口里输入主密码。如果在 60 秒内一次解锁成功，焦点会回到浏览器。输错密码、切到别处或自己打开 GacPass 解锁时，焦点不会自动切回。
+Windows 和 macOS 上，如果 GacPass 已锁定或没运行，在登录页按 Ctrl+Y（macOS 为 Command+Y） 或点插件图标会自动打开 GacPass。每次打开弹窗只尝试一次，没看到窗口时可点“打开 GacPass”。请只在 GacPass 窗口里输入主密码。如果在 60 秒内一次解锁成功，焦点会回到浏览器。输错密码、切到别处或自己打开 GacPass 解锁时，焦点不会自动切回。
 
-保持原弹窗打开，解锁后会自动接着填写。一条匹配直接填，多条匹配列出来供选择。点“打开 GacPass”会重新计时。关闭弹窗、刷新、跳转、切换标签页或等待 60 秒仍未解锁，都会停止等待。此时请重新按 Command+Y。Linux 上请先手动打开并解锁 GacPass。
+保持原弹窗打开，解锁后会自动接着填写。一条匹配直接填，多条匹配列出来供选择。点“打开 GacPass”会重新计时。关闭弹窗、刷新、跳转、切换标签页或等待 60 秒仍未解锁，都会停止等待。此时请重新按 Ctrl+Y（macOS 为 Command+Y）。Linux 上请先手动打开并解锁 GacPass。
 
 GacPass 解锁后，在登录页按 Ctrl+Y（macOS 为 Command+Y）或点插件按钮填写。只填写主机名与条目网址相同、或是其子域的网站：条目写 `example.com` 时也用于 `login.example.com`，反过来不行。
 
@@ -121,7 +127,7 @@ GacPass 解锁后，在登录页按 Ctrl+Y（macOS 为 Command+Y）或点插件�
 - **保险库**：数据库用 SQLite3MultipleCiphers 的 `sqlcipher` 方案整文件加密（AES-256 加 HMAC），密钥是随机生成的 256 位数据密钥。主密码经 Argon2id（256 MiB、3 次迭代）派生出的密钥以 AES-256-GCM 包裹数据密钥。不保存主密码，也不保存它的哈希；改主密码只重新包裹数据密钥。
 - **锁定**：锁定时关闭数据库、断开同步，并清掉内存里的密钥和条目。系统字体库、图形库内部的文字副本清不到：macOS 的排版库会留着输入框里最后排版的一段文字，可能是密码，直到被后来排版的文字覆盖或退出程序。
 - **同步**：每台设备有一张 ML-DSA-65 自签证书，私钥存在加密库内。连接只用 TLS 1.3，密钥交换只允许 `X25519MLKEM768`，双向认证并固定对方证书，未配对的设备一律拒绝。6 位短码由双方证书、先承诺后揭示的随机数和本次 TLS 会话算出，用来发现中间人。
-- **浏览器**：网页脚本不连接端口。插件后台通过 native messaging 调用 Safari 原生扩展或 Chrome 桥接程序。GacPass 只在解锁期间监听 `127.0.0.1`，按顺序选用 21848–21851 中的第一个可用端口。全部被占用时，“设备”页会提示。原生客户端逐个尝试，用固定的证书指纹认出主程序。连接沿用同步的 TLS 1.3、混合密钥交换、双向认证和短码算法，使用独立的证书和 ALPN 用途。服务端私钥和已配对的浏览器证书保存在本机加密库内，不参与同步。桥接私钥和服务端指纹保存在数据目录的 `browser-<配置文件标识>` 文件中，权限为 600。Safari 的私钥和指纹以同样的权限保存在扩展自己的沙盒容器内。未配对不能查询条目，取密码时主程序会再次核对主机名。
+- **浏览器**：网页脚本不连接端口。插件后台通过 native messaging 调用 Safari 原生扩展或 Chrome 桥接程序。GacPass 只在解锁期间监听 `127.0.0.1`，按顺序选用 21848–21851 中的第一个可用端口。全部被占用时，“设备”页会提示。原生客户端逐个尝试，用固定的证书指纹认出主程序。连接沿用同步的 TLS 1.3、混合密钥交换、双向认证和短码算法，使用独立的证书和 ALPN 用途。服务端私钥和已配对的浏览器证书保存在本机加密库内，不参与同步。桥接私钥和服务端指纹保存在数据目录的 `browser-<配置文件标识>` 文件中，Windows 限当前用户、SYSTEM 和管理员组访问，其他系统权限为 600。Safari 的私钥和指纹以同样的权限保存在扩展自己的沙盒容器内。未配对不能查询条目，取密码时主程序会再次核对主机名。
 - **不能防范**：已经以你的用户身份运行的恶意程序，以及被攻破的操作系统。
 
 ### 已知限制
@@ -195,7 +201,7 @@ cmake --build --preset windows
 ctest --test-dir out/windows -C Release --output-on-failure
 ```
 
-Copy just `out/windows/Release/GacPass.exe`. The old `Gacpass.sln` cannot build this version. Windows supports device sync. Browser extensions and the browser bridge are unavailable on Windows.
+Copy just `out/windows/Release/GacPass.exe`. The old `Gacpass.sln` cannot build this version. The Windows executable includes the browser bridge and extension files.
 
 ### Data
 Data directory: `%LOCALAPPDATA%\GacPass` on Windows, `~/Library/Application Support/GacPass` on macOS, `${XDG_DATA_HOME:-~/.local/share}/GacPass` on Linux, or `GACPASS_HOME` if set.
@@ -239,7 +245,13 @@ Paired devices sync automatically and reconnect every 10 seconds after a disconn
 2. For an ad-hoc build, turn on “Show features for web developers” under Safari → Settings → Advanced and select “Allow unsigned extensions” under Developer. Repeat the latter after quitting Safari. Older Safari versions without document targeting or input visibility checks may be unable to fill forms.
 3. Follow “Pairing and removal” below. On a login page, press ⌘Y or click the toolbar icon. Place the windows side by side and keep the popup open while comparing codes.
 
-**Chromium browsers**
+**Edge and Chrome on Windows**
+
+1. Unlock GacPass and go to “设备” (Devices) → “浏览器” (Browsers). Click “连接 Edge 和 Chrome” to register both browsers for your Windows account. After moving or upgrading GacPass, open the new executable once to refresh the path and extension files.
+2. Click “打开插件文件夹” (Open extension folder) and copy the folder path. Enable Developer mode at `edge://extensions` or `chrome://extensions`, choose “Load unpacked” and select that folder. Reload the extension there after upgrading.
+3. Follow the pairing instructions below. To disconnect, revoke the paired browsers, remove the extension from each browser and click “取消登记” (Unregister) on the Devices page. This unregisters both browsers.
+
+**Chromium browsers on macOS and Linux**
 
 1. Run the install script to register the bridge program for the current user (Chrome and Edge on macOS, Chrome and Chromium on Linux). Run it again after moving GacPass; use `--uninstall` to remove it.
    - macOS: `GacPass.app/Contents/Resources/install-native-host.sh`
@@ -252,9 +264,9 @@ Paired devices sync automatically and reconnect every 10 seconds after a disconn
 2. Compare the two six-digit codes. Cancel if they differ. If they match, click “两边一致” (Codes match) in the popup first, then in GacPass. Closing the popup before confirming cancels pairing. After confirming, you can close it and reopen it to see the result. If pairing times out or the vault locks, start pairing again.
 3. To revoke a browser, choose “移除” (Remove) under “浏览器” (Browsers) on the Devices page. This disconnects it immediately. It must pair again before it can reconnect.
 
-On macOS, press Command+Y or click the extension on a login page to bring up GacPass if it is locked or closed. The popup tries once each time it opens. Click “打开 GacPass” (Open GacPass) to retry. Enter the master password only in the GacPass window. Unlock on the first try within 60 seconds and focus returns to the browser. If you enter a wrong password, switch away or open GacPass yourself, focus stays where you put it.
+On Windows or macOS, press Ctrl+Y (Command+Y on macOS) or click the extension on a login page to bring up GacPass if it is locked or closed. The popup tries once each time it opens. Click “打开 GacPass” (Open GacPass) to retry. Enter the master password only in the GacPass window. Unlock on the first try within 60 seconds and focus returns to the browser. If you enter a wrong password, switch away or open GacPass yourself, focus stays where you put it.
 
-Keep the popup open. Once you unlock GacPass, it fills a single match automatically or lists multiple matches for you to choose from. Clicking “打开 GacPass” restarts the 60-second wait. If you close the popup, reload, navigate away, switch tabs or leave GacPass locked for 60 seconds, the popup stops waiting. Press Command+Y again to fill. On Linux, open and unlock GacPass manually first.
+Keep the popup open. Once you unlock GacPass, it fills a single match automatically or lists multiple matches for you to choose from. Clicking “打开 GacPass” restarts the 60-second wait. If you close the popup, reload, navigate away, switch tabs or leave GacPass locked for 60 seconds, the popup stops waiting. Press Ctrl+Y (Command+Y on macOS) again to fill. On Linux, open and unlock GacPass manually first.
 
 With GacPass unlocked, press Ctrl+Y (Command+Y on macOS) or click the extension button on a login page. Only sites whose host name equals the website of an entry, or is a subdomain of it, are filled: an entry for `example.com` also works on `login.example.com`, but not the other way round.
 
@@ -267,7 +279,7 @@ With GacPass unlocked, press Ctrl+Y (Command+Y on macOS) or click the extension 
 - **Vault**: the whole database file is encrypted with the `sqlcipher` scheme of SQLite3MultipleCiphers (AES-256 with HMAC), using a random 256-bit data key. The data key is wrapped with AES-256-GCM by a key derived from the master password with Argon2id (256 MiB, 3 iterations). Neither the master password nor a hash of it is stored. Changing the master password only wraps the data key again.
 - **Locking**: closes the database, disconnects syncing and wipes keys and entries from memory. Copies of text inside the font and graphics libraries of the system cannot be wiped: on macOS the layout library keeps the last text laid out in an input box, possibly a password, until later text overwrites it or GacPass quits.
 - **Sync**: each device has a self-signed ML-DSA-65 certificate, whose private key is stored in the encrypted database. Connections use TLS 1.3 only, with `X25519MLKEM768` as the only key exchange, mutual authentication and pinned certificates. Devices that are not paired are refused. The 6-digit code is computed from both certificates, random numbers that are committed before being revealed, and the TLS session, in order to detect a man in the middle.
-- **Browser**: the background script uses native messaging to reach the Safari native extension or the Chrome bridge. Web scripts never connect to the port. Only while unlocked, GacPass listens on `127.0.0.1` on the first available port from 21848 to 21851. Devices shows a warning if all are busy. The native client tries each port and identifies GacPass by its pinned certificate fingerprint. Connections use the same TLS 1.3 hybrid key exchange, mutual authentication and pairing code algorithm as device sync, with separate certificates and ALPN protocols. The server key and paired browser certificates stay in the local encrypted vault and are never synced. The bridge stores its private key and the server fingerprint in `browser-<profile ID>` in the data directory with mode 600. Safari stores its private key and server fingerprint with the same permissions in the extension’s own sandbox container. Only paired browsers can query entries. GacPass checks the host name again before returning a password.
+- **Browser**: the background script uses native messaging to reach the Safari native extension or the Chrome bridge. Web scripts never connect to the port. Only while unlocked, GacPass listens on `127.0.0.1` on the first available port from 21848 to 21851. Devices shows a warning if all are busy. The native client tries each port and identifies GacPass by its pinned certificate fingerprint. Connections use the same TLS 1.3 hybrid key exchange, mutual authentication and pairing code algorithm as device sync, with separate certificates and ALPN protocols. The server key and paired browser certificates stay in the local encrypted vault and are never synced. The bridge stores its private key and the server fingerprint in `browser-<profile ID>` in the data directory. Windows restricts access to the current user, SYSTEM and Administrators. Other platforms use mode 600. Safari stores its private key and server fingerprint with the same permissions in the extension’s own sandbox container. Only paired browsers can query entries. GacPass checks the host name again before returning a password.
 - **Not protected against**: malware already running as your user, or a compromised operating system.
 
 ### Known limitations

@@ -32,7 +32,8 @@ namespace net
 	}
 
 	int LastError() { return WSAGetLastError(); }
-	bool AddressInUse(int error) { return error == WSAEADDRINUSE; }
+	bool AddressInUse(int error, bool exclusive) { return error == WSAEADDRINUSE || (exclusive && error == WSAEACCES); }
+	bool AcceptPending(int error) { return error == WSAEWOULDBLOCK || error == WSAEINTR; }
 	bool ConnectPending(int error) { return error == WSAEWOULDBLOCK; }
 	void Close(SocketHandle fd)
 	{
@@ -66,7 +67,8 @@ namespace net
 #else
 	void Initialize() { signal(SIGPIPE, SIG_IGN); }
 	int LastError() { return errno; }
-	bool AddressInUse(int error) { return error == EADDRINUSE; }
+	bool AddressInUse(int error, bool exclusive) { return error == EADDRINUSE; }
+	bool AcceptPending(int error) { return error == EAGAIN || error == EWOULDBLOCK || error == EINTR; }
 	bool ConnectPending(int error) { return error == EINPROGRESS; }
 	void Close(SocketHandle fd) { close(fd); }
 	std::string ErrorText(int error) { return strerror(error); }
@@ -77,11 +79,13 @@ namespace net
 	}
 #endif
 
-	bool PrepareListener(SocketHandle fd, int family)
+	bool PrepareListener(SocketHandle fd, int family, bool exclusive)
 	{
 		// SO_REUSEADDR on Windows would allow another listener to take the same port.
-#ifndef _WIN32
 		int on = 1;
+#ifdef _WIN32
+		if (exclusive && setsockopt(fd, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&on), sizeof(on)) != 0) return false;
+#else
 		if (setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on)) != 0) return false;
 #endif
 		int off = 0;

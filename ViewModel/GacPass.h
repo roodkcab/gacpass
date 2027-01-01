@@ -1,8 +1,6 @@
 #pragma once
 #include "GacUI.h"
-#ifndef _WIN32
 #include "bridge/BrowserStatus.h"
-#endif
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -151,13 +149,11 @@ namespace gacpass
 		virtual vl::WString GetPairingCode() = 0;
 		virtual vl::WString GetMessage() = 0;
 
-#ifndef _WIN32
 		virtual const BrowserStatus& GetBrowserStatus() = 0;
 		virtual void PairBrowser() = 0;
 		virtual void ConfirmBrowser() = 0;
 		virtual void CancelBrowser() = 0;
 		virtual void RemoveBrowser(const std::string& id) = 0;
-#endif
 	};
 
 	// 条目的一次修改，只写改了什么，不含任何内容

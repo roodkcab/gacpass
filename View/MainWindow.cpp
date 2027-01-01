@@ -3,7 +3,7 @@
 #ifdef _WIN32
 #include "ViewModel/ClipboardGuard.h"
 #endif
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(_WIN32)
 #include "Platform.h"
 #endif
 
@@ -88,7 +88,7 @@ MainWindow::MainWindow(Ptr<gacpass::IViewModel> viewModel, const std::filesystem
 	, edit(ui, toast, codeBook)
 	, devices(ui, codeBook)
 	, settings(ui, codeBook)
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(_WIN32)
 	, browserReturn(*login.Obj(), MonotonicSeconds)
 #endif
 {
@@ -185,7 +185,7 @@ MainWindow::MainWindow(Ptr<gacpass::IViewModel> viewModel, const std::filesystem
 		GetGraphicsHost()->RenderImmediately();
 	});
 
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(_WIN32)
 	reopenObserver = OnReopen(GetNativeWindow(), browserReturn, [this]
 	{
 		if (phase != Phase::Locked || login->GetLoggedIn() || lockPage.IsRegistering()) return false;
@@ -254,7 +254,7 @@ void MainWindow::Submit(const WString& password, const WString& confirm)
 
 void MainWindow::SubmitFailed(const WString& message)
 {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(_WIN32)
 	browserReturn.Cancel();
 #endif
 	phase = Phase::Locked;
@@ -265,7 +265,7 @@ void MainWindow::SubmitFailed(const WString& message)
 
 void MainWindow::Lock()
 {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(_WIN32)
 	browserReturn.Cancel();
 #endif
 	phase = Phase::Locked;

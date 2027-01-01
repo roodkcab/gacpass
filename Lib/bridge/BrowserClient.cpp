@@ -3,10 +3,14 @@
 #include "Platform.h"
 #include "Sync/PairExchange.h"
 #include <cerrno>
+#include <chrono>
+#include <thread>
+#ifndef _WIN32
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <system_error>
 #include <unistd.h>
+#endif
 
 namespace
 {
@@ -16,13 +20,20 @@ namespace
 		std::string pin;
 	};
 
+#ifndef _WIN32
 	[[noreturn]] void Fail(const char* action)
 	{
 		throw std::system_error(errno, std::generic_category(), action);
 	}
 
+#endif
+
 	Client Load(const std::filesystem::path& file)
 	{
+#ifdef _WIN32
+		auto data = ReadBrowserIdentity(file);
+		if (data.empty()) return {};
+#else
 		int fd = open(file.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
 		if (fd < 0)
 		{
@@ -37,6 +48,7 @@ namespace
 		auto count = read(fd, data.data(), data.size());
 		close(fd);
 		if (!valid || count != info.st_size) throw std::runtime_error("Invalid browser identity file or permissions.");
+#endif
 		size_t position = 0;
 		auto readPart = [&]()
 		{
@@ -57,6 +69,9 @@ namespace
 	{
 		auto part = [](const std::string& data) { return std::to_string(data.size()) + "\n" + data; };
 		auto data = part(identity.key) + part(identity.certificate) + pin;
+#ifdef _WIN32
+		WritePrivateFile(file, data);
+#else
 		auto temp = file.string() + ".XXXXXX";
 		int fd = mkstemp(temp.data());
 		if (fd == -1) Fail("Cannot create browser identity");
@@ -65,6 +80,7 @@ namespace
 		int error = errno;
 		unlink(temp.c_str());
 		throw std::system_error(error, std::generic_category(), "Cannot save browser identity");
+#endif
 	}
 
 	// TLS 1.3 客户端握手完成时，服务端可能尚未验证客户端证书。收到 Ready 后才发业务数据。
@@ -90,7 +106,7 @@ namespace
 							break;
 						}
 					}
-					usleep(5000);
+					std::this_thread::sleep_for(std::chrono::milliseconds(5));
 				} while (MonotonicSeconds() < deadline);
 			}
 			// 端口可能空闲、被其他程序占用，或属于不同保险库。逐个尝试，耗尽后由调用方提示。
@@ -125,7 +141,7 @@ std::string browser::Request(const std::filesystem::path& file, const std::strin
 				return message->body;
 			}
 		}
-		usleep(5000);
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));
 	}
 	throw ConnectionError("Browser request timed out.");
 }
@@ -167,7 +183,7 @@ bool browser::Pair(const std::filesystem::path& file, const Decide& decide)
 				}
 			}
 		}
-		usleep(10000);
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
 	}
 	return false;
 }

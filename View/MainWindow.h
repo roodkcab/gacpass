@@ -5,7 +5,7 @@
 #include "SettingsPage.h"
 #include "Sidebar.h"
 #include "VaultPage.h"
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(_WIN32)
 #include "Summon.h"
 #endif
 
@@ -69,7 +69,7 @@ namespace view
 		bool leaving = false;		// 锁定后主界面还没有完全淡出
 		bool covered = false;		// 最小化期间盖住全部内容
 		std::shared_ptr<void> minimizeObserver;
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(_WIN32)
 		BrowserReturn browserReturn;
 		std::shared_ptr<void> reopenObserver;
 #endif
