@@ -108,6 +108,9 @@ TEST(Localized_messages)
 			auto value = ToUtf8(T(id, L"1", L"2"));
 			CHECK_EQ(value.empty(), false);
 			CHECK_EQ(value.find_first_of("{}") == std::string::npos, true);
+			if (language == Language::Arabic && id != Id::App && id != Id::Example && id != Id::AddressExample &&
+				id != Id::FirstDay && id != Id::MonthDay && id != Id::YearMonth && id != Id::Separator)
+				CHECK_EQ(view::TextStyle{}.RightToLeft(T(id)), true);
 			if (!zh && language != Language::Japanese)
 				for (auto c : std::wstring(T(id).Buffer())) CHECK_EQ(c >= 0x3400 && c <= 0x9fff, false);
 		}
@@ -157,7 +160,7 @@ TEST(Arabic_text_direction)
 	CHECK_EQ(ToUtf8(T(Id::AddressExample)), "192.0.2.10:21847");
 	CHECK_EQ(ToUtf8(T(Id::BrowserCompare)), "قارن الرمزين القصيرين. إذا تطابقا، فانقر أولًا على «متطابقان» في الإضافة.");
 	CHECK_EQ(ToUtf8(T(Id::Requirement)), "استخدم حرفًا صغيرًا وحرفًا كبيرًا ورقمًا على الأقل. إذا نسيت كلمة المرور الرئيسية، فلن تتمكن من استعادة بياناتك.");
-	CHECK_EQ(ToUtf8(T(Id::SyncHint)), "لا تتم المزامنة إلا بعد فتح قفل الجهازين معًا. يحتفظ الجهاز بكلمات المرور الموجودة عليه حتى بعد إزالته.");
+	CHECK_EQ(ToUtf8(T(Id::SyncHint)), "تتطلب المزامنة أن يكون قفل الجهازين مفتوحًا. يحتفظ الجهاز بكلمات المرور الموجودة عليه حتى بعد إزالته.");
 	CHECK_EQ(SaveLanguage(dir, Language::German), true);
 	CHECK_EQ(ToUtf8(T(Id::Match)), "Identisch");
 	CHECK_EQ(label.RightToLeft(T(Id::Settings)), false);

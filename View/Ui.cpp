@@ -161,6 +161,21 @@ void Field::Place(const Rect& visible, const Rect& bounds)
 	container->SetExpectedBounds(ToGac(visible));
 	// 文字行高由字体决定，在框内垂直居中
 	double height = std::ceil(size * 1.3), rise = 0;
+#if !defined(_WIN32) && !defined(__APPLE__)
+	// Pango can otherwise choose a tall calligraphic face outside the one-line clip.
+	if (font == Font::Regular && !box->GetPasswordChar())
+	{
+		bool arabic = TextStyle{ font, size }.RightToLeft(box->GetText());
+		auto family = arabic ? L"Geist,DejaVu Sans,Noto Sans Arabic" : L"Geist";
+		auto properties = box->GetFont();
+		if (properties.fontFamily != family)
+		{
+			properties.fontFamily = family;
+			box->SetFont(properties);
+		}
+		if (arabic) height = std::ceil(size * 1.6);
+	}
+#endif
 	// 有中文时文本框会把整行放低，这里抵消掉，和画布上的文字对齐
 	if (!box->GetPasswordChar() && std::ranges::any_of(std::wstring_view(box->GetText().Buffer()), [](wchar_t c) { return c >= 0x2E80; }))
 	{
