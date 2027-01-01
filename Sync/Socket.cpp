@@ -1,6 +1,7 @@
 #include "Socket.h"
 #ifdef _WIN32
 #include <iphlpapi.h>
+#include <mstcpip.h>
 #else
 #include <cerrno>
 #include <csignal>
@@ -32,7 +33,8 @@ namespace net
 	}
 
 	int LastError() { return WSAGetLastError(); }
-	bool AddressInUse(int error) { return error == WSAEADDRINUSE; }
+	bool AddressInUse(int error, bool exclusive) { return error == WSAEADDRINUSE || (exclusive && error == WSAEACCES); }
+	bool AcceptPending(int error) { return error == WSAEWOULDBLOCK || error == WSAEINTR; }
 	bool ConnectPending(int error) { return error == WSAEWOULDBLOCK; }
 	void Close(SocketHandle fd)
 	{
@@ -63,10 +65,20 @@ namespace net
 		WSASetLastError(GetLastError());
 		return false;
 	}
+
+	void DisableSynRetransmissions(SocketHandle fd)
+	{
+		// Windows retries even refused loopback connections. Keep the defaults if unsupported.
+		TCP_INITIAL_RTO_PARAMETERS options{ TCP_INITIAL_RTO_UNSPECIFIED_RTT, TCP_INITIAL_RTO_NO_SYN_RETRANSMISSIONS };
+		DWORD bytes;
+		WSAIoctl(fd, SIO_TCP_INITIAL_RTO, &options, sizeof(options), nullptr, 0, &bytes, nullptr, nullptr);
+	}
 #else
 	void Initialize() { signal(SIGPIPE, SIG_IGN); }
+	void DisableSynRetransmissions(SocketHandle) {}
 	int LastError() { return errno; }
-	bool AddressInUse(int error) { return error == EADDRINUSE; }
+	bool AddressInUse(int error, bool exclusive) { return error == EADDRINUSE; }
+	bool AcceptPending(int error) { return error == EAGAIN || error == EWOULDBLOCK || error == EINTR; }
 	bool ConnectPending(int error) { return error == EINPROGRESS; }
 	void Close(SocketHandle fd) { close(fd); }
 	std::string ErrorText(int error) { return strerror(error); }
@@ -77,11 +89,13 @@ namespace net
 	}
 #endif
 
-	bool PrepareListener(SocketHandle fd, int family)
+	bool PrepareListener(SocketHandle fd, int family, bool exclusive)
 	{
 		// SO_REUSEADDR on Windows would allow another listener to take the same port.
-#ifndef _WIN32
 		int on = 1;
+#ifdef _WIN32
+		if (exclusive && setsockopt(fd, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&on), sizeof(on)) != 0) return false;
+#else
 		if (setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on)) != 0) return false;
 #endif
 		int off = 0;

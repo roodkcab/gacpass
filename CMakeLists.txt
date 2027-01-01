@@ -167,6 +167,7 @@ endif()
 
 # 两端共用的原生客户端与传输层，不链接数据库或界面
 add_library(GacPassTransport STATIC
+    Lib/bridge/BrowserClient.cpp
     Lib/vault/Crypto.cpp
     Sync/Socket.cpp
     Sync/Channel.cpp
@@ -177,6 +178,8 @@ target_link_libraries(GacPassTransport PUBLIC OpenSSL::SSL OpenSSL::Crypto)
 
 # ---------------------------------------------------------------- 保险库与工具，不依赖界面
 add_library(GacPassCore STATIC
+    Lib/bridge/BridgeServer.cpp
+    Lib/bridge/HostMatch.cpp
     Lib/PasswordGenerator.cpp
     Lib/Totp.cpp
     Lib/Utf8.cpp
@@ -195,6 +198,7 @@ target_link_libraries(GacPassCore PUBLIC GacUI GacPassTransport PRIVATE sqlite3m
 add_library(GacPassUI STATIC
     Lib/Strings.cpp
     View/Messages.cpp
+    ViewModel/BrowserRequest.cpp
     ViewModel/ClipboardGuard.cpp
     ViewModel/Code.cpp
     ViewModel/CodeBookViewModel.cpp
@@ -216,9 +220,7 @@ if(WIN32)
     target_link_libraries(GacPassTransport PUBLIC iphlpapi)
     target_sources(GacPassCore INTERFACE ${CMAKE_SOURCE_DIR}/Lib/SecureDelete.cpp)
 else()
-    target_sources(GacPassTransport PRIVATE Lib/Platform.cpp Lib/bridge/BrowserClient.cpp)
-    target_sources(GacPassCore PRIVATE Lib/bridge/BridgeServer.cpp Lib/bridge/HostMatch.cpp)
-    target_sources(GacPassUI PRIVATE ViewModel/BrowserRequest.cpp)
+    target_sources(GacPassTransport PRIVATE Lib/Platform.cpp)
 endif()
 
 set(VIEW_SOURCES
@@ -243,10 +245,23 @@ set(VIEW_SOURCES
     View/VaultPage.cpp
 )
 if(WIN32)
-    add_library(GacPassViews STATIC ${VIEW_SOURCES} View/CanvasDirect2D.cpp View/Windows.cpp)
+    add_library(GacPassViews STATIC ${VIEW_SOURCES} View/CanvasDirect2D.cpp View/Windows.cpp
+        Bridge/Registration.Windows.cpp View/Summon.Windows.cpp)
     target_link_libraries(GacPassViews PUBLIC GacPassUI GacPlatform)
+    file(GLOB translations CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}/Chrome"
+        "${CMAKE_SOURCE_DIR}/Chrome/_locales/*/messages.json")
+    set(locale_id 214)
+    set(locale_resources "")
+    set(locale_files "")
+    foreach(path IN LISTS translations)
+        string(APPEND locale_resources "${locale_id} RCDATA \"../Chrome/${path}\"\n")
+        string(APPEND locale_files "L\"${path}\",\n")
+        math(EXPR locale_id "${locale_id} + 1")
+    endforeach()
+    file(CONFIGURE OUTPUT BrowserLocales.inc CONTENT "@locale_files@" @ONLY)
+    target_include_directories(GacPassViews PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
     configure_file(Packaging/Windows.rc.in Windows.rc @ONLY)
-    add_executable(GacPass WIN32 Main.cpp Cli.cpp ${CMAKE_CURRENT_BINARY_DIR}/Windows.rc)
+    add_executable(GacPass WIN32 Main.cpp Cli.cpp Bridge/Main.cpp ${CMAKE_CURRENT_BINARY_DIR}/Windows.rc)
     target_include_directories(GacPass PRIVATE Packaging)
     target_link_libraries(GacPass PRIVATE GacPassViews)
     set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT GacPass)
@@ -318,9 +333,7 @@ function(gacpass_add_tests target source)
     if(NOT APPLE)
         list(REMOVE_ITEM lines "TEST(Safari_pairing)")
     endif()
-    if(WIN32)
-        list(REMOVE_ITEM lines "TEST(Return_to_browser)")
-    else()
+    if(NOT WIN32)
         list(REMOVE_ITEM lines "TEST(Lock_released_after_process_termination)")
     endif()
     foreach(line IN LISTS lines)
@@ -376,6 +389,7 @@ if(WIN32)
     gacpass_add_tests(WindowsTests tests/WindowsTests.cpp)
     target_sources(WindowsTests PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/Windows.rc)
     target_include_directories(WindowsTests PRIVATE Packaging)
+    target_compile_definitions(WindowsTests PRIVATE CHROME_DIR="${CMAKE_SOURCE_DIR}/Chrome")
     target_link_libraries(WindowsTests PRIVATE GacPassViews)
     return()
 endif()

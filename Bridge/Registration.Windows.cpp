@@ -1,0 +1,121 @@
+#include "BrowserWindows.h"
+#include "Platform.h"
+#include "Utf8.h"
+#include <windows.h>
+#include <shellapi.h>
+#include <fstream>
+#include <system_error>
+
+namespace fs = std::filesystem;
+
+namespace
+{
+	constexpr const wchar_t* Hosts[] = {
+		L"Software\\Microsoft\\Edge\\NativeMessagingHosts\\com.unifs.gacpass",
+		L"Software\\Google\\Chrome\\NativeMessagingHosts\\com.unifs.gacpass",
+	};
+	constexpr const wchar_t* Files[] = {
+		L"manifest.json", L"background.js", L"bridge.js", L"main.js", L"main.html",
+		L"icon-16.png", L"icon-32.png", L"icon-48.png", L"icon-128.png",
+		L"toolbar-16.png", L"toolbar-24.png", L"toolbar-32.png", L"toolbar-48.png",
+	};
+
+	fs::path Manifest() { return DataDir() / L"com.unifs.gacpass.json"; }
+	fs::path Folder() { return DataDir() / L"Chrome"; }
+
+	bool Owns(const wchar_t* key)
+	{
+		std::wstring value(32768, L'\0');
+		DWORD bytes = static_cast<DWORD>(value.size() * sizeof(wchar_t));
+		auto result = RegGetValueW(HKEY_CURRENT_USER, key, nullptr, RRF_RT_REG_SZ, nullptr, value.data(), &bytes);
+		if (result == ERROR_FILE_NOT_FOUND || result == ERROR_PATH_NOT_FOUND) return false;
+		if (result) throw std::system_error(result, std::system_category(), "Read browser registration");
+		return Manifest() == value.c_str();
+	}
+
+	void Update(const fs::path& path, const std::string& data)
+	{
+		std::ifstream old(path, std::ios::binary);
+		if (old && std::string(std::istreambuf_iterator<char>(old), {}) == data) return;
+		old.close();
+		WritePrivateFile(path, data);
+	}
+
+	void Install()
+	{
+		fs::create_directories(Folder());
+		for (int i = 0; i < std::size(Files); ++i)
+		{
+			auto resource = FindResourceW(nullptr, MAKEINTRESOURCEW(201 + i), RT_RCDATA);
+			auto data = resource ? LockResource(LoadResource(nullptr, resource)) : nullptr;
+			if (!data) throw std::runtime_error("Missing extension resource.");
+			Update(Folder() / Files[i], { static_cast<const char*>(data), SizeofResource(nullptr, resource) });
+		}
+		std::string path;
+		for (char c : ToUtf8(browser::Executable().c_str()))
+		{
+			if (c == '\\') path += '\\';
+			path += c;
+		}
+		Update(Manifest(), R"({"name":"com.unifs.gacpass","description":"GacPass","type":"stdio","path":")"
+			+ path + R"(","allowed_origins":[")" + ToUtf8(browser::ExtensionOrigin) + R"("]})");
+	}
+}
+
+fs::path browser::Executable()
+{
+	std::wstring path(32768, L'\0');
+	auto length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+	if (!length || length == path.size()) throw std::runtime_error("Cannot locate GacPass.");
+	path.resize(length);
+	return path;
+}
+
+bool browser::Registered()
+{
+	return Owns(Hosts[0]) || Owns(Hosts[1]);
+}
+
+void browser::RefreshRegistration()
+{
+	if (Registered()) Install();
+}
+
+void browser::ConnectBrowsers()
+{
+	Install();
+	auto manifest = Manifest().wstring();
+	try
+	{
+		for (auto key : Hosts)
+		{
+			auto error = RegSetKeyValueW(HKEY_CURRENT_USER, key, nullptr, REG_SZ, manifest.c_str(),
+				static_cast<DWORD>((manifest.size() + 1) * sizeof(wchar_t)));
+			if (error) throw std::system_error(error, std::system_category(), "Register browser");
+		}
+	}
+	catch (...)
+	{
+		DisconnectBrowsers();
+		throw;
+	}
+}
+
+void browser::DisconnectBrowsers()
+{
+	for (auto key : Hosts)
+	{
+		if (!Owns(key)) continue;
+		auto error = RegDeleteKeyW(HKEY_CURRENT_USER, key);
+		if (error) throw std::system_error(error, std::system_category(), "Unregister browser");
+	}
+	fs::remove(Manifest());
+	for (auto file : Files) fs::remove(Folder() / file);
+	if (fs::exists(Folder()) && fs::is_empty(Folder())) fs::remove(Folder());
+}
+
+void browser::OpenFolder()
+{
+	if (reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", Folder().c_str(), nullptr, nullptr, SW_SHOWNORMAL)) <= 32)
+		throw std::runtime_error("Cannot open extension folder.");
+}

@@ -15,6 +15,7 @@
   "pair_failed_body": {"message": "请打开并解锁 GacPass，在“设备”页重新点“配对浏览器”。"},
   "paired_title": {"message": "配对完成"},
   "paired_body": {"message": "现在可以填写登录信息。"},
+  "windows_bridge_body": {"message": "请在 GacPass 的“设备”页连接 Edge 和 Chrome。"},
   "no_bridge_title": {"message": "无法启动桥接程序"},
   "no_bridge_body": {"message": "请运行 GacPass 自带的 install-native-host.sh。"},
   "not_found_title": {"message": "页面已变化"},

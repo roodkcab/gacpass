@@ -7,7 +7,7 @@ foreach(platform default mac)
         message(FATAL_ERROR "Unexpected ${platform} shortcut: ${shortcut}")
     endif()
 endforeach()
-set(keys description note summon pair cancel confirm continue filled code code_copied join open_failed)
+set(keys windows_bridge_body description note summon pair cancel confirm continue filled code code_copied join open_failed)
 foreach(state locked not_running unpaired connecting compare waiting pair_failed paired no_bridge not_found
               relocked changed timeout no_field unsupported_page no_match error unlock)
     list(APPEND keys ${state}_title ${state}_body)

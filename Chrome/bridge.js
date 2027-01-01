@@ -1,4 +1,15 @@
 function openGacPass() {
+  // Edge requires an object for sendNativeMessage. Keep the existing string on the wire.
+  if (navigator.platform.startsWith('Win')) {
+    return new Promise(resolve => {
+      const bridge = openBridge('summon');
+      bridge.onMessage.addListener(resolve);
+      bridge.onDisconnect.addListener(() => {
+        if (chrome.runtime.lastError) console.error(chrome.runtime.lastError.message);
+        resolve({status: 'error'});
+      });
+    });
+  }
   return chrome.runtime.sendNativeMessage('com.unifs.gacpass', 'summon');
 }
 

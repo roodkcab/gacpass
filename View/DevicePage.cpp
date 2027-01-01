@@ -1,4 +1,8 @@
 #include "DevicePage.h"
+#ifdef _WIN32
+#include "Bridge/BrowserWindows.h"
+#include <iostream>
+#endif
 #include "Messages.h"
 #include "Utf8.h"
 #include <algorithm>
@@ -21,12 +25,19 @@ DevicePage::DevicePage(Ui& _ui, Ptr<gacpass::ICodeBookViewModel> _viewModel)
 void DevicePage::Load()
 {
 	sync = viewModel->CreateSyncViewModel();
+#ifdef _WIN32
+	BrowserAction(nullptr);
+#endif
 	sync->Changed.Add([this] { ui.Invalidate(); });
 }
 
 void DevicePage::Clear()
 {
 	sync = nullptr;
+#ifdef _WIN32
+	connected = false;
+	registrationError = false;
+#endif
 	removingBrowser.clear();
 	removing = nullptr;
 	shown = false;
@@ -183,14 +194,27 @@ double DevicePage::BuildDevices(double x, double y, double width)
 		y += 21;
 		y += ui.TextBlock(addresses, x, y, width, 21, { Font::Mono, 13, p.ink });
 	}
-#ifdef _WIN32
-	return y;
-#else
 	return BuildBrowsers(x, y + 22, width);
-#endif
 }
 
-#ifndef _WIN32
+#ifdef _WIN32
+void DevicePage::BrowserAction(void (*action)())
+{
+	try
+	{
+		if (action) action();
+		connected = browser::Registered();
+		registrationError = false;
+	}
+	catch (const std::exception& error)
+	{
+		std::cerr << "Browser registration: " << error.what() << "\n";
+		registrationError = true;
+	}
+	ui.Invalidate();
+}
+#endif
+
 double DevicePage::BuildBrowsers(double x, double y, double width)
 {
 	auto& p = *ui.palette;
@@ -209,6 +233,21 @@ double DevicePage::BuildBrowsers(double x, double y, double width)
 		}, true);
 	}
 	y += 52;
+#ifdef _WIN32
+	double connectWidth = ui.Button("browser.connect", x, y, T(connected ? Id::Unregister : Id::ConnectBrowsers), false, [this]
+	{
+		BrowserAction(connected ? browser::DisconnectBrowsers : browser::ConnectBrowsers);
+	});
+	if (connected)
+	{
+		if (width < 270 || connectWidth + 42 + ui.canvas.Measure(T(Id::OpenFolder), { Font::Medium, 14 }) > width) y += 52;
+		ui.Button("browser.folder", x + width, y, T(Id::OpenFolder), false, [this] { BrowserAction(browser::OpenFolder); }, true);
+	}
+	y += 52;
+	y += ui.TextBlock(T(Id::InstallExtension), x, y, width, 21, { Font::Regular, 14, p.sub }) + 8;
+	if (registrationError)
+		y += ui.TextBlock(T(Id::RegistrationError), x, y, width, 21, { Font::Regular, 14, p.warn }) + 8;
+#endif
 	if (status.message)
 	{
 		y += ui.TextBlock(T(*status.message), x, y, width, 21, { Font::Regular, 14, status.listening ? p.sub : p.warn }) + 8;
@@ -252,7 +291,6 @@ double DevicePage::BuildBrowsers(double x, double y, double width)
 	return y;
 }
 
-#endif
 
 double DevicePage::BuildPairing(double x, double y, double width)
 {

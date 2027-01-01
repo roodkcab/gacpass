@@ -39,9 +39,7 @@ std::string Fingerprint(std::string_view certificate);
 enum class Purpose
 {
 	Sync, Pair,
-#ifndef _WIN32
 	Browser, BrowserPair,
-#endif
 };
 
 class Channel;

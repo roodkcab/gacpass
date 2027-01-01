@@ -1,7 +1,5 @@
 #include "Test.h"
-#ifndef _WIN32
 #include "View/Summon.h"
-#endif
 #include "Utf8.h"
 #include "ViewModel/CodeBookViewModel.h"
 #include "ViewModel/Code.h"
@@ -92,7 +90,6 @@ TEST(Register_and_login)
 	CHECK_EQ(ToUtf8(app.login->GetPassword()), "");
 }
 
-#ifndef _WIN32
 TEST(Return_to_browser)
 {
 	App app;
@@ -126,7 +123,6 @@ TEST(Return_to_browser)
 	unlock();
 	CHECK_EQ(returns, 1);
 }
-#endif
 
 TEST(Add_edit_remove_search)
 {

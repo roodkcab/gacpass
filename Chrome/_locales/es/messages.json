@@ -15,6 +15,7 @@
   "pair_failed_body": {"message": "Abra y desbloquee GacPass. En «Dispositivos», pulse «Vincular» de nuevo."},
   "paired_title": {"message": "Vinculación completa"},
   "paired_body": {"message": "Ya puede rellenar sus datos de acceso."},
+  "windows_bridge_body": {"message": "Conecte Edge y Chrome en «Dispositivos» en GacPass."},
   "no_bridge_title": {"message": "No se puede iniciar el puente"},
   "no_bridge_body": {"message": "Ejecute el archivo install-native-host.sh incluido con GacPass."},
   "not_found_title": {"message": "La página ha cambiado"},

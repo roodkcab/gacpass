@@ -10,11 +10,12 @@
   "compare_title": {"message": "Stimmen die beiden Codes überein?"},
   "compare_body": {"message": "Vergleichen Sie den Code mit dem Kurzcode unter „Geräte“ in GacPass."},
   "waiting_title": {"message": "Warten auf Bestätigung in GacPass"},
-  "waiting_body": {"message": "Sie können dieses Fenster schließen. Vergleichen Sie die Codes in GacPass und klicken Sie nur bei Übereinstimmung auf „Gleich“."},
+  "waiting_body": {"message": "Sie können dieses Fenster schließen. Vergleichen Sie die Codes in GacPass und klicken Sie nur bei Übereinstimmung auf „Identisch“."},
   "pair_failed_title": {"message": "Kopplung nicht abgeschlossen"},
   "pair_failed_body": {"message": "Öffnen und entsperren Sie GacPass. Klicken Sie unter „Geräte“ erneut auf „Koppeln“."},
   "paired_title": {"message": "Kopplung abgeschlossen"},
   "paired_body": {"message": "Sie können jetzt Ihre Anmeldedaten einfügen."},
+  "windows_bridge_body": {"message": "Verbinden Sie Edge und Chrome in GacPass unter „Geräte“."},
   "no_bridge_title": {"message": "Brücke konnte nicht gestartet werden"},
   "no_bridge_body": {"message": "Führen Sie das mitgelieferte Skript install-native-host.sh aus."},
   "not_found_title": {"message": "Seite geändert"},
@@ -44,7 +45,7 @@
   "summon": {"message": "GacPass öffnen"},
   "pair": {"message": "Koppeln"},
   "cancel": {"message": "Nein, abbrechen"},
-  "confirm": {"message": "Gleich"},
+  "confirm": {"message": "Identisch"},
   "continue": {"message": "Weiter ausfüllen"},
   "filled": {"message": "Ausgefüllt"}
 }

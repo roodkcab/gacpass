@@ -1,5 +1,5 @@
 #pragma once
-#include <netinet/in.h>
+#include "Sync/Socket.h"
 #include <cstdint>
 
 constexpr uint16_t BrowserPorts[] = { 21848, 21849, 21850, 21851 };

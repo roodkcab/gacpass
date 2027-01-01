@@ -7,13 +7,14 @@ for (const id of ['note', 'summon', 'pair', 'cancel', 'confirm', 'continue']) {
 }
 
 function stateText(status) {
-  return [message(status + '_title'), message(status + '_body')];
+  return [message(status + '_title'), message(windows && status === "no_bridge" ? "windows_bridge_body" : status + "_body")];
 }
 
 // 配置文件只保存公开的随机标识，私钥和服务端指纹由桥接程序管理。
 const profile = localStorage.profile ||= crypto.randomUUID().replaceAll('-', '');
 
-const mac = navigator.platform.startsWith('Mac');
+const windows = navigator.platform.startsWith('Win');
+const supportsSummon = windows || navigator.platform.startsWith('Mac');
 let original;
 let deadline, timeout, poll;
 let resumed = false;
@@ -133,7 +134,7 @@ $('summon').onclick = () => {
 };
 
 function canSummon(status) {
-  return (status === 'locked' || status === 'not_running') && mac;
+  return (status === 'locked' || status === 'not_running') && supportsSummon;
 }
 
 function showState(status) {
@@ -267,7 +268,7 @@ async function showResult(reply) {
 
 async function start() {
   if (deadline) return;
-  if (mac && original === undefined) {
+  if (supportsSummon && original === undefined) {
     try {
       await rememberPage();
     } catch (error) {

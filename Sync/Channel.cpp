@@ -18,10 +18,8 @@ namespace
 		{
 		case Purpose::Sync: return "\x0egacpass-sync/1";
 		case Purpose::Pair: return "\x0egacpass-pair/1";
-#ifndef _WIN32
 		case Purpose::Browser: return "\x11gacpass-browser/1";
 		case Purpose::BrowserPair: return "\x16gacpass-browser-pair/1";
-#endif
 		}
 		throw ProtocolError("Unknown protocol.");
 	}
@@ -113,7 +111,7 @@ TlsContext::TlsContext(const Identity& identity, Policy _policy)
 {
 	try
 	{
-		// Covers both sync and the Unix browser transport before they open sockets.
+		// Covers both sync and the browser transport before they open sockets.
 		net::Initialize();
 		auto keyData = Bytes(identity.key), certificateData = Bytes(identity.certificate);
 		KeyPtr key(d2i_AutoPrivateKey(nullptr, &keyData, identity.key.size()), EVP_PKEY_free);
@@ -155,9 +153,7 @@ int TlsContext::SelectPurpose(SSL* ssl, const unsigned char** out, unsigned char
 	std::string_view offered(reinterpret_cast<const char*>(in), inLength);
 	constexpr Purpose purposes[] = {
 		Purpose::Sync, Purpose::Pair,
-#ifndef _WIN32
 		Purpose::Browser, Purpose::BrowserPair,
-#endif
 	};
 	for (auto purpose : purposes)
 	{
@@ -227,6 +223,7 @@ std::unique_ptr<Channel> Channel::Connect(TlsContext& context, const sockaddr* a
 	auto protocol = Protocol(purpose);
 	// 这个函数成功时返回 0
 	Check(SSL_set_alpn_protos(channel->ssl, Bytes(protocol), static_cast<unsigned>(protocol.size())) == 0, "ALPN");
+	if (purpose == Purpose::Browser || purpose == Purpose::BrowserPair) net::DisableSynRetransmissions(fd);
 	if (connect(fd, address, length) == -1)
 	{
 		int error = net::LastError();
@@ -296,9 +293,7 @@ void Channel::Send(MessageType type, std::string_view body)
 std::optional<Message> Channel::Receive()
 {
 	size_t limit = purpose == Purpose::Sync ? MaxSyncMessageSize : MaxPairMessageSize;
-#ifndef _WIN32
 	if (purpose == Purpose::Browser) limit = outgoing ? MaxBridgeReply : MaxBridgeRequest;
-#endif
 	while (true)
 	{
 		if (input.size() >= HeaderSize)

@@ -15,6 +15,7 @@
 #include "NativeWindow/OSX/CoreGraphics/CoreGraphicsApp.h"
 #elif defined(_WIN32)
 #include "Utf8.h"
+#include "Bridge/BrowserWindows.h"
 #include "GacUI.Windows.h"
 #else
 #include "Renderers/WGacRenderer.h"
@@ -98,9 +99,7 @@ public:
 		session->CheckIdle();
 #endif
 		session->PollSync();
-#ifndef _WIN32
 		session->PollBrowser();
-#endif
 		int64_t now = MonotonicSeconds();
 		if (now == lastCheck) return;
 		lastCheck = now;
@@ -162,6 +161,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 	if (!SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32)) return 1;
 	if (__argc > 1)
 	{
+		if (std::wstring_view(__wargv[1]).starts_with(L"chrome-extension://")) return browser::RunHost();
 		// Preserve redirected handles, attaching only to an existing terminal.
 		if (AttachConsole(ATTACH_PARENT_PROCESS))
 		{
@@ -197,12 +197,18 @@ int main(int argc, char** argv)
 		InstanceLock lock(dataDir);
 		if (!lock.Acquired())
 		{
+#ifdef _WIN32
+			return browser::Reopen(0) ? 0 : 1;
+#else
 			std::cerr << "GacPass is already running.\n";
 			return 1;
+#endif
 		}
 #ifdef __APPLE__
 		return SetupOSXCoreGraphicsRenderer();
 #elif defined(_WIN32)
+		try { browser::RefreshRegistration(); }
+		catch (const std::exception& error) { std::cerr << "Cannot update browser registration: " << error.what() << "\n"; }
 		windows::SetWindowDefaultIcon(1);
 		return SetupWindowsDirect2DRenderer();
 #else

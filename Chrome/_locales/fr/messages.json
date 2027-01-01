@@ -15,6 +15,7 @@
   "pair_failed_body": {"message": "Ouvrez et déverrouillez GacPass. Dans « Appareils », cliquez de nouveau sur « Associer »."},
   "paired_title": {"message": "Association réussie"},
   "paired_body": {"message": "Vous pouvez remplir vos identifiants de connexion."},
+  "windows_bridge_body": {"message": "Connectez Edge et Chrome dans « Appareils » dans GacPass."},
   "no_bridge_title": {"message": "Impossible de démarrer la passerelle"},
   "no_bridge_body": {"message": "Lancez le script install-native-host.sh fourni avec GacPass."},
   "not_found_title": {"message": "Page modifiée"},

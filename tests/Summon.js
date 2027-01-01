@@ -33,7 +33,7 @@ class TextEncoder { encode(text) { return [...text].map(c => c.charCodeAt(0)); }
 async function testPopup(adapter, platform, status) {
   const {tabs, scripting, window, frame: self} = browser();
   const top = self, location = self.location;
-  const setTimeout = () => { check(platform === 'MacIntel'); };
+  const setTimeout = () => { check(platform === 'MacIntel' || platform === 'Win32'); };
   const clearTimeout = () => {};
   const calls = [];
   const elements = {entries: {replaceChildren() {}}};
@@ -55,7 +55,20 @@ async function testPopup(adapter, platform, status) {
       check(JSON.stringify(request) === '{"cmd":"summon"}');
       return new Promise(resolve => receive(request, popup, resolve));
     },
+    connectNative(host) {
+      check(platform === 'Win32');
+      let reply;
+      return {
+        postMessage(message) {
+          calls.push([host, message]);
+          Promise.resolve().then(() => reply({status: 'opened'}));
+        },
+        onMessage: {addListener(fn) { reply = fn; }},
+        onDisconnect: {addListener() {}},
+      };
+    },
     async sendNativeMessage(host, message) {
+      check(platform === 'MacIntel');
       calls.push([host, message]);
       return {status: 'opened'};
     },
@@ -68,14 +81,17 @@ async function testPopup(adapter, platform, status) {
   check(calls.length === 0);
   await eval(scripts.main);
   check(document.documentElement.lang === i18n.getUILanguage());
-  check(elements.confirm.textContent === localized('两边一致', 'Codes match', '一致する', 'Identiques', 'Gleich', 'Coinciden'));
+  check(elements.confirm.textContent === localized('两边一致', 'Codes match', '一致する', 'Identiques', 'Identisch', 'Coinciden'));
+  if (status === 'no_bridge' && platform === 'Win32') {
+    check(elements['state-text'].textContent === localized('请在 GacPass 的“设备”页连接 Edge 和 Chrome。', 'Connect Edge and Chrome on the Devices page in GacPass.', 'GacPass の「端末」で Edge と Chrome に接続してください。', 'Connectez Edge et Chrome dans « Appareils » dans GacPass.', 'Verbinden Sie Edge und Chrome in GacPass unter „Geräte“.', 'Conecte Edge y Chrome en «Dispositivos» en GacPass.'));
+  }
   if (status === 'compare') {
     check(elements['state-title'].textContent === localized('两个短码一样吗？', 'Do the codes match?', '短いコードは一致していますか？', 'Les deux codes sont-ils identiques ?', 'Stimmen die beiden Codes überein?', '¿Coinciden los dos códigos?'));
     check(elements['state-text'].textContent === localized('请核对 GacPass“设备”页上的短码。', 'Compare this code with the one on the Devices page in GacPass.', 'GacPass の「端末」に表示された短いコードと照合してください。', 'Comparez ce code au code court affiché dans « Appareils » dans GacPass.', 'Vergleichen Sie den Code mit dem Kurzcode unter „Geräte“ in GacPass.', 'Compare este código con el código corto que aparece en «Dispositivos» en GacPass.'));
   }
   const expected = adapter === 'safari'
     ? ['com.github.roodkcab.gacpass', {cmd: 'summon'}] : ['com.unifs.gacpass', 'summon'];
-  if (platform === 'MacIntel' && ['not_running', 'locked'].includes(status)) {
+  if (['MacIntel', 'Win32'].includes(platform) && ['not_running', 'locked'].includes(status)) {
     check(JSON.stringify(calls) === JSON.stringify([expected]));
     check(elements['state-title'].textContent === localized('请在 GacPass 里输入主密码', 'Enter your master password in GacPass', 'GacPass でマスターパスワードを入力してください', 'Saisissez votre mot de passe principal dans GacPass', 'Geben Sie Ihr Hauptpasswort in GacPass ein', 'Introduzca su contraseña principal en GacPass'));
     check(!elements.summon.hidden && elements.pair.hidden);
@@ -90,13 +106,13 @@ async function testPopup(adapter, platform, status) {
     if (status === 'not_running') check(elements['state-title'].textContent === localized('请打开并解锁 GacPass', 'Open and unlock GacPass', 'GacPass を開いてロックを解除してください', 'Ouvrez et déverrouillez GacPass', 'Öffnen und entsperren Sie GacPass', 'Abra y desbloquee GacPass'));
   }
 }
-async function testResume(scenario) {
+async function testResume(scenario, platform) {
   function check(ok, label) {
     if (!ok) throw Error(scenario + ': ' + label);
   }
   const {tabs, scripting, tab, frame: self, field, window, listeners} = browser(scenario);
   const top = self, location = self.location;
-  const navigator = {platform: 'MacIntel'};
+  const navigator = {platform};
   const localStorage = Object.freeze({profile: 'test'});
   const crypto = {randomUUID: () => 'popup-request'};
   const elements = {};
@@ -249,11 +265,15 @@ async function test(locale) {
   };
   for (const scenario of ['one', 'many', 'none', 'unpaired', 'locked', 'refresh', 'navigate', 'switch',
     'origin', 'back', 'restore', 'loading', 'reselect', 'remove', 'close', 'during list', 'during get',
-    'closed during get', 'relocked', 'timeout', 'late', 'retry']) await testResume(scenario);
+    'closed during get', 'relocked', 'timeout', 'late', 'retry']) {
+    await testResume(scenario, 'MacIntel');
+    await testResume(scenario, 'Win32');
+  }
   for (const adapter of ['safari', 'chrome']) {
     for (const status of ['locked', 'not_running', 'unpaired', 'ok', 'no_match', 'unsupported_page',
       'no_bridge', 'error', 'paired', 'waiting', 'pair_failed', 'connecting', 'compare', 'no_field', 'not_found']) {
       await testPopup(adapter, 'MacIntel', status);
+      if (adapter === 'chrome') await testPopup(adapter, 'Win32', status);
     }
   }
   await testPopup('chrome', 'Linux x86_64', 'locked');

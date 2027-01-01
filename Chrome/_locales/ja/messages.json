@@ -15,6 +15,7 @@
   "pair_failed_body": {"message": "GacPass を開いてロックを解除し、「端末」で再度「ペア設定」を押してください。"},
   "paired_title": {"message": "ペア設定が完了しました"},
   "paired_body": {"message": "ログイン情報を入力できます。"},
+  "windows_bridge_body": {"message": "GacPass の「端末」で Edge と Chrome に接続してください。"},
   "no_bridge_title": {"message": "ブリッジを起動できません"},
   "no_bridge_body": {"message": "GacPass 付属の install-native-host.sh を実行してください。"},
   "not_found_title": {"message": "ページが変わりました"},
