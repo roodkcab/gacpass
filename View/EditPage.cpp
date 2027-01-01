@@ -12,9 +12,11 @@ using namespace view;
 
 namespace
 {
-	double GeneratorHeight(double width)
+	double GeneratorHeight(double width, vint length)
 	{
-		return Current() == Language::English && width < 310 ? 242 : 208;
+		if (Current() != Language::English || width >= 320) return 208;
+		// Reserve a line above the buttons for strength, and a third row for long passwords.
+		return 242 + (length * 13 > 2 * (width - 38) ? 30 : 0);
 	}
 
 	WString Filter(const WString& text, bool everywhere)
@@ -188,10 +190,11 @@ void EditPage::Build(const Rect& area)
 	double shown = ui.Animate("edit.generator", generating, motion::Expand);
 	if (shown > 0)
 	{
-		ui.PushClip({ page.x, y, page.w, GeneratorHeight(width) * shown });
+		double cardHeight = GeneratorHeight(width, generated.Length());
+		ui.PushClip({ page.x, y, page.w, cardHeight * shown });
 		BuildGenerator(x, y, width);
 		ui.PopClip();
-		y += (GeneratorHeight(width) + 16) * shown;
+		y += (cardHeight + 16) * shown;
 	}
 
 	style = {};
@@ -244,7 +247,7 @@ double EditPage::BuildReferences(double x, double y, double width)
 void EditPage::BuildGenerator(double x, double y, double width)
 {
 	auto& p = *ui.palette;
-	double height = GeneratorHeight(width);
+	double height = GeneratorHeight(width, generated.Length());
 	ui.Box({ x, y, width, height }, radius::Card, p.card, p.line);
 	x += 19;
 	y += 19;
@@ -266,12 +269,13 @@ void EditPage::BuildGenerator(double x, double y, double width)
 	}
 
 	// 放得下时两个滑块并排
+	if (height > 242) y += height - 242;
 	bool wide = width >= 180 * 2 + 28;
 	double slider = wide ? (width - 28) / 2 : width;
 	Slider("edit.length", T(Id::Length), { x, y + 70, slider, 32 }, gacpass::IEditCodeViewModel::MinLength, gacpass::IEditCodeViewModel::MaxLength, length);
 	Slider("edit.special", T(Id::Symbols), { wide ? x + slider + 28 : x, wide ? y + 70 : y + 98, slider, 32 }, 0, gacpass::IEditCodeViewModel::MaxSpecial, special);
 
-	y += height - 38 - 44;
+	y += std::min(height, 242.0) - 38 - 44;
 	ui.Text(T(Id::Strength, itow(edit->GetStrength(length, special))), x, height > 208 ? y - 34 : y, 44, { Font::Regular, 14, p.sub });
 	double use = ui.Button("edit.use", x + width, y, T(Id::Use), true, [this]
 	{

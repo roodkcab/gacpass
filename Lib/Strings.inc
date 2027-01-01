@@ -115,7 +115,7 @@ GP_TEXT(Compare, L"两台电脑上的数字一样吗？", L"Do the codes on both
 GP_TEXT(PairAgain, L"再配对一台", L"Pair another device")
 GP_TEXT(Mismatch, L"不一致，中止", L"No, cancel")
 GP_TEXT(Address, L"对方显示的地址", L"Address on the other device")
-GP_TEXT(AddressExample, L"192.0.2.10:21847", L"192.0.2.10:21847")
+GP_TEXT(AddressExample, L"192.0.2.10:21847", L"IP:port")
 GP_TEXT(Connect, L"连接", L"Connect")
 GP_TEXT(Wait, L"等对方连接这台电脑", L"Wait for a connection")
 GP_TEXT(BrowserStart, L"无法启动浏览器连接，请检查本机端口和保险库。", L"Can’t connect to browsers. Check the local ports and vault.")
