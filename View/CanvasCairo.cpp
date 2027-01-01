@@ -41,7 +41,7 @@ namespace
 
 struct Canvas::Impl
 {
-	using Key = std::tuple<std::string, Font, double, double, double, bool>;
+	using Key = std::tuple<std::string, Font, double, double, double, bool, bool>;
 
 	cairo_t* cr = nullptr;
 	PangoContext* context = pango_font_map_create_context(pango_cairo_font_map_get_default());
@@ -68,8 +68,9 @@ struct Canvas::Impl
 
 	Layout& Get(const WString& text, const TextStyle& style, double maxWidth)
 	{
+		bool rtl = style.RightToLeft(text);
 		bool japanese = i18n::Current() == i18n::Language::Japanese;
-		auto [item, isNew] = layouts.try_emplace(Key{ ToUtf8(text), style.font, style.size, style.spacing, maxWidth, japanese });
+		auto [item, isNew] = layouts.try_emplace(Key{ ToUtf8(text), style.font, style.size, style.spacing, maxWidth, japanese, rtl });
 		auto& result = item->second;
 		result.used = true;
 		if (!isNew) return result;
@@ -87,13 +88,15 @@ struct Canvas::Impl
 		pango_layout_set_font_description(result.layout, description);
 		pango_font_description_free(description);
 		auto& utf8 = std::get<0>(item->first);
-		pango_layout_set_text(result.layout, utf8.data(), static_cast<int>(utf8.size()));
+		// A leading mark also sets the paragraph direction for lines starting with a product name.
+		if (rtl) pango_layout_set_text(result.layout, ("\u200f" + utf8).c_str(), -1);
+		else pango_layout_set_text(result.layout, utf8.data(), static_cast<int>(utf8.size()));
 		pango_layout_set_single_paragraph_mode(result.layout, true);
-		if (style.spacing != 0 || japanese)
+		if (rtl || style.spacing != 0 || japanese)
 		{
 			auto attributes = pango_attr_list_new();
-			if (japanese) pango_attr_list_insert(attributes, pango_attr_language_new(pango_language_from_string("ja")));
-			pango_attr_list_insert(attributes, pango_attr_letter_spacing_new(static_cast<int>(style.spacing * style.size * PANGO_SCALE)));
+			if (rtl || japanese) pango_attr_list_insert(attributes, pango_attr_language_new(pango_language_from_string(rtl ? "ar" : "ja")));
+			if (!rtl) pango_attr_list_insert(attributes, pango_attr_letter_spacing_new(static_cast<int>(style.spacing * style.size * PANGO_SCALE)));
 			pango_layout_set_attributes(result.layout, attributes);
 			pango_attr_list_unref(attributes);
 		}

@@ -825,9 +825,13 @@ void Ui::TextRight(const WString& text, double right, double top, double line, c
 double Ui::TextBlock(const WString& text, double x, double top, double width, double line, const TextStyle& style, bool center)
 {
 	double y = top;
-	for (auto& row : canvas.Wrap(text, style, width, i18n::Current() != i18n::Language::Chinese))
+	auto rows = canvas.Wrap(text, style, width, i18n::Current() != i18n::Language::Chinese);
+	bool right = rows.size() > 1 && style.RightToLeft(text);
+	for (auto& row : rows)
 	{
-		if (center) TextCenter(row, x + width / 2, y, line, style); else Text(row, x, y, line, style);
+		if (right) TextRight(row, x + width, y, line, style);
+		else if (center) TextCenter(row, x + width / 2, y, line, style);
+		else Text(row, x, y, line, style);
 		y += line;
 	}
 	return y - top;

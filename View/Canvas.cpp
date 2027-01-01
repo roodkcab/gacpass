@@ -85,14 +85,16 @@ std::vector<WString> Canvas::Wrap(const WString& text, const TextStyle& style, d
 {
 	std::vector<WString> lines;
 	vint start = 0, space = -1;
+	// Arabic advances depend on adjacent letters. Measure the shaped line as a unit.
+	bool joined = style.RightToLeft(text);
 	double used = 0;
 	vl::vint previous = 0;
 	for (vint i = 0; i < text.Length();)
 	{
 		if (words && text[i] == L' ') space = i;
 		auto next = TextBoundary(text, i + 1);
-		double advance = Measure(text.Sub(i, next - i), style);
-		if (i > start && used + advance > width)
+		double total = joined ? Measure(text.Sub(start, next - start), style) : used + Measure(text.Sub(i, next - i), style);
+		if (i > start && total > width)
 		{
 			// 标点不放在行首，连同前一个字一起换行
 			if (space > start) i = space;
@@ -103,7 +105,7 @@ std::vector<WString> Canvas::Wrap(const WString& text, const TextStyle& style, d
 			used = 0;
 			continue;
 		}
-		used += advance;
+		used = total;
 		previous = i;
 		i = next;
 	}

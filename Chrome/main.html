@@ -93,6 +93,14 @@
       #state svg { width: 88px; height: 88px; }
       #state h1 { margin-top: 10px; font-size: 20px; letter-spacing: -0.02em; }
       #state p { color: var(--sub); }
+      /* Only text runs change direction. Keep flex order, scrollbars and codes LTR. */
+      #state-title:lang(ar), #state-text:lang(ar), #state button:lang(ar),
+      #code-label:lang(ar), #note:lang(ar), .filled-label:lang(ar) {
+        direction: rtl; letter-spacing: normal;
+      }
+      #state-text:lang(ar), #note:lang(ar) { text-align: right; }
+      #code-label:lang(ar) { text-align: left; }
+      .text span:lang(ar) { unicode-bidi: plaintext; }
       @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
     </style>
   </head>

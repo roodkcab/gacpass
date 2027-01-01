@@ -1298,9 +1298,9 @@ TEST(Port_in_use_is_reported)
 TEST(Sync_view_model)
 {
 	TempDir languageDir;
-	auto localized = [&](auto get, const char* zh, const char* en, const char* ja, const char* fr, const char* de, const char* es)
+	auto localized = [&](auto get, const char* zh, const char* en, const char* ja, const char* fr, const char* de, const char* es, const char* ar)
 	{
-		const char* expected[] = { "", zh, en, ja, fr, de, es };
+		const char* expected[] = { "", zh, en, ja, fr, de, es, ar };
 		for (auto& locale : i18n::locales)
 		{
 			if (locale.language == i18n::Language::System) continue;
@@ -1321,7 +1321,8 @@ TEST(Sync_view_model)
 	CHECK_EQ(ToUtf8(sync->GetMessage()), "Please enable sync first.");
 	auto pairing = [&] { return sync->PairingText(); };
 	localized(pairing, "先打开同步。", "Turn on sync first.", "先に同期をオンにしてください。",
-		"Activez d’abord la synchronisation.", "Aktivieren Sie zuerst die Synchronisierung.", "Active primero la sincronización.");
+		"Activez d’abord la synchronisation.", "Aktivieren Sie zuerst die Synchronisierung.", "Active primero la sincronización.",
+		"فعّل المزامنة أولًا.");
 	sync->SetPort(L"80");
 	sync->SavePort();
 	CHECK_EQ(ToUtf8(sync->GetMessage()), "The port should be between 1024 and 65535.");
@@ -1345,12 +1346,16 @@ TEST(Sync_view_model)
 	CHECK_EQ(ToUtf8(sync->GetPairingCode()), b.Sync().GetPairingCode());
 	localized(pairing, "两台电脑上的数字一样吗？", "Do the codes on both computers match?",
 		"両方のパソコンの数字は一致していますか？", "Les codes des deux ordinateurs sont-ils identiques ?",
-		"Stimmen die Codes auf beiden Computern überein?", "¿Coinciden los códigos de ambos equipos?");
+		"Stimmen die Codes auf beiden Computern überein?", "¿Coinciden los códigos de ambos equipos?",
+		"هل الأرقام متطابقة على الحاسوبين؟");
+	CHECK_EQ(ToUtf8(sync->GetPairingCode()), b.Sync().GetPairingCode());
+	CHECK_EQ(sync->GetPairingCode().Length(), 6);
 	CHECK_EQ(sync->HasPaired(), false);
 	sync->ConfirmPairing();
 	localized(pairing, "等另一台设备确认。", "Waiting for confirmation on the other device.",
 		"相手の端末での確認を待っています。", "En attente de confirmation sur l’autre appareil.",
-		"Warten auf Bestätigung am anderen Gerät.", "Esperando confirmación en el otro dispositivo.");
+		"Warten auf Bestätigung am anderen Gerät.", "Esperando confirmación en el otro dispositivo.",
+		"في انتظار التأكيد على الجهاز الآخر.");
 	b.Sync().ConfirmPairing();
 	PUMP_UNTIL(sync->GetDevices()->GetCount() == 1 && ToUtf8(codeBook->GetSyncStatus()) == "Sync: 1 of 1 devices connected", &a, &b);
 	CHECK_EQ(sync->GetPairing(), false);
@@ -1359,9 +1364,10 @@ TEST(Sync_view_model)
 	CHECK_EQ(ToUtf8(device->GetStatus()), "Connected");
 	CHECK_EQ(sync->HasPaired(), true);
 	localized(pairing, "配对完成，正在同步", "Paired. Syncing…", "ペア設定が完了しました。同期中です",
-		"Association réussie. Synchronisation…", "Gekoppelt. Synchronisierung läuft…", "Vinculación completa. Sincronizando…");
+		"Association réussie. Synchronisation…", "Gekoppelt. Synchronisierung läuft…", "Vinculación completa. Sincronizando…",
+		"تم الإقران. جارٍ إجراء المزامنة…");
 	CHECK_EQ(device->IsConnected(), true);
-	localized([&] { return device->StatusText(); }, "在线", "Connected", "オンライン", "En ligne", "Online", "En línea");
+	localized([&] { return device->StatusText(); }, "在线", "Connected", "オンライン", "En ligne", "Online", "En línea", "متصل");
 
 	// 收到的改动直接出现在列表里
 	auto titles = [&]

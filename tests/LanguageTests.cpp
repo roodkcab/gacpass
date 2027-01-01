@@ -2,6 +2,7 @@
 #include "LocalizedText.h"
 #include "Utf8.h"
 #include "View/Messages.h"
+#include "View/Canvas.h"
 #include <ctime>
 #include <fstream>
 
@@ -49,9 +50,12 @@ TEST(Language_preference_and_lock_screen)
 {
 	for (auto name : { "zh", "zh-Hans", "zh-Hant", "zh_TW.UTF-8", "ZH-cn", "zh_CN:en", "zhx" })
 		CHECK_EQ(FromLocale(name) == Language::Chinese, true);
-	for (auto name : { "en", "en_US", "ar", "ko", "C", "" })
+	for (auto name : { "en", "en_US", "it", "ko", "C", "" })
 		CHECK_EQ(FromLocale(name) == Language::English, true);
 
+	CHECK_EQ(FromLocale("ar") == Language::Arabic, true);
+	CHECK_EQ(FromLocale("ar-EG") == Language::Arabic, true);
+	CHECK_EQ(FromLocale("ar_SA.UTF-8") == Language::Arabic, true);
 	CHECK_EQ(FromLocale("ja-JP") == Language::Japanese, true);
 	CHECK_EQ(FromLocale("ja") == Language::Japanese, true);
 	CHECK_EQ(FromLocale("fr-CA") == Language::French, true);
@@ -62,7 +66,7 @@ TEST(Language_preference_and_lock_screen)
 	LoadLanguage(dir);
 	CHECK_EQ(Preference() == Language::System, true);
 	CHECK_EQ(Current() == SystemLanguage(), true);
-	const char* titles[]{ "", "主密码", "Master password", "マスターパスワード", "Mot de passe principal", "Hauptpasswort", "Contraseña principal" };
+	const char* titles[]{ "", "主密码", "Master password", "マスターパスワード", "Mot de passe principal", "Hauptpasswort", "Contraseña principal", "كلمة المرور الرئيسية" };
 	for (auto& locale : locales)
 	{
 		auto language = locale.language;
@@ -112,9 +116,10 @@ TEST(Localized_messages)
 			auto index = static_cast<size_t>(language) - static_cast<size_t>(Language::Japanese);
 			const char* errors[] = {
 				"マスターパスワードが違います。もう一度お試しください。", "Mot de passe principal incorrect. Réessayez.",
-				"Falsches Hauptpasswort. Versuchen Sie es erneut.", "Contraseña principal incorrecta. Vuelva a intentarlo."
+				"Falsches Hauptpasswort. Versuchen Sie es erneut.", "Contraseña principal incorrecta. Vuelva a intentarlo.",
+				"كلمة المرور الرئيسية غير صحيحة. حاول مجددًا."
 			};
-			const char* saved[] = { "保存しました。", "Enregistré.", "Gespeichert.", "Guardado." };
+			const char* saved[] = { "保存しました。", "Enregistré.", "Gespeichert.", "Guardado.", "تم الحفظ." };
 			CHECK_EQ(ToUtf8(ErrorText(L"Wrong password.")), errors[index]);
 			CHECK_EQ(ToUtf8(ErrorText(L"Auto lock saved.")), saved[index]);
 			continue;
@@ -133,6 +138,29 @@ TEST(Localized_messages)
 		CHECK_EQ(ToUtf8(T(Id::Requirement)), zh ? "至少要有一个小写字母、一个大写字母和一个数字。主密码忘了就找不回数据。"
 			: "Use a lowercase letter, an uppercase letter and a digit. If you forget your master password, you can’t recover your data.");
 	}
+}
+
+TEST(Arabic_text_direction)
+{
+	TempDir dir;
+	CHECK_EQ(SaveLanguage(dir, Language::Arabic), true);
+	view::TextStyle label, secret{ view::Font::Mono }, code{ view::Font::MonoMedium };
+	CHECK_EQ(label.RightToLeft(T(Id::Settings)), true);
+	CHECK_EQ(label.RightToLeft(L"中文 Mail البريد 123"), true);
+	CHECK_EQ(label.RightToLeft(T(Id::App)), false);
+	CHECK_EQ(label.RightToLeft(L"https://example.org/a?id=17"), false);
+	CHECK_EQ(label.RightToLeft(L"192.0.2.10:21847"), false);
+	CHECK_EQ(label.RightToLeft(L"1234"), false);
+	CHECK_EQ(secret.RightToLeft(L"Ab-12!ع"), false);
+	CHECK_EQ(code.RightToLeft(L"031 825"), false);
+	CHECK_EQ(code.RightToLeft(L"071825"), false);
+	CHECK_EQ(ToUtf8(T(Id::AddressExample)), "192.0.2.10:21847");
+	CHECK_EQ(ToUtf8(T(Id::BrowserCompare)), "قارن الرمزين القصيرين. إذا تطابقا، فانقر أولًا على «متطابقان» في الإضافة.");
+	CHECK_EQ(ToUtf8(T(Id::Requirement)), "استخدم حرفًا صغيرًا وحرفًا كبيرًا ورقمًا على الأقل. إذا نسيت كلمة المرور الرئيسية، فلن تتمكن من استعادة بياناتك.");
+	CHECK_EQ(ToUtf8(T(Id::SyncHint)), "لا تتم المزامنة إلا بعد فتح قفل الجهازين معًا. يحتفظ الجهاز بكلمات المرور الموجودة عليه حتى بعد إزالته.");
+	CHECK_EQ(SaveLanguage(dir, Language::German), true);
+	CHECK_EQ(ToUtf8(T(Id::Match)), "Identisch");
+	CHECK_EQ(label.RightToLeft(T(Id::Settings)), false);
 }
 
 TEST(Time_and_counts)
@@ -172,6 +200,31 @@ TEST(Time_and_counts)
 	CHECK_EQ(date(2026, 1, 1), "1 月 1 日");
 	CHECK_EQ(date(2025, 12, 31), "2025 年 12 月");
 	CHECK_EQ(tagged(1), "已给 1 条加上「Work」");
+	CHECK_EQ(SaveLanguage(dir, Language::Arabic), true);
+	CHECK_EQ(ago(59999), "الآن");
+	CHECK_EQ(ago(60000), "منذ دقيقة واحدة");
+	CHECK_EQ(ago(120000), "منذ دقيقتين");
+	CHECK_EQ(ago(180000), "منذ 3 دقائق");
+	CHECK_EQ(ago(600000), "منذ 10 دقائق");
+	CHECK_EQ(ago(660000), "منذ 11 دقيقة");
+	CHECK_EQ(ago(3600000), "منذ ساعة واحدة");
+	CHECK_EQ(ago(7200000), "منذ ساعتين");
+	CHECK_EQ(ago(86400000), "منذ يوم واحد");
+	CHECK_EQ(ago(172800000), "منذ يومين");
+	CHECK_EQ(ago(604799999), "منذ 6 أيام");
+	CHECK_EQ(ago(604800000), "الأسبوع الماضي");
+	CHECK_EQ(date(2026, 1, 1), "1 يناير");
+	CHECK_EQ(date(2025, 12, 31), "ديسمبر 2025");
+	CHECK_EQ(tagged(0), "لم يُضف الوسم «Work» إلى أي عنصر");
+	CHECK_EQ(tagged(1), "أُضيف الوسم «Work» إلى عنصر واحد");
+	CHECK_EQ(tagged(2), "أُضيف الوسم «Work» إلى عنصرين");
+	CHECK_EQ(tagged(3), "أُضيف الوسم «Work» إلى 3 عناصر");
+	CHECK_EQ(tagged(10), "أُضيف الوسم «Work» إلى 10 عناصر");
+	CHECK_EQ(tagged(11), "أُضيف الوسم «Work» إلى 11 عنصرًا");
+	CHECK_EQ(tagged(99), "أُضيف الوسم «Work» إلى 99 عنصرًا");
+	CHECK_EQ(tagged(100), "أُضيف الوسم «Work» إلى 100 عنصر");
+	CHECK_EQ(tagged(102), "أُضيف الوسم «Work» إلى 102 عنصر");
+	CHECK_EQ(tagged(103), "أُضيف الوسم «Work» إلى 103 عناصر");
 	struct Sample
 	{
 		Language language;

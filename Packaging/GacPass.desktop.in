@@ -8,6 +8,7 @@ Comment[ja]=パスワード管理
 Comment[fr]=Gestionnaire de mots de passe
 Comment[de]=Passwortmanager
 Comment[es]=Gestor de contraseñas
+Comment[ar]=مدير كلمات المرور
 Exec="@CMAKE_INSTALL_PREFIX@/bin/GacPass"
 Icon=gacpass
 Terminal=false

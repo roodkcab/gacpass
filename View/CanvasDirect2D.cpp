@@ -123,7 +123,7 @@ struct Canvas::Impl
 	Com<ID2D1StrokeStyle> round;
 	Com<ID2D1SolidColorBrush> solid;
 	std::vector<State> stack;
-	std::map<std::tuple<WString, Font, double, double, double, bool>, Line> lines;
+	std::map<std::tuple<WString, Font, double, double, double, bool, bool>, Line> lines;
 
 	Impl()
 	{
@@ -141,8 +141,9 @@ struct Canvas::Impl
 
 	Line& Get(const WString& text, const TextStyle& style, double width = 1e6)
 	{
+		bool rtl = style.RightToLeft(text);
 		bool japanese = i18n::Current() == i18n::Language::Japanese;
-		auto [it, created] = lines.try_emplace(std::make_tuple(text, style.font, style.size, style.spacing, width, japanese));
+		auto [it, created] = lines.try_emplace(std::make_tuple(text, style.font, style.size, style.spacing, width, japanese, rtl));
 		auto& line = it->second;
 		line.used = true;
 		if (!created) return line;
@@ -152,11 +153,17 @@ struct Canvas::Impl
 		auto factory = GetDirectWriteFactory();
 		Com<IDWriteTextFormat> format;
 		Check(factory->CreateTextFormat(mono ? L"Geist Mono" : L"Geist", fonts.collection.Get(), weight,
-			DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, style.size, japanese ? L"ja-JP" : L"zh-CN", &format));
+			DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, style.size, rtl ? L"ar" : japanese ? L"ja-JP" : L"zh-CN", &format));
+		if (rtl)
+		{
+			Check(format->SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT));
+			// Trailing alignment keeps the existing left origin of the measured run.
+			Check(format->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING));
+		}
 		Check(format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP));
 		auto count = static_cast<UINT32>(text.Length());
 		Check(factory->CreateTextLayout(text.Buffer(), count, format.Get(), width, 1e6f, &line.layout));
-		if (style.spacing != 0)
+		if (!rtl && style.spacing != 0)
 		{
 			Com<IDWriteTextLayout1> spaced;
 			Check(line.layout.As(&spaced));

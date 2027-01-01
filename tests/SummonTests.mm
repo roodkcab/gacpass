@@ -18,6 +18,7 @@ TEST(Popup_summon)
 		return text;
 	};
 	js[@"scripts"] = @{ @"main": read(@"Chrome/main.js"), @"background": read(@"Chrome/background.js"),
+		@"ar": read(@"Chrome/_locales/ar/messages.json"),
 		@"ja": read(@"Chrome/_locales/ja/messages.json"), @"fr": read(@"Chrome/_locales/fr/messages.json"),
 		@"de": read(@"Chrome/_locales/de/messages.json"), @"es": read(@"Chrome/_locales/es/messages.json"),
 		@"zh_CN": read(@"Chrome/_locales/zh_CN/messages.json"), @"en": read(@"Chrome/_locales/en/messages.json"),

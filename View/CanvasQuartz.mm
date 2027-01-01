@@ -78,7 +78,7 @@ namespace
 
 struct Canvas::Impl
 {
-	using Key = std::tuple<std::string, Font, double, double, double, bool>;
+	using Key = std::tuple<std::string, Font, double, double, double, bool, bool>;
 
 	CGContextRef context = nullptr;
 	std::map<std::pair<Font, double>, CTFontRef> fonts;
@@ -102,13 +102,22 @@ struct Canvas::Impl
 		return result;
 	}
 
-	CTLineRef CreateLine(NSString* text, const TextStyle& style)
+	CTLineRef CreateLine(NSString* text, const TextStyle& style, bool rtl = false)
 	{
 		NSMutableDictionary* attributes = [NSMutableDictionary dictionaryWithDictionary:@{
 			(__bridge id)kCTFontAttributeName: (__bridge id)GetFont(style.font, style.size),
 			(__bridge id)kCTForegroundColorFromContextAttributeName: @YES,
-			(__bridge id)kCTKernAttributeName: @(style.spacing * style.size),
 		}];
+		if (rtl)
+		{
+			attributes[(__bridge id)kCTLanguageAttributeName] = @"ar";
+			CTWritingDirection direction = kCTWritingDirectionRightToLeft;
+			CTParagraphStyleSetting setting{ kCTParagraphStyleSpecifierBaseWritingDirection, sizeof(direction), &direction };
+			auto paragraph = CTParagraphStyleCreate(&setting, 1);
+			attributes[(__bridge id)kCTParagraphStyleAttributeName] = (__bridge id)paragraph;
+			CFRelease(paragraph);
+		}
+		else attributes[(__bridge id)kCTKernAttributeName] = @(style.spacing * style.size);
 		if (i18n::Current() == i18n::Language::Japanese) attributes[(__bridge id)kCTLanguageAttributeName] = @"ja";
 		auto string = CFAttributedStringCreate(nullptr, (__bridge CFStringRef)text, (__bridge CFDictionaryRef)attributes);
 		auto line = CTLineCreateWithAttributedString(string);
@@ -118,8 +127,9 @@ struct Canvas::Impl
 
 	Line& Get(const WString& text, const TextStyle& style, double maxWidth)
 	{
+		bool rtl = style.RightToLeft(text);
 		bool japanese = i18n::Current() == i18n::Language::Japanese;
-		auto [item, isNew] = lines.try_emplace(Key{ ToUtf8(text), style.font, style.size, style.spacing, maxWidth, japanese });
+		auto [item, isNew] = lines.try_emplace(Key{ ToUtf8(text), style.font, style.size, style.spacing, maxWidth, japanese, rtl });
 		auto& result = item->second;
 		result.used = true;
 		if (!isNew) return result;
@@ -127,7 +137,7 @@ struct Canvas::Impl
 		{
 			auto& utf8 = std::get<0>(item->first);
 			NSString* string = [[NSString alloc] initWithBytes:utf8.data() length:utf8.size() encoding:NSUTF8StringEncoding];
-			result.line = CreateLine(string ? string : @"", style);
+			result.line = CreateLine(string ? string : @"", style, rtl);
 #if !__has_feature(objc_arc)
 			[string release];
 #endif

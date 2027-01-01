@@ -1,4 +1,4 @@
-const locales = ['zh_CN', 'en', 'ja', 'fr', 'de', 'es'];
+const locales = ['zh_CN', 'en', 'ja', 'fr', 'de', 'es', 'ar'];
 const localized = (...values) => values[locales.indexOf(i18n.getUILanguage())];
 // Minimal WebExtension and DOM boundaries shared by the popup tests.
 function browser(scenario) {
@@ -81,19 +81,19 @@ async function testPopup(adapter, platform, status) {
   check(calls.length === 0);
   await eval(scripts.main);
   check(document.documentElement.lang === i18n.getUILanguage());
-  check(elements.confirm.textContent === localized('两边一致', 'Codes match', '一致する', 'Identiques', 'Identisch', 'Coinciden'));
+  check(elements.confirm.textContent === localized('两边一致', 'Codes match', '一致する', 'Identiques', 'Identisch', 'Coinciden', 'متطابقان'));
   if (status === 'no_bridge' && platform === 'Win32') {
-    check(elements['state-text'].textContent === localized('请在 GacPass 的“设备”页连接 Edge 和 Chrome。', 'Connect Edge and Chrome on the Devices page in GacPass.', 'GacPass の「端末」で Edge と Chrome に接続してください。', 'Connectez Edge et Chrome dans « Appareils » dans GacPass.', 'Verbinden Sie Edge und Chrome in GacPass unter „Geräte“.', 'Conecte Edge y Chrome en «Dispositivos» en GacPass.'));
+    check(elements['state-text'].textContent === localized('请在 GacPass 的“设备”页连接 Edge 和 Chrome。', 'Connect Edge and Chrome on the Devices page in GacPass.', 'GacPass の「端末」で Edge と Chrome に接続してください。', 'Connectez Edge et Chrome dans « Appareils » dans GacPass.', 'Verbinden Sie Edge und Chrome in GacPass unter „Geräte“.', 'Conecte Edge y Chrome en «Dispositivos» en GacPass.', 'اربط Edge وChrome من صفحة «الأجهزة» في GacPass.'));
   }
   if (status === 'compare') {
-    check(elements['state-title'].textContent === localized('两个短码一样吗？', 'Do the codes match?', '短いコードは一致していますか？', 'Les deux codes sont-ils identiques ?', 'Stimmen die beiden Codes überein?', '¿Coinciden los dos códigos?'));
-    check(elements['state-text'].textContent === localized('请核对 GacPass“设备”页上的短码。', 'Compare this code with the one on the Devices page in GacPass.', 'GacPass の「端末」に表示された短いコードと照合してください。', 'Comparez ce code au code court affiché dans « Appareils » dans GacPass.', 'Vergleichen Sie den Code mit dem Kurzcode unter „Geräte“ in GacPass.', 'Compare este código con el código corto que aparece en «Dispositivos» en GacPass.'));
+    check(elements['state-title'].textContent === localized('两个短码一样吗？', 'Do the codes match?', '短いコードは一致していますか？', 'Les deux codes sont-ils identiques ?', 'Stimmen die beiden Codes überein?', '¿Coinciden los dos códigos?', 'هل الرمزان القصيران متطابقان؟'));
+    check(elements['state-text'].textContent === localized('请核对 GacPass“设备”页上的短码。', 'Compare this code with the one on the Devices page in GacPass.', 'GacPass の「端末」に表示された短いコードと照合してください。', 'Comparez ce code au code court affiché dans « Appareils » dans GacPass.', 'Vergleichen Sie den Code mit dem Kurzcode unter „Geräte“ in GacPass.', 'Compare este código con el código corto que aparece en «Dispositivos» en GacPass.', 'قارن هذا الرمز بالرمز القصير في صفحة «الأجهزة» في GacPass.'));
   }
   const expected = adapter === 'safari'
     ? ['com.github.roodkcab.gacpass', {cmd: 'summon'}] : ['com.unifs.gacpass', 'summon'];
   if (['MacIntel', 'Win32'].includes(platform) && ['not_running', 'locked'].includes(status)) {
     check(JSON.stringify(calls) === JSON.stringify([expected]));
-    check(elements['state-title'].textContent === localized('请在 GacPass 里输入主密码', 'Enter your master password in GacPass', 'GacPass でマスターパスワードを入力してください', 'Saisissez votre mot de passe principal dans GacPass', 'Geben Sie Ihr Hauptpasswort in GacPass ein', 'Introduzca su contraseña principal en GacPass'));
+    check(elements['state-title'].textContent === localized('请在 GacPass 里输入主密码', 'Enter your master password in GacPass', 'GacPass でマスターパスワードを入力してください', 'Saisissez votre mot de passe principal dans GacPass', 'Geben Sie Ihr Hauptpasswort in GacPass ein', 'Introduzca su contraseña principal en GacPass', 'أدخل كلمة المرور الرئيسية في GacPass'));
     check(!elements.summon.hidden && elements.pair.hidden);
     elements.continue.onclick();
     await Promise.resolve();
@@ -102,8 +102,8 @@ async function testPopup(adapter, platform, status) {
     check(JSON.stringify(calls) === JSON.stringify([expected, expected]));
   } else {
     check(calls.length === 0 && elements.summon.hidden);
-    if (status === 'locked') check(elements['state-title'].textContent === localized('GacPass 已锁定', 'GacPass is locked', 'GacPass はロック中です', 'GacPass est verrouillé', 'GacPass ist gesperrt', 'GacPass está bloqueado'));
-    if (status === 'not_running') check(elements['state-title'].textContent === localized('请打开并解锁 GacPass', 'Open and unlock GacPass', 'GacPass を開いてロックを解除してください', 'Ouvrez et déverrouillez GacPass', 'Öffnen und entsperren Sie GacPass', 'Abra y desbloquee GacPass'));
+    if (status === 'locked') check(elements['state-title'].textContent === localized('GacPass 已锁定', 'GacPass is locked', 'GacPass はロック中です', 'GacPass est verrouillé', 'GacPass ist gesperrt', 'GacPass está bloqueado', 'تطبيق GacPass مقفل'));
+    if (status === 'not_running') check(elements['state-title'].textContent === localized('请打开并解锁 GacPass', 'Open and unlock GacPass', 'GacPass を開いてロックを解除してください', 'Ouvrez et déverrouillez GacPass', 'Öffnen und entsperren Sie GacPass', 'Abra y desbloquee GacPass', 'افتح GacPass وألغِ القفل'));
   }
 }
 async function testResume(scenario, platform) {
@@ -189,7 +189,7 @@ async function testResume(scenario, platform) {
   loadBackground();
   await eval(scripts.main);
   check(lists === 1 && opens === 1 && timers.size === 2, 'initial wait');
-  check(elements['state-text'].textContent === localized('保持弹窗打开，解锁后会自动接着填写。', 'Keep this popup open. Filling will resume when you unlock GacPass.', 'この画面を開いたままにしてください。ロック解除後に入力を再開します。', 'Gardez cette fenêtre ouverte. Le remplissage reprendra après le déverrouillage.', 'Lassen Sie dieses Fenster geöffnet. Nach dem Entsperren geht das Ausfüllen weiter.', 'Mantenga abierta esta ventana. El formulario se seguirá rellenando tras el desbloqueo.'), 'wait text');
+  check(elements['state-text'].textContent === localized('保持弹窗打开，解锁后会自动接着填写。', 'Keep this popup open. Filling will resume when you unlock GacPass.', 'この画面を開いたままにしてください。ロック解除後に入力を再開します。', 'Gardez cette fenêtre ouverte. Le remplissage reprendra après le déverrouillage.', 'Lassen Sie dieses Fenster geöffnet. Nach dem Entsperren geht das Ausfüllen weiter.', 'Mantenga abierta esta ventana. El formulario se seguirá rellenando tras el desbloqueo.', 'أبقِ النافذة المنبثقة مفتوحة. سيُستأنف الملء تلقائيًا بعد إلغاء القفل.'), 'wait text');
   const changes = {
     refresh() { self.documentId = 'next'; },
     navigate() { tab.url = 'https://example.com/next'; },
@@ -241,13 +241,13 @@ async function testResume(scenario, platform) {
     const got = ['during get', 'closed during get', 'relocked'].includes(scenario);
     check(gets === (got ? 1 : 0), 'get count');
     if (scenario === 'many') check(rows.length === 2 && !elements.list.hidden && elements.state.hidden, 'choices');
-    else if (scenario === 'none') check(title === localized('没有匹配的条目', 'No matching entries', '一致する項目はありません', 'Aucune entrée trouvée', 'Keine passenden Einträge', 'No hay coincidencias'), 'empty');
-    else if (scenario === 'unpaired') check(title === localized('浏览器尚未配对', 'Browser not paired', 'ブラウザが未設定です', 'Navigateur non associé', 'Browser nicht gekoppelt', 'Navegador sin vincular') && !elements.pair.hidden, 'pair');
-    else if (scenario === 'relocked') check(title === localized('GacPass 已锁定', 'GacPass is locked', 'GacPass はロック中です', 'GacPass est verrouillé', 'GacPass ist gesperrt', 'GacPass está bloqueado'), 'no second wait');
+    else if (scenario === 'none') check(title === localized('没有匹配的条目', 'No matching entries', '一致する項目はありません', 'Aucune entrée trouvée', 'Keine passenden Einträge', 'No hay coincidencias', 'لا توجد عناصر مطابقة'), 'empty');
+    else if (scenario === 'unpaired') check(title === localized('浏览器尚未配对', 'Browser not paired', 'ブラウザが未設定です', 'Navigateur non associé', 'Browser nicht gekoppelt', 'Navegador sin vincular', 'المتصفح غير مقترن') && !elements.pair.hidden, 'pair');
+    else if (scenario === 'relocked') check(title === localized('GacPass 已锁定', 'GacPass is locked', 'GacPass はロック中です', 'GacPass est verrouillé', 'GacPass ist gesperrt', 'GacPass está bloqueado', 'تطبيق GacPass مقفل'), 'no second wait');
     else {
       const expired = ['timeout', 'late'].includes(scenario);
-      check(title === (expired ? localized('等待解锁超时', 'Unlock timed out', 'ロック解除がタイムアウトしました', 'Délai de déverrouillage dépassé', 'Zeit zum Entsperren abgelaufen', 'Se agotó el tiempo de desbloqueo') : localized('页面已变化', 'Page changed', 'ページが変わりました', 'Page modifiée', 'Seite geändert', 'La página ha cambiado')), 'stopped');
-      check(elements['state-text'].textContent === localized('请重新打开插件。', 'Reopen the extension.', '拡張機能を開き直してください。', 'Rouvrez l’extension.', 'Öffnen Sie die Erweiterung erneut.', 'Vuelva a abrir la extensión.'), 'reopen');
+      check(title === (expired ? localized('等待解锁超时', 'Unlock timed out', 'ロック解除がタイムアウトしました', 'Délai de déverrouillage dépassé', 'Zeit zum Entsperren abgelaufen', 'Se agotó el tiempo de desbloqueo', 'انتهت مهلة إلغاء القفل') : localized('页面已变化', 'Page changed', 'ページが変わりました', 'Page modifiée', 'Seite geändert', 'La página ha cambiado', 'تغيّرت الصفحة')), 'stopped');
+      check(elements['state-text'].textContent === localized('请重新打开插件。', 'Reopen the extension.', '拡張機能を開き直してください。', 'Rouvrez l’extension.', 'Öffnen Sie die Erweiterung erneut.', 'Vuelva a abrir la extensión.', 'أعد فتح الإضافة.'), 'reopen');
       if (changes[scenario] || scenario === 'timeout') check(lists === 1, 'no more lists');
     }
   }

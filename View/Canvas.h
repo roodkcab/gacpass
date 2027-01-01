@@ -1,5 +1,6 @@
 #pragma once
 #include "Glide.h"
+#include "LocalizedText.h"
 #include "Theme.h"
 #include "Vlpp.h"
 #include <functional>
@@ -63,6 +64,16 @@ namespace view
 		double size = 14;
 		Color color;
 		double spacing = 0;		// 字距，以字号为单位
+
+		// Direction belongs to the text run, never to its control or coordinates.
+		bool RightToLeft(const vl::WString& text) const
+		{
+			if (font == Font::Mono || font == Font::MonoMedium ||
+				i18n::locales[static_cast<size_t>(i18n::Current())].direction != i18n::Direction::RightToLeft) return false;
+			for (auto c : std::wstring_view(text.Buffer(), text.Length()))
+				if ((c >= 0x0620 && c <= 0x064a) || (c >= 0x066e && c <= 0x06d3)) return true;
+			return false;
+		}
 	};
 
 	// Don't split a UTF-16 surrogate pair when wrapping, revealing or taking initials.

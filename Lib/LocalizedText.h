@@ -6,7 +6,7 @@
 
 namespace i18n
 {
-	enum class Language { System, Chinese, English, Japanese, French, German, Spanish, Count };
+	enum class Language { System, Chinese, English, Japanese, French, German, Spanish, Arabic, Count };
 	enum class Direction { LeftToRight, RightToLeft };
 	struct Locale
 	{
@@ -23,6 +23,7 @@ namespace i18n
 		{ Language::French, "fr", L"Français" },
 		{ Language::German, "de", L"Deutsch" },
 		{ Language::Spanish, "es", L"Español" },
+		{ Language::Arabic, "ar", L"العربية", Direction::RightToLeft },
 	};
 	static_assert(std::size(locales) == static_cast<size_t>(Language::Count));
 	Language FromLocale(std::string_view locale);

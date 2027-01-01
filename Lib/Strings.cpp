@@ -14,14 +14,24 @@ using namespace i18n;
 
 namespace
 {
+	struct Arabic
+	{
+		const wchar_t* forms[6];
+		constexpr Arabic(const wchar_t* text) : forms{ nullptr, nullptr, nullptr, nullptr, nullptr, text } {}
+		constexpr Arabic(const wchar_t* zero, const wchar_t* one, const wchar_t* two,
+			const wchar_t* few, const wchar_t* many, const wchar_t* other)
+			: forms{ zero, one, two, few, many, other } {}
+	};
+
 	struct Translation
 	{
-		const wchar_t* text[std::size(locales) - 1];
+		const wchar_t* text[std::size(locales) - 2];
+		Arabic arabic;
 		const wchar_t* diagnostic = nullptr;
 	};
 
 	constexpr Translation strings[] = {
-#define GP_TEXT(id, zh, en, ja, fr, de, es, ...) { { zh, en, ja, fr, de, es }, __VA_ARGS__ },
+#define GP_TEXT(id, zh, en, ja, fr, de, es, ar, ...) { { zh, en, ja, fr, de, es }, ar, __VA_ARGS__ },
 #include "Strings.inc"
 #undef GP_TEXT
 	};
@@ -51,11 +61,19 @@ namespace
 		int expected = Arguments(row.text[0]);
 		for (auto text : row.text)
 			if (!text || expected < 0 || Arguments(text) != expected) return false;
+		// Zero, singular and dual express the number in words.
+		for (size_t i = row.arabic.forms[0] ? 0 : 5; i < 6; ++i)
+			if (!row.arabic.forms[i] || Arguments(row.arabic.forms[i]) != (i < 3 ? expected & ~1 : expected)) return false;
 		return true;
 	}
 #define GP_TEXT(id, ...) static_assert(Complete(strings[static_cast<size_t>(Id::id)]), #id);
 #include "Strings.inc"
 #undef GP_TEXT
+
+	static_assert(strings[static_cast<size_t>(Id::MinutesAgo)].arabic.forms[0] &&
+		strings[static_cast<size_t>(Id::HoursAgo)].arabic.forms[0] &&
+		strings[static_cast<size_t>(Id::DaysAgo)].arabic.forms[0] &&
+		strings[static_cast<size_t>(Id::TaggedMany)].arabic.forms[0]);
 
 	// The single desktop window owns language changes on the UI thread.
 	Language preference = Language::System;
@@ -92,6 +110,7 @@ Language i18n::SystemLanguage()
 	case LANG_JAPANESE: return Language::Japanese;
 	case LANG_FRENCH: return Language::French;
 	case LANG_GERMAN: return Language::German;
+	case LANG_ARABIC: return Language::Arabic;
 	case LANG_SPANISH: return Language::Spanish;
 	default: return Language::English;
 	}
@@ -144,13 +163,13 @@ bool i18n::SaveLanguage(const std::filesystem::path& dir, Language language)
 WString i18n::T(Id id)
 {
 	auto& row = strings[static_cast<size_t>(id)];
+	if (current == Language::Arabic) return row.arabic.forms[static_cast<size_t>(Plural::Other)];
 	return row.text[static_cast<size_t>(current) - 1];
 }
 
-WString i18n::T(Id id, const WString& first, const WString& second)
+static WString Format(const WString& pattern, const WString& first, const WString& second)
 {
 	// Only read placeholders from the template. User data can itself contain "{1}".
-	auto pattern = T(id);
 	std::wstring_view source(pattern.Buffer());
 	std::wstring result;
 	while (!source.empty())
@@ -164,8 +183,21 @@ WString i18n::T(Id id, const WString& first, const WString& second)
 	return result.c_str();
 }
 
+WString i18n::T(Id id, const WString& first, const WString& second)
+{
+	return Format(T(id), first, second);
+}
+
 WString i18n::Quantity(Forms forms, vint count, const WString& name)
 {
+	if (current == Language::Arabic)
+	{
+		auto tail = count % 100;
+		auto category = count == 0 ? Plural::Zero : count == 1 ? Plural::One : count == 2 ? Plural::Two :
+			tail >= 3 && tail <= 10 ? Plural::Few : tail >= 11 ? Plural::Many : Plural::Other;
+		auto& arabic = strings[static_cast<size_t>(forms.other)].arabic;
+		return Format(arabic.forms[static_cast<size_t>(category)], itow(count), name);
+	}
 	Plural category = Plural::Other;
 	if (current != Language::Chinese && current != Language::Japanese &&
 		(count == 1 || (current == Language::French && count == 0))) category = Plural::One;
