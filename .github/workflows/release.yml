@@ -2,15 +2,15 @@ name: Build and release
 
 on:
   push:
-    branches: [master, release/2.0]
-    tags: ['2.0-rc1', '2.0']
+    branches: [master, release/2.1]
+    tags: ['2.1-rc1', '2.1']
 
 permissions:
   contents: read
 
 jobs:
   build:
-    if: github.repository == 'roodkcab/gacpass' && !github.event.deleted && github.ref != 'refs/tags/2.0'
+    if: github.repository == 'roodkcab/gacpass' && !github.event.deleted && github.ref != 'refs/tags/2.1'
     strategy:
       fail-fast: false
       matrix:
@@ -37,9 +37,10 @@ jobs:
     needs: build
     if: >-
       always() && !cancelled() && github.repository == 'roodkcab/gacpass' &&
+      github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
       !github.event.deleted && !github.event.forced &&
-      ((github.ref == 'refs/tags/2.0-rc1' && needs.build.result == 'success') ||
-       (github.ref == 'refs/tags/2.0' && needs.build.result == 'skipped'))
+      ((github.ref == 'refs/tags/2.1-rc1' && needs.build.result == 'success') ||
+       (github.ref == 'refs/tags/2.1' && needs.build.result == 'skipped'))
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     concurrency: publish-gacpass
@@ -50,7 +51,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: github.ref == 'refs/tags/2.0-rc1'
+        if: github.ref == 'refs/tags/2.1-rc1'
         with:
           path: dist
           pattern: GacPass-*

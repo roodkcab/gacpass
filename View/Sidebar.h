@@ -48,7 +48,7 @@ namespace view
 		void OpenGroupMenu(const vl::WString& id, const std::string& owner, const Rect& rect);
 		void OpenNewMenu(const Rect& rect);
 
-		void BuildTree(const Rect& viewport);
+		void BuildTree(const Rect& viewport, bool highlight);
 		void BuildFooter(bool devicesShown, vl::vint deviceCount);
 		// 下一行的位置，上面的行变多变少时滑过去
 		Rect Next(const std::string& id, double height, double margin = 0);
@@ -58,8 +58,8 @@ namespace view
 		void Tile(const Rect& rect, const vl::WString& text, const Color& background, const Color& color);
 		void PlainRow(const std::string& id, const Rect& rect, const vl::WString& name, vl::vint count, bool current, std::function<void()> click, bool dashed = false);
 		void AddRow(const std::string& id, const Rect& rect, const vl::WString& name, std::function<void()> click);
-		void TagRow(size_t index);
-		void GroupRow(const gacpass::TagGroup& group);
+		void TagRow(size_t index, bool highlight);
+		void GroupRow(const gacpass::TagGroup& group, bool highlight);
 		void DashedTile(const Rect& rect);
 		void EditRow(const Rect& rect);
 		void EditBox(const Rect& box);

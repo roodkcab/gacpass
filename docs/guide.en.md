@@ -8,7 +8,7 @@
 - [Data and backup](#data-and-backup)
 - [Importing a 1.x database](#importing-a-1x-database)
 
-The interface is in Chinese. Labels are quoted as they appear, with a translation.
+Choose **Settings → Language** to follow the system or select English, Simplified Chinese, Japanese, French, German, Spanish or Arabic. The extension follows your browser’s language.
 
 ## Everyday use
 
@@ -16,7 +16,7 @@ The interface is in Chinese. Labels are quoted as they appear, with a translatio
 
 **Deleting.** A deletion can be undone for 6 seconds; only then is it final and synced to other devices. Locking or quitting completes a pending deletion at once.
 
-**Tags.** Click “+ 标签” (add tag) in an entry, or drag entries onto a tag in the sidebar. <kbd>⌘</kbd>-click (<kbd>Ctrl</kbd>-click on Windows and Linux) selects several entries or filters by several tags. Tag names are unique within a group but may repeat across groups. Moving a tag to a group that already has the name merges the two, which can be undone.
+**Tags.** Click “+ Tag” in an entry, or drag entries onto a tag in the sidebar. <kbd>⌘</kbd>-click (<kbd>Ctrl</kbd>-click on Windows and Linux) selects several entries or filters by several tags. Tag names are unique within a group but may repeat across groups. Moving a tag to a group that already has the name merges the two, which can be undone.
 
 **Searching tags**
 
@@ -26,7 +26,7 @@ The interface is in Chinese. Labels are quoted as they appear, with a translatio
 | `#group/tag` | the tag in that group only |
 | `#group/` | any tag in that group |
 
-**Locking.** The vault locks after 10 idle minutes; you can change this in the settings (设置). The buttons at the bottom left switch between the dark and light theme, lock the vault and open the settings.
+**Locking.** The vault locks after 10 idle minutes; you can change this in Settings. The buttons at the bottom left switch between the dark and light theme, lock the vault and open the settings.
 
 ## Syncing devices
 
@@ -34,7 +34,7 @@ Devices sync directly with each other, without a server. Each device has its own
 
 1. Unlock both computers and choose Devices → Add device on each. The default TCP port is 21847, which firewalls must allow. If macOS asks for access to the local network, allow it.
 2. Select “Show this address” on one computer. On the other, select “Enter the other address”, type the address shown, for example `192.0.2.1:21847`, and click “Connect”.
-3. Click “Codes match” on both devices only if both show the same 6-digit code.
+3. Compare all six digits. If they differ, select “No, cancel”. If they match, click “Codes match” on both devices, then “Done”. If the code changes, compare it again.
 
 Showing an address or clicking “Connect” turns on sync. If sync was off, leaving without pairing turns it off again. Paired devices sync automatically and reconnect every 10 seconds after a disconnection.
 
@@ -44,7 +44,7 @@ Showing an address or clicking “Connect” turns on sync. If sync was off, lea
 <details>
 <summary><b>Sync rules and limits</b></summary>
 
-- **Versions.** Upgrade all paired devices together. Devices with different versions of the sync protocol do not sync; no data is affected, and syncing resumes once all are upgraded.
+- **Versions.** Upgrade all paired devices together. In 2.1, pressing the confirmation button for one code cannot confirm a replacement code. Devices with different versions of the sync protocol do not sync; no data is affected, and syncing resumes once all are upgraded.
 - **Addresses.** Only numeric IP addresses work, not host names. Only the device on which the address was entered connects actively. Pair again if the other device's IP changes.
 - **Merging.** Different fields of an entry are merged separately. For the same field the later change wins, and the overwritten value is kept in the history.
 - **Deleting.** If one device deletes an entry and another edits it, it is deleted, regardless of the order.
@@ -56,19 +56,21 @@ Showing an address or clicking “Connect” turns on sync. If sync was off, lea
 
 ## Browser extension
 
-Unlock GacPass and select Devices → Add browser. On macOS, choose a browser first. Follow the steps for your platform.
+**Upgrading from 2.0.** Quit GacPass and replace the application. Keep the same data directory and browser profile. Replace the unpacked `Chrome` folder in place and click Reload on the browser’s extensions page. If you move the program on macOS or Linux, run the registration script again. Restart Safari for the bundled extension. Your existing pairings carry over.
+
+**First setup.** Unlock GacPass and select Devices → Add browser. On macOS, choose “Safari” or “Chrome and Edge”. Follow the steps for your platform.
 
 ### Edge and Chrome on Windows
 
-1. Click “Connect” to register both browsers for your Windows account. After moving or upgrading GacPass, open the new executable once to refresh the registered path and extension files.
-2. Visit `edge://extensions` or `chrome://extensions` and enable Developer mode. Click “Open folder” in GacPass to locate the extension, load that folder in the browser, then click “Loaded” in GacPass.
+1. Click “Connect” to register both browsers for your Windows account. After moving or upgrading GacPass, open the new executable once and reload the extension in your browser.
+2. Visit `edge://extensions` or `chrome://extensions` and enable Developer mode. Click “Open folder” in GacPass to locate the extension, choose “Load unpacked” and select that folder in the browser, then click “Loaded” in GacPass.
 3. Adding another browser starts at the loading step. To stop using the extension, remove the pairing and uninstall the extension, then select “…” beside Browser autofill → Disconnect Edge and Chrome.
 
 ### Installing: Safari
 
 1. Move `GacPass.app` to Applications and open it once.
 2. GacPass has no paid signature, so unsigned extensions must be allowed first: turn on “Show features for web developers” under Safari → Settings → Advanced, then select “Allow unsigned extensions” under Developer. **Repeat the second step each time you quit Safari.**
-3. Enable GacPass under Safari → Settings → Extensions, and allow access to the login pages when prompted.
+3. Enable GacPass under Safari → Settings → Extensions, and allow access to the login pages when prompted. Click “Done” in GacPass.
 
 Older Safari versions without document targeting or input visibility checks may be unable to fill forms.
 
@@ -82,8 +84,8 @@ Older Safari versions without document targeting or input visibility checks may 
    | Linux download | `./share/gacpass/install-native-host.sh` |
    | Linux, own build | `~/.local/share/gacpass/install-native-host.sh` |
 
-   Run it again after moving GacPass. Use `--uninstall` to remove it.
-2. Turn on developer mode on the browser's extensions page, choose “Load unpacked” and select the `Chrome` directory in the download or in this repository.
+   Click “Done” in GacPass after running the command. Run it again after moving GacPass. Use `--uninstall` to remove it.
+2. Turn on developer mode on the browser's extensions page, choose “Load unpacked” and select the `Chrome` directory in the download or in this repository. Click “Loaded” in GacPass.
 
 ### Pairing
 
@@ -108,9 +110,9 @@ Press <kbd>⌘</kbd><kbd>Y</kbd> (<kbd>Ctrl</kbd><kbd>Y</kbd> on Windows and Lin
 <details>
 <summary><b>How filling continues after unlocking</b></summary>
 
-- The popup tries to bring up GacPass once each time it opens. If you see no window, click “打开 GacPass” (open GacPass), which also restarts the timer.
+- The popup tries to bring up GacPass once each time it opens. If you see no window, click “Open GacPass”, which also restarts the timer.
 - If you unlock on the first try within 60 seconds, focus returns to the browser. If you enter a wrong password, switch away or open GacPass yourself, focus stays where you put it.
-- Closing the popup, reloading, navigating away, switching tabs or leaving GacPass locked for 60 seconds stops the wait. Press <kbd>⌘</kbd><kbd>Y</kbd> again.
+- Closing the popup, reloading, navigating away, switching tabs or leaving GacPass locked for 60 seconds stops the wait. Use the shortcut again.
 
 </details>
 
@@ -141,18 +143,19 @@ Set the environment variable `GACPASS_HOME` to use another location.
 | `gacpass.db` | the fully encrypted database |
 | `vault.json` | the data key, encrypted with the master password |
 | `theme` | the chosen dark or light theme |
+| `language` | preferred interface language |
 
 > [!IMPORTANT]
 > Always back up `gacpass.db` and `vault.json` **together**; neither opens without the other. Data cannot be recovered without the master password.
 
-Existing encrypted vaults open directly. On the first unlock, entries with a website of the server or database type get a tag of that name (服务器, 数据库).
+Existing encrypted vaults open directly. On the first unlock, entries with a website of the server or database type get the corresponding legacy tag. Existing tag names are preserved.
 
 ## Importing a 1.x database
 
 **Import before you create a vault**; importing is refused if one already exists. The old database is opened read-only and not changed. Its login password becomes the new master password.
 
 1. Back up the old database and quit GacPass.
-2. Import it, then verify the result:
+2. Run the import command. **On Windows, PowerShell may return to the prompt early. Wait for both `Imported entries` and `Imported references` before running the verification command.**
 
    ```sh
    GacPass --import <old database> [--set-username <old id>=<value>]...
@@ -163,7 +166,7 @@ Replace `GacPass` with the program on your system:
 
 | System | Program |
 |---|---|
-| Windows | the downloaded `GacPass-*-windows-x64.exe` |
+| Windows | `.\GacPass-VERSION-windows-x64.exe` in PowerShell, replacing VERSION with the downloaded version |
 | macOS | `GacPass.app/Contents/MacOS/GacPass` |
 | Linux | `./bin/GacPass` |
 

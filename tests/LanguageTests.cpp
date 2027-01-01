@@ -152,12 +152,21 @@ TEST(Arabic_text_direction)
 	for (auto language : { Language::Chinese, Language::English, Language::Arabic })
 	{
 		CHECK_EQ(SaveLanguage(dir, language), true);
-		for (auto line : { L"example.org", L"bank.example.دفع.attacker.test", L"https://bank.example/دفع/attacker.test", L"دفع.attacker.test", L"دفع@example.org" })
+		auto check = [&](const wchar_t* line, const char* expected)
 		{
 			auto display = view::LeftToRight(line);
-			CHECK_EQ(ToUtf8(display), "\u200e" + ToUtf8(line));
+			CHECK_EQ(ToUtf8(display), expected);
 			CHECK_EQ(label.RightToLeft(display), false);
-		}
+		};
+		check(L"example.org", "\u200eexample.\u200eorg");
+		check(L"bank.example.دفع.attacker.test", "\u200ebank.\u200eexample.\u200eدفع.\u200eattacker.\u200etest");
+		check(L"https://bank.example/دفع/attacker.test", "\u200ehttps:\u200e/\u200e/\u200ebank.\u200eexample/\u200eدفع/\u200eattacker.\u200etest");
+		check(L"دفع.attacker.test", "\u200eدفع.\u200eattacker.\u200etest");
+		check(L"دفع@example.org", "\u200eدفع@\u200eexample.\u200eorg");
+		check(L"attacker.دفع/بنك.example", "\u200eattacker.\u200eدفع/\u200eبنك.\u200eexample");
+		check(L"دفع.بنك.attacker.test", "\u200eدفع.\u200eبنك.\u200eattacker.\u200etest");
+		check(L"bank.دفع.123.test", "\u200ebank.\u200eدفع.\u200e123.\u200etest");
+		check(L"دفع123.test", "\u200eدفع\u200e123.\u200etest");
 	}
 	CHECK_EQ(label.RightToLeft(T(Id::Settings)), true);
 	CHECK_EQ(label.RightToLeft(L"中文 Mail البريد 123"), true);

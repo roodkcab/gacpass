@@ -16,14 +16,11 @@ No account, no server. Devices sync directly with each other, encrypted.
 [**Download**](#download) · [User guide](docs/guide.en.md) · [Security design](docs/security.en.md) · [Building](docs/building.en.md) · [中文](README.md)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/vault-dark.png">
-  <img src="docs/images/vault-light.png" width="880" alt="The GacPass main window: tags on the left, entries in the middle, and the user name, password and one-time code on the right">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/vault-dark-en.png">
+  <img src="docs/images/vault-light-en.png" width="880" alt="The GacPass main window: tags on the left, entries in the middle, and the user name, password and one-time code on the right">
 </picture>
 
 </div>
-
-> [!NOTE]
-> The interface is currently available in Chinese only. The guides give an English translation next to each label.
 
 ## Features
 
@@ -35,11 +32,11 @@ No account, no server. Devices sync directly with each other, encrypted.
 | ⏱️ **One-time codes** | Two-factor codes sit next to the password and copy with one click. |
 | 🏷️ **Tags and groups** | Drag entries onto a tag, then find them with a search like `#work/mail`. |
 | 🧹 **Cleans up after itself** | Copied passwords leave the clipboard after 30 seconds, and the vault locks after 10 idle minutes. |
+| **Seven languages** | Choose English, Simplified Chinese, Japanese, French, German, Spanish or Arabic in Settings → Language. |
 | 🎨 **Native interface** | Written in C++ with [GacUI](https://github.com/vczh-libraries/GacUI), with no embedded browser. Comes with a dark and a light theme. |
 
 <div align="center">
-<img src="docs/images/unlock.webp" width="720" alt="The unlock animation: a thread of light traces the whole interface">
-<br><sub>On unlock, a thread of light traces the interface</sub>
+<img src="docs/images/devices-en.png" width="880" alt="Devices with separate sections for device sync and browser autofill">
 </div>
 
 ## Download
@@ -53,7 +50,7 @@ Get the latest version from [GitHub Releases](https://github.com/roodkcab/gacpas
 | **Linux** x86_64, Wayland | `GacPass-*-linux-x86_64.tar.gz` | Extract and run `./bin/GacPass` |
 
 > [!NOTE]
-> The downloads have no paid code signature, so Windows and macOS block the first launch. The [release notes](RELEASE.md) explain how to allow it and list the Linux dependencies. Check your file against `SHA256SUMS.txt` first.
+> The downloads have no paid code signature, so Windows and macOS may block the first launch. The [release notes](RELEASE.md) explain how to allow it and list the Linux dependencies. Check your file against `SHA256SUMS.txt` first.
 
 ## Quick start
 
@@ -67,6 +64,8 @@ Get the latest version from [GitHub Releases](https://github.com/roodkcab/gacpas
 
 Upgrading from 1.x? [Import the old database](docs/guide.en.md#importing-a-1x-database) **before** you create a new vault.
 
+Upgrading from 2.0? Quit GacPass, replace it and reload the [extension](docs/guide.en.md#browser-extension). Your vault and pairings carry over. Update all synced devices to get the pairing fix.
+
 ## Platform support
 
 | | Windows | macOS | Linux |
@@ -75,7 +74,7 @@ Upgrading from 1.x? [Import the old database](docs/guide.en.md#importing-a-1x-da
 | Device sync | ✅ | ✅ | ✅ |
 | Extension for Chromium browsers | ✅ | ✅ | ✅ |
 | Safari extension | — | ✅ | — |
-| Opening a locked vault from the extension | ✅ | ✅ | — |
+| Bringing up the GacPass window from the extension | ✅ | ✅ | — |
 
 ## Security
 

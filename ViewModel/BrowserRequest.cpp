@@ -106,11 +106,9 @@ namespace
 		if (!session.IsUnlocked() || session.IsIdle()) return Status("locked");
 		auto object = ParseObject(request);
 		auto command = GetString(object, L"cmd");
-		if (command == "status") return Status("ok");
-		auto host = GetString(object, L"host");
-		if (command == "list")
+		if (command == "list" || command == "status")
 		{
-			auto reply = List(session.GetVault(), host);
+			auto reply = command == "status" ? Status("ok") : List(session.GetVault(), GetString(object, L"host"));
 			for (auto field : object->fields)
 			{
 				if (field->name.value != L"browser") continue;
@@ -120,6 +118,7 @@ namespace
 			}
 			return reply;
 		}
+		auto host = GetString(object, L"host");
 		if (command == "get") return Get(session.GetVault(), host, GetString(object, L"id"), unixTime);
 		throw std::runtime_error("The request has an unknown command.");
 	}

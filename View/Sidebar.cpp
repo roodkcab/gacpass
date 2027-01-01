@@ -195,7 +195,7 @@ void Sidebar::Build(bool devicesShown, vint deviceCount)
 	if (wide) ui.Text(T(Id::App), 62, 16, 44, { Font::SemiBold, 16, ui.palette->ink, -0.02 });
 	double bottom = ui.window.h - (wide ? 116 : 212);
 	// 四周留出焦点框的位置
-	BuildTree({ 4, 72, (wide ? WideWidth : RailWidth) + 16, bottom - 72 });
+	BuildTree({ 4, 72, (wide ? WideWidth : RailWidth) + 16, bottom - 72 }, !devicesShown);
 	BuildFooter(devicesShown, deviceCount);
 }
 
@@ -211,7 +211,7 @@ Rect Sidebar::Next(const std::string& id, double height, double margin)
 	return { Left, top + y, IsWide() ? WideWidth : RailWidth, height };
 }
 
-void Sidebar::BuildTree(const Rect& viewport)
+void Sidebar::BuildTree(const Rect& viewport, bool highlight)
 {
 	bool wide = IsWide();
 	double height = wide ? 36 : 44;
@@ -221,7 +221,7 @@ void Sidebar::BuildTree(const Rect& viewport)
 	bool all = filter.tags.empty() && filter.group == L"" && !filter.untagged;
 	auto rect = Next("side.all", height);
 	if (all) selected = rect;
-	PlainRow("side.all", rect, T(Id::All), total, all, [this, all] { Show(all, [this] { tags->ShowAll(); }); });
+	PlainRow("side.all", rect, T(Id::All), total, highlight && all, [this, all] { Show(all, [this] { tags->ShowAll(); }); });
 	DropTag("side.all", rect, L"", L"");
 
 	auto add = [&](const WString& group)
@@ -230,7 +230,7 @@ void Sidebar::BuildTree(const Rect& viewport)
 		for (size_t i = 0; i < rows.size(); i++)
 		{
 			if (rows[i].group != group) continue;
-			TagRow(i);
+			TagRow(i, highlight);
 			count++;
 		}
 		if (IsEditing(Editing::Kind::NewTag, group))
@@ -243,7 +243,7 @@ void Sidebar::BuildTree(const Rect& viewport)
 	add(L"");
 	for (auto& group : groups)
 	{
-		GroupRow(group);
+		GroupRow(group, highlight);
 		if (group.collapsed || add(group.id)) continue;
 		auto id = GetId(group.id) + ".add";
 		rect = Next(id, height);
@@ -258,7 +258,7 @@ void Sidebar::BuildTree(const Rect& viewport)
 		rect = Next("side.none", height, GroupGap);
 		bool on = filter.untagged;
 		if (on) selected = rect;
-		PlainRow("side.none", rect, T(Id::Untagged), untagged, on, [this, on] { Show(on, [this] { tags->ShowUntagged(); }); }, true);
+		PlainRow("side.none", rect, T(Id::Untagged), untagged, highlight && on, [this, on] { Show(on, [this] { tags->ShowUntagged(); }); }, true);
 	}
 	rect = Next("side.new", height, none ? 0 : GroupGap);
 	AddRow("side.new", rect, T(Id::NewItem), [this, rect] { OpenNewMenu(rect); });
@@ -375,7 +375,7 @@ bool Sidebar::MoreButton(const std::string& owner, const Rect& rect, std::functi
 	return true;
 }
 
-void Sidebar::TagRow(size_t index)
+void Sidebar::TagRow(size_t index, bool highlight)
 {
 	auto& tag = rows[index];
 	auto& p = *ui.palette;
@@ -409,7 +409,7 @@ void Sidebar::TagRow(size_t index)
 		});
 	};
 	Hint(id, rect, tag.label);
-	auto color = Background(id, rect, on, ui.IsHovered(id) || ui.IsHovered(id + ".more") || menu.IsOpen(id) || menu.IsOpen(id + ".more"));
+	auto color = Background(id, rect, highlight && on, ui.IsHovered(id) || ui.IsHovered(id + ".more") || menu.IsOpen(id) || menu.IsOpen(id + ".more"));
 
 	auto& tile = p.tiles[tag.color];
 	bool entry = ui.drag.GetKind() == EntryTags::DragKind;
@@ -456,7 +456,7 @@ void Sidebar::TagRow(size_t index)
 	ui.Text(tag.name, rect.x + TagText, rect.y, rect.h, { Font::Medium, 14, color }, rect.w - TagText - right - 8);
 }
 
-void Sidebar::GroupRow(const gacpass::TagGroup& group)
+void Sidebar::GroupRow(const gacpass::TagGroup& group, bool highlight)
 {
 	auto& p = *ui.palette;
 	auto id = GetId(group.id);
@@ -481,7 +481,7 @@ void Sidebar::GroupRow(const gacpass::TagGroup& group)
 	DropMark(id, rect);
 
 	double hover = ui.Animate(id + ".hover", ui.IsHovered(id) || ui.IsHovered(id + ".more"), motion::Hover);
-	auto color = Mix(Mix(p.sub, p.ink, hover), p.accent, ui.Animate(id + ".on", on, motion::Hover));
+	auto color = Mix(Mix(p.sub, p.ink, hover), p.accent, ui.Animate(id + ".on", highlight && on, motion::Hover));
 	ui.canvas.Save();
 	ui.canvas.Translate(arrow.Center().x, arrow.Center().y);
 	// 折叠时箭头转向右边

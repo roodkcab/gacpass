@@ -28,7 +28,7 @@ function browserName() {
 }
 
 function askGacPass(profile, request) {
-  if (request.cmd === 'list') request.browser = browserName();
+  if (request.cmd === 'list' || request.cmd === 'status') request.browser = browserName();
   return new Promise(resolve => {
     const bridge = openBridge(profile);
     bridge.onMessage.addListener(reply => {

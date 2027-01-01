@@ -5,7 +5,7 @@ function openGacPass() {
 }
 
 function askGacPass(profile, request) {
-  if (request.cmd === 'list') request.browser = 'Safari';
+  if (request.cmd === 'list' || request.cmd === 'status') request.browser = 'Safari';
   return chrome.runtime.sendNativeMessage('com.github.roodkcab.gacpass', {profile, ...request});
 }
 

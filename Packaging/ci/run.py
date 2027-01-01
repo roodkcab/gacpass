@@ -162,6 +162,12 @@ def build_and_test(temp):
             files = [p for p in run("List archive", "tar", "-tzf", package) if not p.endswith("/")]
         else:
             files = [package.name]
+        if package.name.endswith(("macos-arm64.zip", "linux-x86_64.tar.gz")):
+            for path in Path("Chrome").rglob("*"):
+                if path.is_file() and path.as_posix() not in files:
+                    raise ValueError(f"missing extension file: {path}")
+        if package.name.endswith("macos-arm64.zip") and "GacPass.app/Contents/Resources/licenses/LICENSE.md" not in files:
+            raise ValueError("missing GacPass license")
         annotate("notice", package.name, files)
 
 

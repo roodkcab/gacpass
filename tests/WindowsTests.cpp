@@ -347,6 +347,8 @@ namespace view
 			code->SetTitle(L"🔑 中文 Test");
 			code->SetUsername(L"Example");
 			code->SetPassword(L"Sample-123");
+			code->AddReference();
+			GetLazyList<Ptr<gacpass::IReference>>(code->GetReferences()).First()->SetContent(L"attacker.دفع/بنك.example");
 			book->AddCode(code);
 			Settle();
 			ui.Focus("search");
@@ -368,6 +370,10 @@ namespace view
 
 			window.edit.Open(book->GetSelectedCode());
 			Settle();
+			ui.Focus("edit.reference0");
+			Key(hwnd, 'A', true);
+			Key(hwnd, 'C', true);
+			CHECK_EQ(ToUtf8(clipboard->text), "attacker.دفع/بنك.example");
 			ui.Focus("edit.password");
 			CHECK_EQ(ImmGetContext(hwnd) == nullptr, true);
 			auto visible = Render(window, 1);

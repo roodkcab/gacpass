@@ -257,7 +257,9 @@ async function testPairPage(adapter, url, hasField, hasMatch) {
   const {tabs, scripting, tab, frame: self, field, window} = browser();
   tab.url = self.location.href = url;
   const top = self, location = self.location;
-  const navigator = {platform: adapter === 'safari' ? 'MacIntel' : 'Win32'};
+  const edge = url?.startsWith('edge:');
+  const navigator = {platform: adapter === 'safari' ? 'MacIntel' : 'Win32',
+    userAgentData: {brands: [{brand: edge ? 'Microsoft Edge' : 'Google Chrome'}]}};
   const elements = {};
   const document = {documentElement: {}, getElementById: id => elements[id] ||= {hidden: true},
     querySelectorAll: () => hasField ? [field] : []};
@@ -271,6 +273,8 @@ async function testPairPage(adapter, url, hasField, hasMatch) {
   function native(request) {
     calls.push(request.cmd);
     if (request.cmd === 'result') return {status: 'paired'};
+    check(request.browser === (adapter === 'safari' ? 'Safari' : edge ? 'Edge' : 'Chrome'), 'browser name');
+    if (request.cmd === 'status') check(!('host' in request), 'internal page sent a host');
     return {status, entries: hasMatch ? [{id: 'one'}] : []};
   }
   const runtime = {
@@ -304,7 +308,8 @@ async function testPairPage(adapter, url, hasField, hasMatch) {
       elements.compare.hidden && calls.join() === command, reason);
     elements.pair.onclick();
     check(calls.join() === command + ',pair', 'manual pair');
-    status = 'ok';
+    // 2.0 understands list but returns error for status on an internal page.
+    status = internal && reason === 'removed' ? 'error' : 'ok';
     await portReply({status: 'paired'});
     check(title() === i18n.getMessage('paired_title'), 'paired');
     check(elements.continue.hidden === !(hasField && hasMatch), 'continue');

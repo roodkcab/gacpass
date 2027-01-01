@@ -5,6 +5,7 @@
 #include "Vlpp.h"
 #include <functional>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace vl::presentation
@@ -61,7 +62,16 @@ namespace view
 	// Prefix each displayed line, including continuations that begin with Arabic.
 	inline vl::WString LeftToRight(const vl::WString& line)
 	{
-		return L"\u200e" + line;
+		// Anchor URL components even when punctuation separates two RTL runs.
+		std::wstring display(1, L'\u200e');
+		for (auto c : std::wstring_view(line.Buffer(), line.Length()))
+		{
+			if (c >= L'0' && c <= L'9' && display.back() >= 0x0600 && display.back() <= 0x06ff)
+				display += L'\u200e';
+			display += c;
+			if (std::wstring_view(L"./:@?#&=").find(c) != std::wstring_view::npos) display += L'\u200e';
+		}
+		return vl::WString::CopyFrom(display.data(), display.size());
 	}
 
 	struct TextStyle

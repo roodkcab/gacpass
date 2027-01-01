@@ -197,9 +197,10 @@ namespace
 
 		void Pair(BridgeServer& server)
 		{
+			auto count = server.GetStatus().browsers.size();
 			auto code = Compare(server);
 			server.Confirm();
-			CHECK_EQ(server.GetStatus().browsers.size(), 0u);
+			CHECK_EQ(server.GetStatus().browsers.size(), count);
 			channel->Send(MessageType::PairConfirm, code);
 			for (int i = 0; i < 1000 && !server.GetStatus().confirmedByBrowser; i++)
 			{
@@ -208,10 +209,10 @@ namespace
 				usleep(1000);
 			}
 			CHECK_EQ(server.GetStatus().confirmedByBrowser, true);
-			CHECK_EQ(server.GetStatus().browsers.size(), 0u);
+			CHECK_EQ(server.GetStatus().browsers.size(), count);
 			server.Confirm();
 			CHECK_EQ(Receive(server).body, code);
-			CHECK_EQ(server.GetStatus().browsers.size(), 1u);
+			CHECK_EQ(server.GetStatus().browsers.size(), count + 1);
 		}
 	};
 
@@ -765,6 +766,20 @@ TEST(Browser_local_metadata)
 	CHECK_EQ(app.session->GetVault().GetLocalSettings(Vault::Scope::Browser).contains("name:" + id), false);
 	other.Connect(Purpose::Browser);
 	other.ExpectClosed(server);
+	CHECK_EQ(info.name, "");
+	other.Pair(server);
+	auto otherId = Fingerprint(other.identity.certificate);
+	auto status = [&](const std::string& name)
+	{
+		other.Connect(Purpose::Browser);
+		CHECK_EQ(other.Receive(server).type == MessageType::BrowserReady, true);
+		other.channel->Send(MessageType::BrowserRequest, R"({"cmd":"status","browser":")" + name + R"(","id":")" + id + R"("})");
+		CHECK_EQ(other.Receive(server).body, R"({"status":"ok"})");
+	};
+	status("Other");
+	CHECK_EQ(server.GetStatus().browsers.at(otherId).name, "");
+	status("Edge");
+	CHECK_EQ(server.GetStatus().browsers.at(otherId).name, "Edge");
 	CHECK_EQ(info.name, "");
 	list(R"(,"browser":"Chromium","id":"other")");
 	list(R"(,"browser":"Chromium")");

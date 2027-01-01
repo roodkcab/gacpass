@@ -1,17 +1,36 @@
-"""Publish only the two release tags. All writes go through the Actions token."""
+"""After changing the CMake project version, run python Packaging/release.py --sync-version.
+Only the two exact release tags can publish via the Actions token.
+"""
 import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
+import sys
 import tempfile
 
 REPO = "roodkcab/gacpass"
-FINAL = "2.0"
+ROOT = Path(__file__).resolve().parents[1]
+FINAL = re.search(r"^project\(GacPass VERSION (\d+\.\d+)\.\d+ LANGUAGES ",
+                  (ROOT / "CMakeLists.txt").read_text(encoding="utf-8"), re.M)[1]
 RC = FINAL + "-rc1"
 FILES = tuple(f"GacPass-{FINAL}-{suffix}" for suffix in (
     "windows-x64.exe", "macos-arm64.zip", "linux-x86_64.tar.gz", "licenses.zip"))
 SUMS = "SHA256SUMS.txt"
+
+
+def sync_version():
+    # Both the Actions trigger and the unpacked extension need literal versions.
+    workflow = ROOT / ".github/workflows/release.yml"
+    manifest = ROOT / "Chrome/manifest.json"
+    text = workflow.read_text(encoding="utf-8")
+    old = re.search(r"release/(\d+\.\d+)", text)[1]
+    for prefix in ("release/", "refs/tags/", "'"):
+        text = text.replace(prefix + old, prefix + FINAL)
+    workflow.write_text(text, encoding="utf-8")
+    text = manifest.read_text(encoding="utf-8")
+    manifest.write_text(re.sub(r'(?<="version": ")\d+\.\d+(?=")', FINAL, text), encoding="utf-8")
 
 
 def api(path, method="GET", *, data=None, upload=None, download=False):
@@ -99,5 +118,10 @@ def publish(repo, ref, commit, folder):
 
 
 if __name__ == "__main__":
-    publish(os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_REF"],
-            os.environ["GITHUB_SHA"], Path("dist"))
+    if sys.argv[1:] == ["--sync-version"]:
+        sync_version()
+    elif len(sys.argv) == 1:
+        publish(os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_REF"],
+                os.environ["GITHUB_SHA"], Path("dist"))
+    else:
+        sys.exit("Usage: release.py [--sync-version]")

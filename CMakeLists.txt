@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(GacPass VERSION 2.0.0 LANGUAGES C CXX)
+project(GacPass VERSION 2.1.0 LANGUAGES C CXX)
 
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
@@ -266,6 +266,8 @@ if(WIN32)
     add_executable(GacPass WIN32 Main.cpp Cli.cpp Bridge/Main.cpp ${CMAKE_CURRENT_BINARY_DIR}/Windows.rc)
     target_include_directories(GacPass PRIVATE Packaging)
     target_link_libraries(GacPass PRIVATE GacPassViews)
+    # Static imports are resolved before wWinMain can call SetDefaultDllDirectories.
+    target_link_options(GacPass PRIVATE /DEPENDENTLOADFLAG:0x800)
     set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT GacPass)
 else()
     # SecureDelete 没有被直接引用，放在可执行文件里才不会被链接器丢掉
@@ -290,6 +292,7 @@ file(GLOB LICENSES ${CMAKE_SOURCE_DIR}/ThirdParty/licenses/*)
 file(GLOB FONTS ${CMAKE_SOURCE_DIR}/Packaging/fonts/*.ttf)
 if(APPLE)
     # 第三方库都是静态链接，GacPass.app 自成一体，拷到任意目录都能启动
+    list(APPEND LICENSES ${CMAKE_SOURCE_DIR}/LICENSE.md)
     set(ICON ${CMAKE_SOURCE_DIR}/Packaging/GacPass.icns)
     target_sources(GacPass PRIVATE ${ICON} ${LICENSES} ${FONTS})
     set_source_files_properties(${ICON} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)

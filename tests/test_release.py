@@ -1,5 +1,7 @@
 """Run from the repository root with python -m unittest discover -s tests -p test_release.py -v."""
 import hashlib
+import json
+import re
 from pathlib import Path
 import tempfile
 import unittest
@@ -9,13 +11,14 @@ from Packaging import release
 
 COMMIT = "a" * 40
 REPO = "roodkcab/gacpass"
-RC = "refs/tags/2.0-rc1"
-FINAL = "refs/tags/2.0"
+VERSION = re.search(r"VERSION (\d+\.\d+)\.", Path("CMakeLists.txt").read_text(encoding="utf-8"))[1]
+FINAL = "refs/tags/" + VERSION
+RC = FINAL + "-rc1"
 FILES = {
-    "GacPass-2.0-windows-x64.exe": b"windows",
-    "GacPass-2.0-linux-x86_64.tar.gz": b"linux",
-    "GacPass-2.0-macos-arm64.zip": b"mac",
-    "GacPass-2.0-licenses.zip": b"licenses",
+    f"GacPass-{VERSION}-windows-x64.exe": b"windows",
+    f"GacPass-{VERSION}-linux-x86_64.tar.gz": b"linux",
+    f"GacPass-{VERSION}-macos-arm64.zip": b"mac",
+    f"GacPass-{VERSION}-licenses.zip": b"licenses",
 }
 SUMS = "SHA256SUMS.txt"
 
@@ -44,7 +47,7 @@ class ReleaseTests(unittest.TestCase):
             return self.releases[key]
         if download:
             return self.blobs[int(path.split("/")[-1])]
-        if path == "releases/tags/2.0-rc1":
+        if path == "releases/tags/" + VERSION + "-rc1":
             return self.releases[1]
         if method == "DELETE":
             if path.startswith("git/"):
@@ -72,8 +75,16 @@ class ReleaseTests(unittest.TestCase):
     def promote(self):
         release.publish(REPO, FINAL, COMMIT, self.folder / "download")
 
+    def test_version(self):
+        workflow = Path(".github/workflows/release.yml").read_text(encoding="utf-8")
+        self.assertIn(f"\n    branches: [master, release/{VERSION}]\n", workflow)
+        self.assertIn(f"\n    tags: ['{VERSION}-rc1', '{VERSION}']\n", workflow)
+        self.assertEqual(re.findall(r"'(refs/tags/[^']+)'", workflow), [FINAL, RC, FINAL, RC])
+        manifest = Path("Chrome/manifest.json").read_text(encoding="utf-8")
+        self.assertEqual(json.loads(re.sub(r"(?m)^\s*//.*$", "", manifest))["version"], VERSION)
+
     def test_invalid_ref(self):
-        for ref in ("refs/heads/2.0", "refs/tags/v2.0", "refs/tags/2.0-rc2", FINAL + "\n"):
+        for ref in ("refs/heads/" + VERSION, "refs/tags/v" + VERSION, FINAL + "-rc2", FINAL + "\n"):
             with self.assertRaisesRegex(ValueError, "unexpected repository or tag"):
                 release.publish(REPO, ref, COMMIT, self.folder)
         self.assertEqual(self.events, [])
@@ -85,7 +96,7 @@ class ReleaseTests(unittest.TestCase):
     def test_different_commit(self):
         self.candidate()
         self.tags[RC] = "b" * 40
-        with self.assertRaisesRegex(ValueError, "tag 2.0-rc1 does not point at this commit"):
+        with self.assertRaisesRegex(ValueError, f"tag {re.escape(VERSION)}-rc1 does not point at this commit"):
             self.promote()
         self.assertEqual(self.events, [])
 
@@ -118,17 +129,17 @@ class ReleaseTests(unittest.TestCase):
         self.assertTrue(self.releases[1]["prerelease"])
         self.assertFalse(self.releases[1]["draft"])
         sums = "".join(f"{hashlib.sha256(FILES[name]).hexdigest()}  {name}\n" for name in (
-            "GacPass-2.0-windows-x64.exe", "GacPass-2.0-macos-arm64.zip",
-            "GacPass-2.0-linux-x86_64.tar.gz", "GacPass-2.0-licenses.zip"))
+            f"GacPass-{VERSION}-windows-x64.exe", f"GacPass-{VERSION}-macos-arm64.zip",
+            f"GacPass-{VERSION}-linux-x86_64.tar.gz", f"GacPass-{VERSION}-licenses.zip"))
         expected = {**FILES, SUMS: sums.encode()}
         self.promote()
         item = self.releases[2]
-        self.assertEqual(item["name"], "GacPass 2.0")
+        self.assertEqual(item["name"], f"GacPass {VERSION}")
         self.assertFalse(item["draft"])
         self.assertFalse(item["prerelease"])
         self.assertEqual({a["name"]: self.blobs[a["id"]] for a in item["assets"]}, expected)
         self.assertEqual(self.events[-3:], [("PATCH", "releases/2"), ("DELETE", "releases/1"),
-                                            ("DELETE", "git/refs/tags/2.0-rc1")])
+                                            ("DELETE", "git/" + RC)])
 
 
 if __name__ == "__main__":
