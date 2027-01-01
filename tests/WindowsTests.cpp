@@ -512,6 +512,7 @@ namespace view
 				CHECK_EQ(ToUtf8(editor.SuggestedName()), ToUtf8(name));
 				CHECK_EQ(editor.title.field.GetText().Length(), 0);
 			}
+			Type("edit.reference0", L"example.co.uk");
 			for (auto invalid : { L"jbsw", L"JBSWY3DPEHPK3PX!" })
 			{
 				Type("edit.key", invalid);
