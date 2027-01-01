@@ -167,7 +167,7 @@ void Field::Place(const Rect& visible, const Rect& bounds)
 	{
 		bool arabic = TextStyle{ font, size }.RightToLeft(box->GetText());
 		auto family = arabic ? L"Geist,DejaVu Sans,Noto Sans Arabic" : L"Geist";
-		auto properties = box->GetFont();
+		auto properties = box->GetFont().Value();
 		if (properties.fontFamily != family)
 		{
 			properties.fontFamily = family;
