@@ -123,6 +123,7 @@ namespace gacpass
 		virtual vl::WString GetAddress() = 0;
 		virtual vl::WString GetStatus() = 0;
 		virtual bool IsConnected() = 0;
+		virtual bool HasClockWarning() = 0;
 		virtual vl::WString StatusText() = 0;
 	};
 

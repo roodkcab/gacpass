@@ -189,7 +189,7 @@ async function testResume(scenario, platform) {
   loadBackground();
   await eval(scripts.main);
   check(lists === 1 && opens === 1 && timers.size === 2, 'initial wait');
-  check(elements['state-text'].textContent === localized('保持弹窗打开，解锁后会自动接着填写。', 'Keep this popup open. Filling will resume when you unlock GacPass.', 'この画面を開いたままにしてください。ロック解除後に入力を再開します。', 'Gardez cette fenêtre ouverte. Le remplissage reprendra après le déverrouillage.', 'Lassen Sie dieses Fenster geöffnet. Nach dem Entsperren geht das Ausfüllen weiter.', 'Mantenga abierta esta ventana. El formulario se seguirá rellenando tras el desbloqueo.', 'أبقِ النافذة المنبثقة مفتوحة. سيُستأنف الملء تلقائيًا بعد إلغاء القفل.'), 'wait text');
+  check(elements['state-text'].textContent === localized('保持弹窗打开，解锁后会自动接着填写。', 'Keep this popup open. Filling will resume when you unlock GacPass.', 'この画面を開いたままにしてください。ロック解除後に入力を再開します。', 'Gardez cette fenêtre ouverte. Le remplissage reprendra après le déverrouillage.', 'Lassen Sie dieses Fenster geöffnet. Nach dem Entsperren geht das Ausfüllen weiter.', 'Mantenga abierta esta ventana. El formulario se seguirá rellenando tras el desbloqueo.', 'أبقِ النافذة المنبثقة مفتوحة. سيُستأنف الملء تلقائيًا بعد فتح القفل.'), 'wait text');
   const changes = {
     refresh() { self.documentId = 'next'; },
     navigate() { tab.url = 'https://example.com/next'; },
@@ -246,7 +246,7 @@ async function testResume(scenario, platform) {
     else if (scenario === 'relocked') check(title === localized('GacPass 已锁定', 'GacPass is locked', 'GacPass はロック中です', 'GacPass est verrouillé', 'GacPass ist gesperrt', 'GacPass está bloqueado', 'تطبيق GacPass مقفل'), 'no second wait');
     else {
       const expired = ['timeout', 'late'].includes(scenario);
-      check(title === (expired ? localized('等待解锁超时', 'Unlock timed out', 'ロック解除がタイムアウトしました', 'Délai de déverrouillage dépassé', 'Zeit zum Entsperren abgelaufen', 'Se agotó el tiempo de desbloqueo', 'انتهت مهلة إلغاء القفل') : localized('页面已变化', 'Page changed', 'ページが変わりました', 'Page modifiée', 'Seite geändert', 'La página ha cambiado', 'تغيّرت الصفحة')), 'stopped');
+      check(title === (expired ? localized('等待解锁超时', 'Unlock timed out', 'ロック解除がタイムアウトしました', 'Délai de déverrouillage dépassé', 'Zeit zum Entsperren abgelaufen', 'Se agotó el tiempo de desbloqueo', 'انتهت مهلة فتح القفل') : localized('页面已变化', 'Page changed', 'ページが変わりました', 'Page modifiée', 'Seite geändert', 'La página ha cambiado', 'تغيّرت الصفحة')), 'stopped');
       check(elements['state-text'].textContent === localized('请重新打开插件。', 'Reopen the extension.', '拡張機能を開き直してください。', 'Rouvrez l’extension.', 'Öffnen Sie die Erweiterung erneut.', 'Vuelva a abrir la extensión.', 'أعد فتح الإضافة.'), 'reopen');
       if (changes[scenario] || scenario === 'timeout') check(lists === 1, 'no more lists');
     }

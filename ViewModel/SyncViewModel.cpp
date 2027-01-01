@@ -37,8 +37,9 @@ WString SyncDevice::GetStatus()
 
 WString SyncDevice::StatusText()
 {
-	if (device.connected) return T(Id::Online);
-	return device.reason.empty() ? T(Id::Offline) : T(Id::OfflineReason, ErrorText(FromUtf8(device.reason)));
+	auto status = device.connected ? T(Id::Online)
+		: device.reason.empty() ? T(Id::Offline) : T(Id::OfflineReason, ErrorText(FromUtf8(device.reason)));
+	return HasClockWarning() ? status + L" · " + T(Id::ClockWarning) : status;
 }
 
 /***********************************************************************

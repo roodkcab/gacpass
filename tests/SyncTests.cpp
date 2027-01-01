@@ -1295,6 +1295,33 @@ TEST(Port_in_use_is_reported)
 界面
 ***********************************************************************/
 
+TEST(Device_clock_warnings)
+{
+	TempDir dir;
+	SyncDevice first({ "a", "A", "", true, "", true });
+	SyncDevice second({ "b", "B", "", false, "", true });
+	CHECK_EQ(first.IsConnected(), true);
+	CHECK_EQ(second.IsConnected(), false);
+	CHECK_EQ(first.HasClockWarning(), true);
+	CHECK_EQ(second.HasClockWarning(), true);
+	auto check = [&](i18n::Language language, const char* online, const char* offline, const char* warning)
+	{
+		CHECK_EQ(i18n::SaveLanguage(dir, language), true);
+		CHECK_EQ(ToUtf8(first.StatusText()), std::string(online) + " · " + warning);
+		CHECK_EQ(ToUtf8(second.StatusText()), std::string(offline) + " · " + warning);
+	};
+	check(i18n::Language::Chinese, "在线", "离线", "有些改动的时间超前 24 小时以上，没有接收。检查两台设备的时钟。");
+	check(i18n::Language::English, "Connected", "Offline", "Changes dated more than 24 hours ahead were rejected. Check both devices’ clocks.");
+	check(i18n::Language::Japanese, "オンライン", "オフライン", "24 時間以上先の変更は受信しませんでした。両方の端末の時計を確認してください。");
+	check(i18n::Language::French, "En ligne", "Hors ligne", "Les modifications datées de plus de 24 h dans le futur ont été refusées. Vérifiez l’heure des deux appareils.");
+	check(i18n::Language::German, "Online", "Offline", "Änderungen mit mehr als 24 Stunden Zeitvorlauf wurden abgelehnt. Prüfen Sie die Uhrzeit beider Geräte.");
+	check(i18n::Language::Spanish, "En línea", "Sin conexión", "Se rechazaron cambios con más de 24 horas de adelanto. Compruebe el reloj de ambos dispositivos.");
+	check(i18n::Language::Arabic, "متصل", "غير متصل", "لم تُقبل بعض التعديلات لأن توقيتها متقدّم بأكثر من 24 ساعة. تحقّق من ساعة كلا الجهازين.");
+	second.Update({ "b", "B", "", true, "", false });
+	CHECK_EQ(second.HasClockWarning(), false);
+	CHECK_EQ(ToUtf8(second.StatusText()), "متصل");
+}
+
 TEST(Sync_view_model)
 {
 	TempDir languageDir;

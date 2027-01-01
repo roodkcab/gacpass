@@ -966,7 +966,7 @@ void Ui::Input(const std::string& id, Field& field, const Rect& rect, const Inpu
 	{
 		// 文本框此时隐藏，由画布代替
 		if (field.box->GetPasswordChar()) text = std::wstring(text.Length(), L'\x2022').c_str();
-		Text(text, inner.x, rect.y, rect.h, { field.font, field.size, palette->ink }, inner.w);
+		Text(style.leftToRight ? LeftToRight(text) : text, inner.x, rect.y, rect.h, { field.font, field.size, palette->ink }, inner.w);
 	}
 	else if (style.placeholder != L"" && text == L"")
 	{

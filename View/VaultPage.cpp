@@ -318,7 +318,7 @@ void VaultPage::BuildList(const Rect& area, double cover)
 		double most = std::max(code, dots);
 		if (most > 0) right -= most + 12;
 		ui.Text(row.title, x, rect.y + 9, 22.5, { Font::Medium, 15, p.ink }, right - x);
-		ui.Text(row.username, x, rect.y + 31.5, 19.5, { Font::Regular, 13, p.sub }, right - x);
+		ui.Text(LeftToRight(row.username), x, rect.y + 31.5, 19.5, { Font::Regular, 13, p.sub }, right - x);
 		ui.FocusRing("row." + name, rect, radius::Row);
 	}
 	double bottom = top + rows.size() * RowPitch + 80;
@@ -456,7 +456,11 @@ double VaultPage::BuildCard(double x, double y, double width)
 
 	double top = y + 1, text = top + (first - 19.5 - 24 * usernames.size()) / 2;
 	ui.Text(T(Id::Username), left, text, 19.5, label);
-	for (size_t i = 0; i < usernames.size(); i++) ui.Text(usernames[i], left, text + 19.5 + 24 * i, 24, value);
+	for (size_t i = 0; i < usernames.size(); i++)
+	{
+		auto& line = usernames[i];
+		ui.Text(detail.username == L"" ? line : LeftToRight(line), left, text + 19.5 + 24 * i, 24, value);
+	}
 	CopyButton("copy.username", right - 44, top + first / 2 - 22, detail.username, Id::Username);
 	top += first;
 
@@ -529,7 +533,7 @@ double VaultPage::BuildReferences(double x, double y, double width)
 		top += 5;
 		for (auto& text : lines)
 		{
-			ui.Text(text, left, top, 22.5, value);
+			ui.Text(LeftToRight(text), left, top, 22.5, value);
 			top += 22.5;
 		}
 		top += 5;

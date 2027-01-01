@@ -146,8 +146,17 @@ TEST(Localized_messages)
 TEST(Arabic_text_direction)
 {
 	TempDir dir;
-	CHECK_EQ(SaveLanguage(dir, Language::Arabic), true);
 	view::TextStyle label, secret{ view::Font::Mono }, code{ view::Font::MonoMedium };
+	for (auto language : { Language::Chinese, Language::English, Language::Arabic })
+	{
+		CHECK_EQ(SaveLanguage(dir, language), true);
+		for (auto line : { L"example.org", L"bank.example.دفع.attacker.test", L"https://bank.example/دفع/attacker.test", L"دفع.attacker.test", L"دفع@example.org" })
+		{
+			auto display = view::LeftToRight(line);
+			CHECK_EQ(ToUtf8(display), "\u200e" + ToUtf8(line));
+			CHECK_EQ(label.RightToLeft(display), false);
+		}
+	}
 	CHECK_EQ(label.RightToLeft(T(Id::Settings)), true);
 	CHECK_EQ(label.RightToLeft(L"中文 Mail البريد 123"), true);
 	CHECK_EQ(label.RightToLeft(T(Id::App)), false);

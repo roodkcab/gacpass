@@ -1,6 +1,6 @@
 {
   "locked_title": {"message": "GacPass はロック中です"},
-  "locked_body": {"message": "GacPass でマスターパスワードを入力してから、ここに戻って入力してください。"},
+  "locked_body": {"message": "GacPass でマスターパスワードを入力し、ここに戻るとログイン情報を入力できます。"},
   "not_running_title": {"message": "GacPass を開いてロックを解除してください"},
   "not_running_body": {"message": "解除後に拡張機能を開き直してください。"},
   "unpaired_title": {"message": "ブラウザが未設定です"},

@@ -58,6 +58,12 @@ namespace view
 
 	enum class Font { Regular, Medium, SemiBold, Mono, MonoMedium };
 
+	// Prefix each displayed line, including continuations that begin with Arabic.
+	inline vl::WString LeftToRight(const vl::WString& line)
+	{
+		return L"\u200e" + line;
+	}
+
 	struct TextStyle
 	{
 		Font font = Font::Regular;
@@ -68,7 +74,7 @@ namespace view
 		// Direction belongs to the text run, never to its control or coordinates.
 		bool RightToLeft(const vl::WString& text) const
 		{
-			if (font == Font::Mono || font == Font::MonoMedium ||
+			if (text.Buffer()[0] == L'\u200e' || font == Font::Mono || font == Font::MonoMedium ||
 				i18n::locales[static_cast<size_t>(i18n::Current())].direction != i18n::Direction::RightToLeft) return false;
 			for (auto c : std::wstring_view(text.Buffer(), text.Length()))
 				if ((c >= 0x0620 && c <= 0x064a) || (c >= 0x066e && c <= 0x06d3)) return true;

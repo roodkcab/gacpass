@@ -128,12 +128,12 @@ double DevicePage::BuildDevices(double x, double y, double width)
 	double cardHeight = 1;
 	for (auto& row : rows)
 	{
-		if (row.device && (Current() != Language::Chinese || removing == row.device))
+		if (row.device && (Current() != Language::Chinese || removing == row.device || row.device->HasClockWarning()))
 		{
 			double buttons = 82 + ui.canvas.Measure(T(Id::ConfirmRemove), { Font::SemiBold, 14 })
 				+ ui.canvas.Measure(T(Id::Cancel), { Font::Medium, 14 });
 			if (std::max(ui.canvas.Measure(row.note, statusStyle), ui.canvas.Measure(row.name, { Font::Medium, 15 })) + buttons > width - 61)
-				row.height += 48 + (ui.canvas.Wrap(row.note, statusStyle, width - 61, true).size() - 1) * 19.5;
+				row.height += 48 + (ui.canvas.Wrap(row.note, statusStyle, width - 61, Current() != Language::Chinese).size() - 1) * 19.5;
 		}
 		cardHeight += row.height;
 	}

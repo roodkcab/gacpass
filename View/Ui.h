@@ -75,6 +75,7 @@ namespace view
 		double left = 14, right = 14;	// 文字离两边的距离
 		double radius = radius::Input;
 		bool focusRing = true;
+		bool leftToRight = false;
 		const Color* fill = nullptr;	// 默认是输入框的底色
 	};
 

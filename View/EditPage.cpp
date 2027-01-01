@@ -180,7 +180,7 @@ void EditPage::Build(const Rect& area)
 		y += 8 + ui.TextBlock(T(Id::NeedName), x, y + 8, width, 19.5, { Font::Regular, 13, p.warn });
 	}
 	y += 16;
-	y += BuildInput("edit.username", T(Id::Username), username, x, y, width) + 16;
+	y += BuildInput("edit.username", T(Id::Username), username, x, y, width, { .leftToRight = true }) + 16;
 
 	double button = ui.canvas.Measure(T(Id::Generate), { Font::Medium, 14 }) + 34;
 	double height = BuildInput("edit.password", T(Id::Password), password, x, y, width - button - 8);
@@ -227,6 +227,7 @@ double EditPage::BuildReferences(double x, double y, double width)
 		auto id = "edit.reference" + std::to_string(i);
 		InputStyle style;
 		style.placeholder = T(Id::Example);
+		style.leftToRight = true;
 		ui.Input(id, references[i].input->field, { x, y, width - 52, 46 }, style);
 		ui.IconButton(id + ".remove", x + width - 44, y + 1, Icon::Minus, p.panel, [this, i]
 		{

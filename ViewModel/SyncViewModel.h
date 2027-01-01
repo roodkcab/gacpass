@@ -15,6 +15,7 @@ public:
 	vl::WString GetAddress()override;
 	vl::WString GetStatus()override;
 	bool IsConnected()override { return device.connected; }
+	bool HasClockWarning()override { return device.clockWarning; }
 	vl::WString StatusText()override;
 };
 
