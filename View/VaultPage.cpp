@@ -40,7 +40,7 @@ size_t view::GetTile(const std::string& id)
 
 WString view::GetInitial(const WString& title)
 {
-	return title == L"" ? WString(L"?") : wupper(title.Sub(0, 1));
+	return title == L"" ? WString(L"?") : wupper(title.Sub(0, TextBoundary(title, 1)));
 }
 
 void view::DrawTile(Ui& ui, const Rect& rect, double radius, double size, size_t tile, const WString& initial)
@@ -406,6 +406,7 @@ WString VaultPage::GetShownPassword()
 	vint length = detail.password.Length();
 	vint shown = passwordShown ? static_cast<vint>(std::min<double>(length, ui.Elapsed("reveal", reveals, length * motion::RevealStep) / motion::RevealStep + 1)) : 0;
 	// 隐藏时固定 12 个点，看不出长度
+	shown = TextBoundary(detail.password, shown);
 	vint hidden = passwordShown ? std::max(vint(0), std::min(length, vint(12)) - shown) : 12;
 	return detail.password.Sub(0, shown) + std::wstring(hidden, L'\x2022').c_str();
 }

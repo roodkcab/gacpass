@@ -5,12 +5,17 @@
 #include <ctime>
 #include <future>
 #include <iostream>
+#ifndef _WIN32
 #include <sys/resource.h>
 #include <sys/stat.h>
+#endif
 
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
 #include "NativeWindow/OSX/CoreGraphics/CoreGraphicsApp.h"
+#elif defined(_WIN32)
+#include "Utf8.h"
+#include "GacUI.Windows.h"
 #else
 #include "Renderers/WGacRenderer.h"
 #endif
@@ -18,24 +23,6 @@
 using namespace vl;
 using namespace vl::presentation;
 using namespace vl::presentation::controls;
-
-class ThemePlugin : public Object, public IGuiPlugin
-{
-public:
-	GUI_PLUGIN_NAME(GacPass_Theme)
-	{
-	}
-
-	void Load(bool, bool controllerRelatedPlugins)override
-	{
-		if (controllerRelatedPlugins) view::RegisterTheme();
-	}
-
-	void Unload(bool, bool)override
-	{
-	}
-};
-GUI_REGISTER_PLUGIN(ThemePlugin)
 
 // 在后台线程执行，完成后由界面线程的定时器收尾
 class BackgroundTasks : public Object
@@ -107,8 +94,13 @@ public:
 	void GlobalTimer()override
 	{
 		tasks->Poll();
+#ifdef _WIN32
+		session->CheckIdle();
+#endif
 		session->PollSync();
+#ifndef _WIN32
 		session->PollBrowser();
+#endif
 		int64_t now = MonotonicSeconds();
 		if (now == lastCheck) return;
 		lastCheck = now;
@@ -137,6 +129,8 @@ namespace
 		uint32_t size = sizeof(path);
 		if (_NSGetExecutablePath(path, &size)) return {};
 		return std::filesystem::path(path).parent_path() / "../Resources/fonts";
+#elif defined(_WIN32)
+		return {}; // embedded resources
 #else
 		auto dir = std::filesystem::read_symlink("/proc/self/exe").parent_path();
 		return std::filesystem::exists(dir / "fonts") ? dir / "fonts" : dir / "../share/gacpass/fonts";
@@ -162,6 +156,32 @@ void GuiMain()
 	session->Lock();
 }
 
+#ifdef _WIN32
+int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
+{
+	if (!SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32)) return 1;
+	if (__argc > 1)
+	{
+		// Preserve redirected handles, attaching only to an existing terminal.
+		if (AttachConsole(ATTACH_PARENT_PROCESS))
+		{
+			for (auto stream : { stdout, stderr })
+			{
+				if (_fileno(stream) >= 0) continue;
+				FILE* output;
+				if (freopen_s(&output, "CONOUT$", "w", stream)) return 1;
+			}
+		}
+		std::vector<std::string> args(__argc);
+		std::vector<char*> argv(__argc);
+		for (int i = 0; i < __argc; ++i)
+		{
+			args[i] = ToUtf8(__wargv[i]);
+			argv[i] = args[i].data();
+		}
+		return RunCommandLine(__argc, argv.data());
+	}
+#else
 int main(int argc, char** argv)
 {
 	// 数据只给本用户；崩溃时不留下含明文的转储文件
@@ -170,6 +190,7 @@ int main(int argc, char** argv)
 	setrlimit(RLIMIT_CORE, &noCore);
 
 	if (argc > 1) return RunCommandLine(argc, argv);
+#endif
 	try
 	{
 		dataDir = PrepareDataDir();
@@ -181,6 +202,9 @@ int main(int argc, char** argv)
 		}
 #ifdef __APPLE__
 		return SetupOSXCoreGraphicsRenderer();
+#elif defined(_WIN32)
+		windows::SetWindowDefaultIcon(1);
+		return SetupWindowsDirect2DRenderer();
 #else
 		return elements::wgac::SetupWGacRenderer();
 #endif

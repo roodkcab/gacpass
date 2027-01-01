@@ -23,6 +23,7 @@ namespace view
 		~MainWindow();
 
 	private:
+		friend struct WindowTest;
 		enum class Phase { Locked, Waiting, Opening, Open };
 
 		void Update(double now);

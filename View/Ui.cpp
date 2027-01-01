@@ -5,6 +5,8 @@
 #include <numbers>
 #ifdef __APPLE__
 #include "GraphicsElement/CoreGraphics/GuiCocoaElement.h"
+#elif defined(_WIN32)
+#include "GacUI.Windows.h"
 #else
 #include "GuiWaylandElement.h"
 #endif
@@ -22,6 +24,9 @@ namespace
 #ifdef __APPLE__
 	using PlatformElement = GuiCocoaElement;
 	using PlatformElementArgs = GuiCocoaElementEventArgs;
+#elif defined(_WIN32)
+	using PlatformElement = GuiDirect2DElement;
+	using PlatformElementArgs = GuiDirect2DElementEventArgs;
 #else
 	using PlatformElement = GuiWaylandElement;
 	using PlatformElementArgs = GuiWaylandElementEventArgs;
@@ -113,7 +118,12 @@ Field::Field(Ui& _ui, Font _font, int _size, bool password)
 	box->GetFocusableComposition()->GetEventReceiver()->gotFocus.AttachLambda([this](GuiGraphicsComposition*, GuiEventArgs&)
 	{
 		ui.focused = id;
-		SetFieldFocus(ui.container->GetRelatedControlHost()->GetNativeWindow(), box->GetPasswordChar() != 0);
+		bool secret = box->GetPasswordChar() != 0;
+#ifdef _WIN32
+		// The entry editor shows its password in clear text.
+		secret = secret || id == "edit.password";
+#endif
+		SetFieldFocus(ui.container->GetRelatedControlHost()->GetNativeWindow(), secret);
 		ui.Invalidate();
 	});
 	box->GetFocusableComposition()->GetEventReceiver()->lostFocus.AttachLambda([this](GuiGraphicsComposition*, GuiEventArgs&)
@@ -226,7 +236,14 @@ void Ui::Attach(Surface& surface)
 {
 	auto composition = surface.composition = new GuiBoundsComposition;
 	auto element = Ptr(PlatformElement::Create());
-	element->Rendering.AttachLambda([this, &surface](GuiGraphicsComposition*, PlatformElementArgs& arguments) { Draw(surface, arguments.context); });
+	element->Rendering.AttachLambda([this, &surface](GuiGraphicsComposition*, PlatformElementArgs& arguments)
+	{
+#ifdef _WIN32
+		Draw(surface, arguments.rt);
+#else
+		Draw(surface, arguments.context);
+#endif
+	});
 	composition->SetOwnedElement(element);
 	container->AddChild(composition);
 
@@ -614,7 +631,7 @@ void Ui::Wheel(const Point& p, double delta)
 	if (!scroll) return;
 	double distance = -delta / 120 * 60;
 	if (ReduceMotion()) scroll->Jump(scroll->GetPosition() + distance);
-	else scroll->Scroll(distance, Time(), GetScrollSource());
+	else scroll->Scroll(distance, Time(), GetScrollSource(delta));
 	Invalidate();
 }
 
@@ -627,6 +644,29 @@ bool Ui::KeyDown(const gac::NativeWindowKeyInfo& arguments)
 		Invalidate();
 		return true;
 	}
+#ifdef _WIN32
+	// Native text-box shortcuts otherwise bypass ClipboardGuard.
+	if (arguments.ctrl && !arguments.alt && !arguments.osSuper)
+	{
+		auto region = FindRegion(focused);
+		auto box = region && region->field ? region->field->box : nullptr;
+		if (arguments.code == gac::VKEY::KEY_V)
+		{
+			if (box)
+			{
+				auto text = paste();
+				if (text != L"") box->SetSelectionText(text);
+			}
+			return true;
+		}
+		if (arguments.code == gac::VKEY::KEY_C || arguments.code == gac::VKEY::KEY_X)
+		{
+			if (box && box->CanCopy() && copy(box->GetSelectionText()) && arguments.code == gac::VKEY::KEY_X)
+				box->SetSelectionText(L"");
+			return true;
+		}
+	}
+#endif
 	if (arguments.ctrl || arguments.alt || arguments.osSuper) return false;
 	combining = false;
 	auto region = FindRegion(focused);
@@ -660,7 +700,7 @@ bool Ui::KeyDown(const gac::NativeWindowKeyInfo& arguments)
 	case gac::VKEY::KEY_BACK:
 		{
 			// 组字时的按键不会传到这里，按住退格清空组字后，第一次收到的就是自动重复
-			bool held = std::exchange(backHeld, true) || IsKeyRepeat();
+			bool held = std::exchange(backHeld, true) || IsKeyRepeat(arguments.autoRepeatKeyDown);
 			if (!field || !field->erase || field->GetText() != L"") return false;
 			if (!held) field->erase();
 		}

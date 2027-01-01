@@ -6,6 +6,7 @@ class IClipboard : public vl::Interface
 public:
 	virtual vl::WString Read() = 0;
 	virtual bool Write(const vl::WString& text) = 0;
+	virtual bool ClearIfUnchanged(const vl::WString& previous) { return Read() != previous || Write(L""); }
 };
 
 class SystemClipboard : public vl::Object, public IClipboard
@@ -13,6 +14,11 @@ class SystemClipboard : public vl::Object, public IClipboard
 public:
 	vl::WString Read()override;
 	bool Write(const vl::WString& text)override;
+#ifdef _WIN32
+	bool ClearIfUnchanged(const vl::WString& previous)override;
+private:
+	unsigned long sequence = 0;
+#endif
 };
 
 // 复制出去的内容过一会儿清空。用户后来复制了别的内容时不动
@@ -22,6 +28,9 @@ public:
 	static constexpr int64_t KeepSeconds = 30;
 
 	ClipboardGuard(vl::Ptr<IClipboard> _clipboard);
+#ifdef _WIN32
+	~ClipboardGuard() { Clear(); }
+#endif
 	// now 是单调时钟的整秒数
 	bool Copy(const vl::WString& text, int64_t now);
 	void CheckTime(int64_t now);

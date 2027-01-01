@@ -337,7 +337,7 @@ void Sidebar::PlainRow(const std::string& id, const Rect& rect, const WString& n
 	if (!IsWide())
 	{
 		if (dashed) DashedTile(rect);
-		Tile(rect, dashed ? WString(L"–") : name.Sub(0, 1), p.bg.Alpha(0), color);
+		Tile(rect, dashed ? WString(L"–") : name.Sub(0, TextBoundary(name, 1)), p.bg.Alpha(0), color);
 		return;
 	}
 	TextStyle number{ Font::Regular, 13, p.sub };

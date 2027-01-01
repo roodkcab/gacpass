@@ -1,5 +1,8 @@
 #include "MainWindow.h"
 #include "Messages.h"
+#ifdef _WIN32
+#include "ViewModel/ClipboardGuard.h"
+#endif
 #ifdef __APPLE__
 #include "Platform.h"
 #endif
@@ -9,6 +12,24 @@ using namespace vl::presentation::compositions;
 using namespace vl::presentation::controls;
 using namespace vl::presentation::templates;
 using namespace view;
+
+class ThemePlugin : public Object, public vl::presentation::IGuiPlugin
+{
+public:
+	GUI_PLUGIN_NAME(GacPass_Theme)
+	{
+	}
+
+	void Load(bool, bool controllerRelatedPlugins)override
+	{
+		if (controllerRelatedPlugins) view::RegisterTheme();
+	}
+
+	void Unload(bool, bool)override
+	{
+	}
+};
+GUI_REGISTER_PLUGIN(ThemePlugin)
 
 namespace
 {
@@ -71,10 +92,14 @@ MainWindow::MainWindow(Ptr<gacpass::IViewModel> viewModel, const std::filesystem
 	, browserReturn(*login.Obj(), MonotonicSeconds)
 #endif
 {
+#ifdef _WIN32
+	ui.copy = [this](const WString& text) { return codeBook->Copy(text); };
+	ui.paste = [] { return SystemClipboard().Read(); };
+#endif
 	SetText(L"GacPass");
 	GetContainerComposition()->SetPreferredMinSize({ 360, 480 });
 	SetClientSize({ 1120, 720 });
-	SetSystemAppearance(dark);
+	SetSystemAppearance(GetNativeWindow(), dark);
 	ui.SetPalette(GetPalette(dark));
 
 	lockPage.key = [this]
@@ -151,7 +176,7 @@ MainWindow::MainWindow(Ptr<gacpass::IViewModel> viewModel, const std::filesystem
 	});
 
 	// Dock 里的缩略图是最小化那一刻的画面，锁定后不会更新
-	minimizeObserver = OnMinimize([this](bool value)
+	minimizeObserver = OnMinimize(GetNativeWindow(), [this](bool value)
 	{
 		covered = value;
 		ui.Invalidate();
@@ -302,7 +327,7 @@ void MainWindow::Build()
 {
 	if (!ui.drawing)
 	{
-		if (phase == Phase::Opening && (silk.IsOpened() || ui.window.w != openingWindow.w || ui.window.h != openingWindow.h))
+		if (phase == Phase::Opening && (silk.IsOpened() || ReduceMotion() || ui.window.w != openingWindow.w || ui.window.h != openingWindow.h))
 		{
 			phase = Phase::Open;
 			silk.Reset();
@@ -416,7 +441,7 @@ bool MainWindow::ShowEntries()
 void MainWindow::ToggleTheme()
 {
 	dark = !dark;
-	SetSystemAppearance(dark);
+	SetSystemAppearance(GetNativeWindow(), dark);
 	ui.SetPalette(GetPalette(dark));
 	try
 	{

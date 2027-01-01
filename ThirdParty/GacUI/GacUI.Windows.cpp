@@ -3766,6 +3766,12 @@ WindowsDirect2DParagraph (Formatting)
 					DWRITE_TEXT_RANGE range;
 					range.startPosition=(int)start;
 					range.length=(int)length;
+					// GacPass: use the same private font collection as the canvas.
+					extern IDWriteFontCollection* GetApplicationFonts();
+					if (auto fonts = GetApplicationFonts(); fonts && (value == L"Geist" || value == L"Geist Mono"))
+					{
+						if (FAILED(textLayout->SetFontCollection(fonts, range))) return false;
+					}
 					HRESULT hr=textLayout->SetFontFamilyName(value.Buffer(), range);
 					return !FAILED(hr);
 				}

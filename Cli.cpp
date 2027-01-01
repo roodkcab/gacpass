@@ -38,7 +38,7 @@ namespace
 			std::cerr << "GacPass is running, please close it first.\n";
 			return ExitError;
 		}
-		auto report = ImportLegacy(dir, legacyPath, usernames);
+		auto report = ImportLegacy(dir, std::filesystem::u8path(legacyPath), usernames);
 		std::cout << "Imported entries: " << report.entries << "\nImported references: " << report.references << "\n";
 		if (!report.invalidUtf8.empty())
 		{
@@ -50,7 +50,7 @@ namespace
 
 	int Verify(const char* legacyPath)
 	{
-		auto report = VerifyLegacy(PrepareDataDir(), legacyPath);
+		auto report = VerifyLegacy(PrepareDataDir(), std::filesystem::u8path(legacyPath));
 		std::cout
 			<< "Entries: old " << report.legacyEntries << ", vault " << report.vaultEntries << "\n"
 			<< "References: old " << report.legacyReferences << ", vault " << report.vaultReferences << "\n"

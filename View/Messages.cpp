@@ -88,8 +88,12 @@ WString view::DescribeTime(int64_t time, int64_t now)
 	if (days < 14) return L"上周";
 	tm then{}, today{};
 	time_t seconds = time / 1000, current = now / 1000;
+#ifdef _WIN32
+	if (localtime_s(&then, &seconds) || localtime_s(&today, &current)) return L"";
+#else
 	localtime_r(&seconds, &then);
 	localtime_r(&current, &today);
+#endif
 	if (then.tm_year == today.tm_year) return itow(then.tm_mon + 1) + L" 月 " + itow(then.tm_mday) + L" 日";
 	return itow(then.tm_year + 1900) + L" 年 " + itow(then.tm_mon + 1) + L" 月";
 }

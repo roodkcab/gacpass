@@ -65,7 +65,7 @@ void Session::Open(std::unique_ptr<Vault> unlocked)
 		return HandleBrowserRequest(*this, request, time(nullptr));
 	});
 #endif
-	NotifyActivity();
+	lastActivity = clock();
 	StateChanged();
 }
 
@@ -90,6 +90,10 @@ void Session::SetAutoLockMinutes(int64_t minutes)
 
 void Session::NotifyActivity()
 {
+#ifdef _WIN32
+	// The first input after resume can arrive before the next timer tick.
+	CheckIdle();
+#endif
 	lastActivity = clock();
 }
 

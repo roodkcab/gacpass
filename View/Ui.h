@@ -84,6 +84,10 @@ namespace view
 	public:
 		Ui(vl::presentation::compositions::GuiGraphicsComposition* _container, std::function<void()> _build, std::function<void()> _buildTop);
 
+#ifdef _WIN32
+		std::function<bool(const vl::WString&)> copy;
+		std::function<vl::WString()> paste;
+#endif
 		Canvas canvas;
 		const Palette* palette = nullptr;
 		double now = 0;				// 毫秒

@@ -65,6 +65,16 @@ namespace view
 		double spacing = 0;		// 字距，以字号为单位
 	};
 
+	// Don't split a UTF-16 surrogate pair when wrapping, revealing or taking initials.
+	inline vl::vint TextBoundary(const vl::WString& text, vl::vint end)
+	{
+		if constexpr (sizeof(wchar_t) == 2)
+		{
+			if (end > 0 && end < text.Length() && text[end] >= 0xdc00 && text[end] <= 0xdfff) return end + 1;
+		}
+		return end;
+	}
+
 	// 单色，或沿 from 到 to 的线性渐变
 	struct Paint
 	{
@@ -78,7 +88,7 @@ namespace view
 			: color(_color), gradient(true), from(_from), to(_to), end(_end) {}
 	};
 
-	// 在 GacUI 给的 cairo 或 Core Graphics 上下文里画矢量图形和文字，坐标是窗口内的逻辑像素
+	// 在 GacUI 给的 cairo、Direct2D 或 Core Graphics 上下文里画矢量图形和文字，坐标是窗口内的逻辑像素
 	class Canvas
 	{
 	public:
@@ -123,16 +133,16 @@ namespace view
 	// 用户在系统里开了“减弱动态效果”
 	bool ReduceMotion();
 	// 正在处理的滚动事件来自滚轮还是触控板。Linux 一律按滚轮处理
-	Glide::Source GetScrollSource();
+	Glide::Source GetScrollSource(double delta);
 	// 正在处理的按键是不是按住不放产生的。Linux 上不会自动重复，总是 false
-	bool IsKeyRepeat();
+	bool IsKeyRepeat(bool repeat);
 	// 滚动动画期间调快界面定时器。Linux 的刷新由合成器决定，不用调
 	void SetFastTimer(bool fast);
 	// 让系统画的标题栏跟随深浅色
-	void SetSystemAppearance(bool dark);
+	void SetSystemAppearance(vl::presentation::INativeWindow*, bool dark);
 	// 窗口即将最小化时用 true 调用，返回后立即显示新画面；还原后用 false 调用。返回值销毁后不再调用
-	std::shared_ptr<void> OnMinimize(std::function<void(bool)> handler);
+	std::shared_ptr<void> OnMinimize(vl::presentation::INativeWindow*, std::function<void(bool)> handler);
 	// 输入框得到或失去焦点时调用，丢掉没上完的字。password 表示密码框得到焦点：只收英文输入源，
-	// 窗口在前台时打开安全键盘输入。只对 macOS 有效
+	// 窗口在前台时打开安全键盘输入。Windows 只禁用密码框的输入法
 	void SetFieldFocus(vl::presentation::INativeWindow* window, bool password);
 }

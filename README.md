@@ -7,11 +7,11 @@ GacPass是一个本地密码管理工具。
 
 - 复制的内容 30 秒后从剪贴板清除，锁定和退出时立即清除；期间剪贴板被换成别的内容时不会动它。
 - 删除后 6 秒内可以撤销，过后才真正删除并同步到其他设备。锁定或退出时，等待撤销的删除立即生效。
-- 用标签整理条目：在详情里点“+ 标签”，或把条目拖到侧边栏的标签上。按住 ⌘（Linux 为 Ctrl）点击，可以多选条目或同时按几个标签筛选；搜索框里以 `#` 开头搜标签，`#分组/标签` 只搜这个分组里的，`#分组/` 搜分组里的任意标签。同一个分组里标签不能同名，不同分组可以；移到已有同名标签的分组会合并，可以撤销。
+- 用标签整理条目：在详情里点“+ 标签”，或把条目拖到侧边栏的标签上。按住 ⌘（Linux 和 Windows 为 Ctrl）点击，可以多选条目或同时按几个标签筛选；搜索框里以 `#` 开头搜标签，`#分组/标签` 只搜这个分组里的，`#分组/` 搜分组里的任意标签。同一个分组里标签不能同名，不同分组可以；移到已有同名标签的分组会合并，可以撤销。
 - 左下角可以切换深色和浅色、锁定、打开设置。
 
 ### 构建
-支持 macOS（Apple Silicon）和 Linux（Wayland）。需要 CMake 3.25 以上，首次构建会联网下载 SQLite3MultipleCiphers（macOS 还会下载并编译 OpenSSL）。
+支持 Windows 10/11（x64）、macOS（Apple Silicon）和 Linux（Wayland）。需要 CMake 3.25 以上，首次构建会联网下载 SQLite3MultipleCiphers（macOS 和 Windows 还会下载并编译 OpenSSL）。
 
 macOS（安装 Xcode）：
 ```sh
@@ -33,10 +33,18 @@ cmake --install build --prefix ~/.local
 
 界面代码在 `View/`，颜色只在 `View/Theme.cpp` 里定义。
 
-Windows 工程（`Gacpass.sln` 等）仅保留，不再维护，不保证能编译。
+Windows 10/11 x64 使用 Visual Studio 2026，安装“使用 C++ 的桌面开发”，包含 MSVC、Windows SDK 和 CMake 工具。选择“打开文件夹”打开仓库根目录，选择 `windows` 预设和 `GacPass` 目标，或在开发人员命令提示符中运行
+
+```bat
+cmake --preset windows
+cmake --build --preset windows
+ctest --test-dir out/windows -C Release --output-on-failure
+```
+
+只需复制 `out/windows/Release/GacPass.exe`。旧的 `Gacpass.sln` 编不出新版。Windows 版支持设备同步，不支持浏览器插件，也不启动浏览器桥接服务。
 
 ### 数据
-数据目录：macOS 为 `~/Library/Application Support/GacPass`，Linux 为 `${XDG_DATA_HOME:-~/.local/share}/GacPass`，可用环境变量 `GACPASS_HOME` 指定。
+数据目录：Windows 为 `%LOCALAPPDATA%\GacPass`，macOS 为 `~/Library/Application Support/GacPass`，Linux 为 `${XDG_DATA_HOME:-~/.local/share}/GacPass`，可用环境变量 `GACPASS_HOME` 指定。
 - `gacpass.db`：整库加密的数据库
 - `vault.json`：用主密码加密的数据密钥，两个文件必须一起备份
 - `theme`：选用的深色或浅色主题
@@ -130,18 +138,18 @@ GacPass 解锁后，在登录页按 Ctrl+Y（macOS 为 Command+Y）或点插件�
 - [x] 多设备同步
 
 # GacPass
-GacPass is a local password management software for macOS and Linux.
+GacPass is a local password management software for Windows, macOS and Linux.
 GacPass associates one website and one password as an entry, allowing to be added/removed/edited and search by website.
 When adding password, one can easily generate complex code using code generator.
 Copying a password is as simple as double clicking an entry, or selecting it with the arrow keys in the search box and pressing Enter.
 
 - Copied text is cleared from the clipboard after 30 seconds, and immediately when locking or quitting, unless something else has been copied since.
 - Deleting an entry can be undone for 6 seconds; only then is it really deleted and synced. Locking or quitting completes a pending deletion at once.
-- Entries are organized with tags: click “+ 标签” in an entry, or drag entries onto a tag in the sidebar. ⌘-click (Ctrl-click on Linux) selects several entries or filters by several tags; a search starting with `#` looks for tags, `#group/tag` only looks in that group, and `#group/` finds any tag in it. Tag names are unique within a group but may repeat across groups; moving a tag to a group that already has the name merges the two, which can be undone.
+- Entries are organized with tags: click “+ 标签” in an entry, or drag entries onto a tag in the sidebar. ⌘-click (Ctrl-click on Linux and Windows) selects several entries or filters by several tags; a search starting with `#` looks for tags, `#group/tag` only looks in that group, and `#group/` finds any tag in it. Tag names are unique within a group but may repeat across groups; moving a tag to a group that already has the name merges the two, which can be undone.
 - The buttons at the bottom left switch between the dark and light theme, lock the vault and open the settings.
 
 ### Building
-macOS (Apple Silicon) and Linux (Wayland) are supported. CMake 3.25 or later is required. The first build downloads SQLite3MultipleCiphers (and builds OpenSSL on macOS).
+Windows 10/11 (x64), macOS (Apple Silicon) and Linux (Wayland) are supported. CMake 3.25 or later is required. The first build downloads SQLite3MultipleCiphers (and builds OpenSSL on macOS and Windows).
 
 macOS (with Xcode):
 ```sh
@@ -163,10 +171,18 @@ cmake --install build --prefix ~/.local
 
 The user interface is in `View/`; colors are defined only in `View/Theme.cpp`. It is available in Chinese only.
 
-The Windows project files (`Gacpass.sln` etc.) are kept but no longer maintained.
+On Windows 10/11 x64, install Visual Studio 2026 with Desktop development with C++, including MSVC, the Windows SDK and the CMake tools. Use Open Folder on the repository root, select the `windows` preset and build the `GacPass` target. From a Developer Command Prompt you can also run
+
+```bat
+cmake --preset windows
+cmake --build --preset windows
+ctest --test-dir out/windows -C Release --output-on-failure
+```
+
+Copy just `out/windows/Release/GacPass.exe`. The old `Gacpass.sln` cannot build this version. Windows supports device sync. Browser extensions and the browser bridge are unavailable on Windows.
 
 ### Data
-Data directory: `~/Library/Application Support/GacPass` on macOS, `${XDG_DATA_HOME:-~/.local/share}/GacPass` on Linux, or `GACPASS_HOME` if set.
+Data directory: `%LOCALAPPDATA%\GacPass` on Windows, `~/Library/Application Support/GacPass` on macOS, `${XDG_DATA_HOME:-~/.local/share}/GacPass` on Linux, or `GACPASS_HOME` if set.
 - `gacpass.db`: the fully encrypted database
 - `vault.json`: the data key encrypted by the master password; always back up both files together
 - `theme`: the chosen dark or light theme

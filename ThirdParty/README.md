@@ -3,7 +3,7 @@
 | 目录 | 来源 | commit / 版本 | 取用内容 |
 |---|---|---|---|
 | `GacUI/` | https://github.com/vczh-libraries/wGac | `6c3fae06178481cb3800ee37df0970624ebeaaa5` | `Import/` 中运行时所需的文件，macOS 与 Linux 共用 |
-| `GacUI/*.Windows.*` | https://github.com/vczh-libraries/Release | `db519b02c52e89aeea74f91909691706b19b827d` | `Import/` 中的 Vlpp、VlppOS、GacUI Windows 平台文件，原样保留 |
+| `GacUI/*.Windows.*` | https://github.com/vczh-libraries/Release | `db519b02c52e89aeea74f91909691706b19b827d` | `Import/` 中的 Vlpp、VlppOS、GacUI Windows 平台文件 |
 | `wGac/WGac/` | https://github.com/vczh-libraries/wGac | `6c3fae06178481cb3800ee37df0970624ebeaaa5` | Wayland 平台层 |
 | `iGac/Mac/` | https://github.com/vczh-libraries/iGac | `65ec6a03611fee3a9b1adf1d8cdd3cff4d93b3d8` | macOS 平台层 |
 
@@ -14,6 +14,7 @@
 除下面几处修复外，以上文件未做修改，编译所需的调整都写在根目录的 `CMakeLists.txt`。
 
 - `iGac/Mac/NativeWindow/OSX/CocoaNativeController.mm`：应用代理把重新打开事件转为进程内通知，启动期间收到的事件等主窗口显示后再转发。补丁尚未合入上游。
+- `GacUI/GacUI.Windows.cpp`：DirectWrite 段落设置 Geist 字体时，使用画布从程序资源加载的私有字体集合。否则输入框只能从系统查找字体。
 - `GacUI/GacUI.{h,cpp}`：`GuiGraphicsHost` 增加 `RenderImmediately`，窗口最小化、隐藏或还在等帧回调时也立即画出并提交一帧。锁定时靠它清掉窗口里的明文。补丁尚未合入上游。
 - `iGac/Mac/NativeWindow/OSX/ServicesImpl/CocoaScreenService.{h,mm}`：窗口不在任何屏幕上时，`GetScreen` 依次改用父窗口所在的屏幕、主屏幕，不再返回空指针使下拉框崩溃；显示器变化时刷新屏幕列表，已交出去的屏幕指针保持有效。补丁尚未合入上游。
 - `wGac/WGac/` 下的 `WGacNativeWindow.{h,cpp}`、`Wayland/WaylandDisplay.{h,cpp}`、`Services/WGacScreenService.cpp`：弹出菜单的位置改变后通知合成器，屏幕尺寸改读真实输出，使下拉框紧贴控件。取自 https://github.com/roodkcab/wGac 的 `fix/popup-position` 分支，commit `59528546b88d2539c25992586117f2897374d97a`，尚未合入上游。

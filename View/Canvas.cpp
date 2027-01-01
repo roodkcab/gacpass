@@ -86,19 +86,23 @@ std::vector<WString> Canvas::Wrap(const WString& text, const TextStyle& style, d
 	std::vector<WString> lines;
 	vint start = 0;
 	double used = 0;
-	for (vint i = 0; i < text.Length(); i++)
+	vl::vint previous = 0;
+	for (vint i = 0; i < text.Length();)
 	{
-		double advance = Measure(text.Sub(i, 1), style);
+		auto next = TextBoundary(text, i + 1);
+		double advance = Measure(text.Sub(i, next - i), style);
 		if (i > start && used + advance > width)
 		{
 			// 标点不放在行首，连同前一个字一起换行
-			if (i > start + 1 && wcschr(L"，。、；：？！）」", text[i])) i--;
+			if (previous > start && wcschr(L"，。、；：？！）」", text[i])) i = previous;
 			lines.push_back(text.Sub(start, i - start));
 			start = i;
 			used = 0;
-			advance = Measure(text.Sub(i, 1), style);
+			continue;
 		}
 		used += advance;
+		previous = i;
+		i = next;
 	}
 	lines.push_back(text.Sub(start, text.Length() - start));
 	return lines;

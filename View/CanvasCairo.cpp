@@ -227,12 +227,12 @@ bool view::ReduceMotion()
 	return false;
 }
 
-Glide::Source view::GetScrollSource()
+Glide::Source view::GetScrollSource(double)
 {
 	return Glide::Source::Wheel;
 }
 
-bool view::IsKeyRepeat()
+bool view::IsKeyRepeat(bool)
 {
 	return false;
 }
@@ -241,11 +241,11 @@ void view::SetFastTimer(bool)
 {
 }
 
-void view::SetSystemAppearance(bool)
+void view::SetSystemAppearance(vl::presentation::INativeWindow*, bool)
 {
 }
 
-std::shared_ptr<void> view::OnMinimize(std::function<void(bool)>)
+std::shared_ptr<void> view::OnMinimize(vl::presentation::INativeWindow*, std::function<void(bool)>)
 {
 	// Wayland 不通知最小化。任务栏的缩略图取自窗口当前的内容，锁定后会跟着更新
 	return nullptr;

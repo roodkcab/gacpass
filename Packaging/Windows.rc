@@ -1,0 +1,32 @@
+#include <winver.h>
+
+1 ICON "GacPass.ico"
+101 RCDATA "fonts/Geist-Regular.ttf"
+102 RCDATA "fonts/Geist-Medium.ttf"
+103 RCDATA "fonts/Geist-SemiBold.ttf"
+104 RCDATA "fonts/GeistMono-Regular.ttf"
+105 RCDATA "fonts/GeistMono-Medium.ttf"
+106 RCDATA "../ThirdParty/licenses/Geist-OFL-1.1.txt"
+
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "GacPass"
+            VALUE "FileVersion", "1.0.0"
+            VALUE "OriginalFilename", "GacPass.exe"
+            VALUE "ProductName", "GacPass"
+            VALUE "ProductVersion", "1.0.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

@@ -163,9 +163,14 @@ double DevicePage::BuildDevices(double x, double y, double width)
 		y += 21;
 		y += ui.TextBlock(addresses, x, y, width, 21, { Font::Mono, 13, p.ink });
 	}
+#ifdef _WIN32
+	return y;
+#else
 	return BuildBrowsers(x, y + 22, width);
+#endif
 }
 
+#ifndef _WIN32
 double DevicePage::BuildBrowsers(double x, double y, double width)
 {
 	auto& p = *ui.palette;
@@ -221,6 +226,8 @@ double DevicePage::BuildBrowsers(double x, double y, double width)
 	}
 	return y;
 }
+
+#endif
 
 double DevicePage::BuildPairing(double x, double y, double width)
 {

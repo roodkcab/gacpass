@@ -284,14 +284,14 @@ bool view::ReduceMotion()
 	return [[NSWorkspace sharedWorkspace] accessibilityDisplayShouldReduceMotion];
 }
 
-Glide::Source view::GetScrollSource()
+Glide::Source view::GetScrollSource(double)
 {
 	NSEvent* event = NSApp.currentEvent;
 	if (event.type != NSEventTypeScrollWheel || !event.hasPreciseScrollingDeltas) return Glide::Source::Wheel;
 	return event.momentumPhase == NSEventPhaseNone ? Glide::Source::Touch : Glide::Source::Momentum;
 }
 
-bool view::IsKeyRepeat()
+bool view::IsKeyRepeat(bool)
 {
 	NSEvent* event = NSApp.currentEvent;
 	return event.type == NSEventTypeKeyDown && event.isARepeat;
@@ -305,12 +305,12 @@ void view::SetFastTimer(bool fast)
 	vl::presentation::osx::GetCocoaInputService()->SetTimerInterval(fast ? FastInterval : CocoaInputService::DefaultTimerInterval);
 }
 
-void view::SetSystemAppearance(bool dark)
+void view::SetSystemAppearance(vl::presentation::INativeWindow*, bool dark)
 {
 	NSApp.appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
 }
 
-std::shared_ptr<void> view::OnMinimize(std::function<void(bool)> handler)
+std::shared_ptr<void> view::OnMinimize(vl::presentation::INativeWindow*, std::function<void(bool)> handler)
 {
 	auto center = [NSNotificationCenter defaultCenter];
 	id minimizing = [center addObserverForName:NSWindowWillMiniaturizeNotification object:nil queue:nil usingBlock:^(NSNotification* notification)

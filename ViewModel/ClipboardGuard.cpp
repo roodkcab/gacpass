@@ -1,4 +1,7 @@
 #include "ClipboardGuard.h"
+#ifdef _WIN32
+#include "WindowsClipboard.h"
+#endif
 
 using namespace vl;
 using namespace vl::presentation;
@@ -9,12 +12,34 @@ WString SystemClipboard::Read()
 	return reader->ContainsText() ? reader->GetText() : WString::Empty;
 }
 
+#ifdef _WIN32
+bool SystemClipboard::Write(const WString& text)
+{
+	auto owner = GetActiveWindow();
+	if (!owner || !OpenClipboard(owner)) return false;
+	bool success = EmptyClipboard() && WritePrivateText(text, SetClipboardData);
+	if (success) sequence = GetClipboardSequenceNumber();
+	CloseClipboard();
+	return success;
+}
+
+bool SystemClipboard::ClearIfUnchanged(const WString&)
+{
+	// Check and clear under the same OS lock. A later copy, even of identical
+	// text, belongs to the user. If busy, ClipboardGuard will retry.
+	if (!OpenClipboard(nullptr)) return false;
+	bool success = GetClipboardSequenceNumber() != sequence || EmptyClipboard();
+	CloseClipboard();
+	return success;
+}
+#else
 bool SystemClipboard::Write(const WString& text)
 {
 	auto writer = GetCurrentController()->ClipboardService()->WriteClipboard();
 	writer->SetText(text);
 	return writer->Submit();
 }
+#endif
 
 ClipboardGuard::ClipboardGuard(Ptr<IClipboard> _clipboard)
 	: clipboard(_clipboard)
@@ -39,6 +64,6 @@ void ClipboardGuard::Clear()
 {
 	if (copied == L"") return;
 	// 写入失败时留着，下次再清
-	if (clipboard->Read() == copied && !clipboard->Write(L"")) return;
+	if (!clipboard->ClearIfUnchanged(copied)) return;
 	copied = L"";
 }

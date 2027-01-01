@@ -70,7 +70,12 @@ if(APPLE)
     target_link_libraries(GacPlatform PUBLIC GacUI
         "-framework Cocoa" "-framework Quartz" "-framework CoreGraphics"
         "-framework UniformTypeIdentifiers" "-framework Carbon")
-elseif(NOT WIN32)
+elseif(WIN32)
+    add_library(GacPlatform STATIC ${GACUI_DIR}/GacUI.Windows.cpp)
+    # The Windows UI Automation provider uses the SDK min/max macros.
+    target_compile_options(GacPlatform PRIVATE /UNOMINMAX)
+    target_link_libraries(GacPlatform PUBLIC GacUI dwmapi imm32 comctl32)
+else()
     find_package(PkgConfig REQUIRED)
     find_package(Threads REQUIRED)
     find_package(X11 REQUIRED COMPONENTS Xfixes)
@@ -202,12 +207,7 @@ else()
     target_sources(GacPassUI PRIVATE ViewModel/BrowserRequest.cpp)
 endif()
 
-if(NOT WIN32)
-# SecureDelete 没有被直接引用，放在可执行文件里才不会被链接器丢掉
-add_executable(GacPass
-    Cli.cpp
-    Main.cpp
-    Lib/SecureDelete.cpp
+set(VIEW_SOURCES
     View/Canvas.cpp
     View/DevicePage.cpp
     View/Drag.cpp
@@ -229,13 +229,26 @@ add_executable(GacPass
     View/Ui.cpp
     View/VaultPage.cpp
 )
+if(WIN32)
+    add_library(GacPassViews STATIC ${VIEW_SOURCES} View/CanvasDirect2D.cpp View/Windows.cpp)
+    target_link_libraries(GacPassViews PUBLIC GacPassUI GacPlatform)
+    add_executable(GacPass WIN32 Main.cpp Cli.cpp Packaging/Windows.rc)
+    target_include_directories(GacPass PRIVATE Packaging)
+    target_link_libraries(GacPass PRIVATE GacPassViews)
+    set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT GacPass)
+else()
+    # SecureDelete 没有被直接引用，放在可执行文件里才不会被链接器丢掉
+    add_executable(GacPass Main.cpp Cli.cpp Lib/SecureDelete.cpp ${VIEW_SOURCES})
+    target_link_libraries(GacPass PRIVATE GacPassUI GacPlatform)
+endif()
 if(APPLE)
     target_sources(GacPass PRIVATE View/CanvasQuartz.mm View/Summon.mm)
     set_source_files_properties(View/Summon.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-else()
+elseif(NOT WIN32)
     target_sources(GacPass PRIVATE View/CanvasCairo.cpp)
 endif()
-target_link_libraries(GacPass PRIVATE GacPassUI GacPlatform)
+
+if(NOT WIN32)
 
 # ---------------------------------------------------------------- 浏览器启动的桥接程序
 add_executable(gacpass-bridge Bridge/Main.cpp)
@@ -323,6 +336,10 @@ target_sources(DragTests PRIVATE View/Drag.cpp)
 target_link_libraries(DragTests PRIVATE GacPassCore)
 
 if(WIN32)
+    gacpass_add_tests(WindowsTests tests/WindowsTests.cpp)
+    target_sources(WindowsTests PRIVATE Packaging/Windows.rc)
+    target_include_directories(WindowsTests PRIVATE Packaging)
+    target_link_libraries(WindowsTests PRIVATE GacPassViews)
     return()
 endif()
 

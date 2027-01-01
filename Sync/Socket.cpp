@@ -34,7 +34,19 @@ namespace net
 	int LastError() { return WSAGetLastError(); }
 	bool AddressInUse(int error) { return error == WSAEADDRINUSE; }
 	bool ConnectPending(int error) { return error == WSAEWOULDBLOCK; }
-	void Close(SocketHandle fd) { closesocket(fd); }
+	void Close(SocketHandle fd)
+	{
+		// Unread input can turn a TLS alert into a TCP reset on Windows.
+		// Even sockets from failed setup must never block the UI on close.
+		u_long on = 1;
+		if (shutdown(fd, SD_SEND) == 0 && ioctlsocket(fd, FIONBIO, &on) == 0)
+		{
+			char buffer[4096];
+			for (int i = 0; i < 16; ++i)
+				if (recv(fd, buffer, sizeof(buffer), 0) <= 0) break;
+		}
+		closesocket(fd);
+	}
 
 	std::string ErrorText(int error)
 	{
