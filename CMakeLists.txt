@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(GacPass VERSION 1.0.0 LANGUAGES C CXX)
+project(GacPass VERSION 2.0.0 LANGUAGES C CXX)
 
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
@@ -81,8 +81,15 @@ else()
     find_package(X11 REQUIRED COMPONENTS Xfixes)
     pkg_check_modules(WGAC REQUIRED IMPORTED_TARGET
         wayland-client wayland-cursor xkbcommon cairo pangocairo fontconfig gio-2.0 libdecor-0)
-    pkg_check_modules(URING REQUIRED IMPORTED_TARGET liburing)
-    target_link_libraries(GacUI PUBLIC Threads::Threads PkgConfig::URING anl)
+    option(GACPASS_PORTABLE "Link OpenSSL and liburing statically for Linux packages" OFF)
+    if(GACPASS_PORTABLE)
+        find_library(URING_ARCHIVE NAMES liburing.a REQUIRED)
+        target_link_libraries(GacUI PUBLIC ${URING_ARCHIVE})
+    else()
+        pkg_check_modules(URING REQUIRED IMPORTED_TARGET liburing)
+        target_link_libraries(GacUI PUBLIC PkgConfig::URING)
+    endif()
+    target_link_libraries(GacUI PUBLIC Threads::Threads anl)
 
     set(WGAC_DIR ${CMAKE_SOURCE_DIR}/ThirdParty/wGac/WGac)
     file(GLOB_RECURSE WGAC_SOURCES ${WGAC_DIR}/*.cpp ${WGAC_DIR}/*.c)
@@ -118,7 +125,7 @@ if(NOT MSVC AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
 endif()
 
 # ---------------------------------------------------------------- OpenSSL（需要 >= 3.5）
-if(APPLE OR WIN32)
+if(APPLE OR WIN32 OR GACPASS_PORTABLE)
     set(openssl_download
         URL https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
         URL_HASH SHA256=809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
@@ -128,14 +135,19 @@ if(APPLE OR WIN32)
         FetchContent_MakeAvailable(openssl)
         add_subdirectory(ThirdParty/OpenSSL-Windows)
     else()
-        set(OPENSSL_PREFIX ${CMAKE_BINARY_DIR}/openssl)
+        # Stage install_dev under the build tree without embedding the runner's home in libcrypto.
+        set(OPENSSL_PREFIX ${CMAKE_BINARY_DIR}/opt/gacpass/openssl)
+        if(APPLE)
+            set(openssl_target darwin64-${CMAKE_SYSTEM_PROCESSOR}-cc -mmacosx-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET})
+        else()
+            set(openssl_target linux-x86_64)
+        endif()
         ExternalProject_Add(openssl_build
             ${openssl_download}
-            CONFIGURE_COMMAND <SOURCE_DIR>/Configure darwin64-${CMAKE_SYSTEM_PROCESSOR}-cc
-                no-shared no-tests no-docs no-apps no-module --prefix=${OPENSSL_PREFIX} --libdir=lib
-                -mmacosx-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET}
+            CONFIGURE_COMMAND <SOURCE_DIR>/Configure ${openssl_target}
+                no-shared no-tests no-docs no-apps no-module --prefix=/opt/gacpass/openssl --libdir=lib
             BUILD_COMMAND make -j8
-            INSTALL_COMMAND make install_dev
+            INSTALL_COMMAND make install_dev DESTDIR=${CMAKE_BINARY_DIR}
             BUILD_BYPRODUCTS ${OPENSSL_PREFIX}/lib/libssl.a ${OPENSSL_PREFIX}/lib/libcrypto.a
             LOG_CONFIGURE ON LOG_BUILD ON LOG_INSTALL ON LOG_OUTPUT_ON_FAILURE ON)
         file(MAKE_DIRECTORY ${OPENSSL_PREFIX}/include)
@@ -232,7 +244,8 @@ set(VIEW_SOURCES
 if(WIN32)
     add_library(GacPassViews STATIC ${VIEW_SOURCES} View/CanvasDirect2D.cpp View/Windows.cpp)
     target_link_libraries(GacPassViews PUBLIC GacPassUI GacPlatform)
-    add_executable(GacPass WIN32 Main.cpp Cli.cpp Packaging/Windows.rc)
+    configure_file(Packaging/Windows.rc.in Windows.rc @ONLY)
+    add_executable(GacPass WIN32 Main.cpp Cli.cpp ${CMAKE_CURRENT_BINARY_DIR}/Windows.rc)
     target_include_directories(GacPass PRIVATE Packaging)
     target_link_libraries(GacPass PRIVATE GacPassViews)
     set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT GacPass)
@@ -337,7 +350,7 @@ target_link_libraries(DragTests PRIVATE GacPassCore)
 
 if(WIN32)
     gacpass_add_tests(WindowsTests tests/WindowsTests.cpp)
-    target_sources(WindowsTests PRIVATE Packaging/Windows.rc)
+    target_sources(WindowsTests PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/Windows.rc)
     target_include_directories(WindowsTests PRIVATE Packaging)
     target_link_libraries(WindowsTests PRIVATE GacPassViews)
     return()

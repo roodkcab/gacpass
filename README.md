@@ -10,6 +10,14 @@ GacPass是一个本地密码管理工具。
 - 用标签整理条目：在详情里点“+ 标签”，或把条目拖到侧边栏的标签上。按住 ⌘（Linux 和 Windows 为 Ctrl）点击，可以多选条目或同时按几个标签筛选；搜索框里以 `#` 开头搜标签，`#分组/标签` 只搜这个分组里的，`#分组/` 搜分组里的任意标签。同一个分组里标签不能同名，不同分组可以；移到已有同名标签的分组会合并，可以撤销。
 - 左下角可以切换深色和浅色、锁定、打开设置。
 
+### 下载安装
+
+从 [GitHub Releases](https://github.com/roodkcab/gacpass/releases) 下载，按同一发布中的 `SHA256SUMS.txt` 核对文件。首次放行、系统要求和 1.x 导入步骤见[发布说明](RELEASE.md)。旧库请在新建保险库前导入。
+
+- Windows 10/11 x64 双击 `GacPass-2.0-windows-x64.exe`。
+- Apple 芯片 Mac 解压 `GacPass-2.0-macos-arm64.zip`，把 `GacPass.app` 拖入“应用程序”后打开。
+- Linux x86_64 Wayland 在空目录解压 `GacPass-2.0-linux-x86_64.tar.gz`，保留目录结构，运行 `./bin/GacPass`。
+
 ### 构建
 支持 Windows 10/11（x64）、macOS（Apple Silicon）和 Linux（Wayland）。需要 CMake 3.25 以上，首次构建会联网下载 SQLite3MultipleCiphers（macOS 和 Windows 还会下载并编译 OpenSSL）。
 
@@ -49,7 +57,7 @@ ctest --test-dir out/windows -C Release --output-on-failure
 - `vault.json`：用主密码加密的数据密钥，两个文件必须一起备份
 - `theme`：选用的深色或浅色主题
 
-忘记主密码无法找回数据。空闲 10 分钟自动锁定，可在设置中修改。旧版本创建的保险库可以直接打开。第一次解锁时，有“服务器”或“数据库”类型网址的条目会加上同名标签。
+忘记主密码无法找回数据。空闲 10 分钟自动锁定，可在设置中修改。已加密的新版保险库可以直接打开。第一次解锁时，有“服务器”或“数据库”类型网址的条目会加上同名标签。
 
 ### 导入旧版数据库
 先关闭 GacPass。旧库只读打开，旧的登录密码成为新的主密码；已有保险库时拒绝导入。
@@ -89,8 +97,8 @@ macOS 上的程序路径是 `GacPass.app/Contents/MacOS/GacPass`。
 
 1. 运行安装脚本，为当前用户注册桥接程序（macOS 支持 Chrome、Edge，Linux 支持 Chrome、Chromium）。移动 GacPass 后要重新运行；加 `--uninstall` 卸载。
    - macOS：`GacPass.app/Contents/Resources/install-native-host.sh`
-   - Linux：`~/.local/share/gacpass/install-native-host.sh`
-2. 在浏览器的扩展管理页打开开发者模式，选择“加载已解压的扩展程序”，指向本仓库的 `Chrome` 目录。
+   - Linux 下载包：`./share/gacpass/install-native-host.sh`，本地构建安装后为 `~/.local/share/gacpass/install-native-host.sh`
+2. 在浏览器的扩展管理页打开开发者模式，选择“加载已解压的扩展程序”，指向解压目录或本仓库的 `Chrome` 目录。
 
 **配对与移除（所有浏览器）**
 
@@ -148,6 +156,14 @@ Copying a password is as simple as double clicking an entry, or selecting it wit
 - Entries are organized with tags: click “+ 标签” in an entry, or drag entries onto a tag in the sidebar. ⌘-click (Ctrl-click on Linux and Windows) selects several entries or filters by several tags; a search starting with `#` looks for tags, `#group/tag` only looks in that group, and `#group/` finds any tag in it. Tag names are unique within a group but may repeat across groups; moving a tag to a group that already has the name merges the two, which can be undone.
 - The buttons at the bottom left switch between the dark and light theme, lock the vault and open the settings.
 
+### Download and install
+
+Download from [GitHub Releases](https://github.com/roodkcab/gacpass/releases) and check your file against the matching `SHA256SUMS.txt`. See the [release notes](RELEASE.md) for requirements, first-launch warnings and 1.x import instructions. Import an old database before creating a vault.
+
+- Windows 10/11 x64 — Double-click `GacPass-2.0-windows-x64.exe`.
+- Apple Silicon Mac — Unzip `GacPass-2.0-macos-arm64.zip`, move `GacPass.app` to Applications and open it.
+- Linux x86_64 Wayland — Extract `GacPass-2.0-linux-x86_64.tar.gz` into an empty folder, keep the directory structure and run `./bin/GacPass`.
+
 ### Building
 Windows 10/11 (x64), macOS (Apple Silicon) and Linux (Wayland) are supported. CMake 3.25 or later is required. The first build downloads SQLite3MultipleCiphers (and builds OpenSSL on macOS and Windows).
 
@@ -187,7 +203,7 @@ Data directory: `%LOCALAPPDATA%\GacPass` on Windows, `~/Library/Application Supp
 - `vault.json`: the data key encrypted by the master password; always back up both files together
 - `theme`: the chosen dark or light theme
 
-Data cannot be recovered without the master password. The vault locks after 10 idle minutes, which can be changed in the settings (设置). Vaults created by earlier versions open directly. On the first unlock, entries with a website of the server or database type get a tag of that name (服务器, 数据库).
+Data cannot be recovered without the master password. The vault locks after 10 idle minutes, which can be changed in the settings (设置). Existing encrypted vaults open directly. On the first unlock, entries with a website of the server or database type get a tag of that name (服务器, 数据库).
 
 ### Importing an old database
 Close GacPass first. The old database is opened read-only and its login password becomes the new master password. Importing is refused if a vault already exists.
@@ -227,8 +243,8 @@ Paired devices sync automatically and reconnect every 10 seconds after a disconn
 
 1. Run the install script to register the bridge program for the current user (Chrome and Edge on macOS, Chrome and Chromium on Linux). Run it again after moving GacPass; use `--uninstall` to remove it.
    - macOS: `GacPass.app/Contents/Resources/install-native-host.sh`
-   - Linux: `~/.local/share/gacpass/install-native-host.sh`
-2. Turn on developer mode on the extensions page of the browser, choose "Load unpacked" and select the `Chrome` directory of this repository.
+   - Linux: `./share/gacpass/install-native-host.sh` in the download or `~/.local/share/gacpass/install-native-host.sh`
+2. Turn on developer mode on the extensions page of the browser, choose "Load unpacked" and select the `Chrome` directory in the extracted package or this repository.
 
 **Pairing and removal (all browsers)**
 

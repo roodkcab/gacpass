@@ -1,0 +1,61 @@
+name: Build and release
+
+on:
+  push:
+    branches: [master, release/2.0]
+    tags: ['2.0-rc1', '2.0']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'roodkcab/gacpass' && !github.event.deleted && github.ref != 'refs/tags/2.0'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: Linux, runner: ubuntu-24.04}
+          - {name: macOS, runner: macos-26}
+          - {name: Windows, runner: windows-2025-vs2026}
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build, test and check the packaged application
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -X utf8 Packaging/ci/run.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: GacPass-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: >-
+      always() && !cancelled() && github.repository == 'roodkcab/gacpass' &&
+      !github.event.deleted && !github.event.forced &&
+      ((github.ref == 'refs/tags/2.0-rc1' && needs.build.result == 'success') ||
+       (github.ref == 'refs/tags/2.0' && needs.build.result == 'skipped'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency: publish-gacpass
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: github.ref == 'refs/tags/2.0-rc1'
+        with:
+          path: dist
+          pattern: GacPass-*
+          merge-multiple: true
+      - name: Verify and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 Packaging/ci/run.py publish

@@ -9,8 +9,8 @@
 106 RCDATA "../ThirdParty/licenses/Geist-OFL-1.1.txt"
 
 1 VERSIONINFO
-FILEVERSION 1,0,0,0
-PRODUCTVERSION 1,0,0,0
+FILEVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+PRODUCTVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -19,10 +19,10 @@ BEGIN
         BLOCK "040904B0"
         BEGIN
             VALUE "FileDescription", "GacPass"
-            VALUE "FileVersion", "1.0.0"
+            VALUE "FileVersion", "@PROJECT_VERSION@"
             VALUE "OriginalFilename", "GacPass.exe"
             VALUE "ProductName", "GacPass"
-            VALUE "ProductVersion", "1.0.0"
+            VALUE "ProductVersion", "@PROJECT_VERSION@"
         END
     END
     BLOCK "VarFileInfo"

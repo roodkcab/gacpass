@@ -24,6 +24,7 @@ string(REGEX REPLACE "\n[ \t]*//[^\n]*" "" manifest "${manifest}")
 foreach(key key minimum_chrome_version)
     string(JSON manifest REMOVE "${manifest}" ${key})
 endforeach()
+string(JSON manifest SET "${manifest}" version "\"${PROJECT_VERSION}\"")
 string(JSON manifest SET "${manifest}" background
     [[{"scripts":["native.js","background.js"],"persistent":false}]])
 file(CONFIGURE OUTPUT Safari/manifest.json CONTENT "${manifest}" @ONLY)
