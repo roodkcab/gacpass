@@ -17,16 +17,23 @@ DIST = Path("dist").resolve()
 
 
 def annotate(level, title, lines):
-    safe = []
+    message = ""
     for line in lines:
+        line = re.sub(r"\x1b\[[0-9;]*m", "", line).replace(str(Path.cwd()), ".")
         if re.search(r"(?i)authorization|cookie|token|password\s*[:=]|secret|private key|https?://|"
                      r"gh[pousr]_|github_pat_|[\w.+-]+@[\w.-]+|\b(?:\d{1,3}\.){3}\d{1,3}\b", line):
             continue
         line = re.sub(r"(?i)(?:[a-z]:[\\/]|/)(?:users|home|private|var|runner|actions-runner)[\\/]\S+",
                       "<path>", line)
-        line = re.sub(r"[A-Za-z0-9_+/=-]{40,}", "<redacted>", line)
-        safe.append(line[:300].replace("%", "%25").replace("\r", "%0D"))
-    print(f"::{level} title={title}::" + "%0A".join(safe), flush=True)
+        if level == "error":
+            line = re.sub(r"[A-Za-z0-9_+/=-]{40,}", "<redacted>", line)
+        # Check annotations truncate long messages. Split between lines.
+        line = line[:300].replace("%", "%25").replace("\r", "%0D")
+        if len((message + line).encode()) > 3800:
+            print(f"::{level} title={title}::{message}", flush=True)
+            message = ""
+        message += ("%0A" if message else "") + line
+    print(f"::{level} title={title}::{message}", flush=True)
 
 
 def run(title, *args, timeout=300):
@@ -146,6 +153,16 @@ def build_and_test(temp):
         with zipfile.ZipFile(DIST / (prefix + "licenses.zip"), "w", zipfile.ZIP_DEFLATED) as archive:
             for file in sorted((build / "package/share/doc/gacpass").iterdir()):
                 archive.write(file, file.name)
+
+    for package in DIST.iterdir():
+        if package.suffix == ".zip":
+            with zipfile.ZipFile(package) as archive:
+                files = [p.filename for p in archive.infolist() if not p.is_dir()]
+        elif package.suffix == ".gz":
+            files = [p for p in run("List archive", "tar", "-tzf", package) if not p.endswith("/")]
+        else:
+            files = [package.name]
+        annotate("notice", package.name, files)
 
 
 if __name__ == "__main__":

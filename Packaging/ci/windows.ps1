@@ -13,9 +13,9 @@ $dump = & "$vs\VC\Tools\MSVC\$($tools.Trim())\bin\Hostx64\x64\dumpbin.exe" /depe
 if ($LASTEXITCODE -ne 0) { throw 'dumpbin failed' }
 $dlls = $dump | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^[\w.-]+\.dll$' }
 if (!$dlls) { throw 'No imports found' }
+Write-Output $dlls
 foreach ($dll in $dlls) {
-    Write-Output $dll
-    if ($dll -notmatch '^(advapi32|bcrypt|comctl32|comdlg32|crypt32|d2d1|d3d11|dwmapi|dwrite|dxgi|gdi32|httpapi|imm32|iphlpapi|kernel32|msimg32|ntdll|ole32|oleaut32|rpcrt4|secur32|shell32|shcore|shlwapi|uiautomationcore|user32|usp10|uxtheme|vfw32|version|winhttp|winmm|windowscodecs|ws2_32|wtsapi32)\.dll$') {
+    if ($dll -notmatch '^(advapi32|bcrypt|comctl32|comdlg32|crypt32|d2d1|d3d11|dwmapi|dwrite|dxgi|gdi32|httpapi|imm32|iphlpapi|kernel32|msimg32|ntdll|ole32|oleaut32|rpcrt4|secur32|shell32|shcore|shlwapi|uiautomationcore|user32|usp10|uxtheme|msvfw32|version|winhttp|winmm|windowscodecs|ws2_32|wtsapi32)\.dll$') {
         throw "Unexpected dependency $dll"
     }
 }
