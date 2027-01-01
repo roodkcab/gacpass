@@ -6,9 +6,61 @@
 #include "GacUI.Windows.h"
 #include <wrl/client.h>
 #include <imm.h>
+#include <memory>
 
 using namespace vl;
 using namespace vl::presentation;
+
+TEST(System_clipboard_cleanup)
+{
+	USEROBJECTFLAGS flags{};
+	if (!GetUserObjectInformationW(GetProcessWindowStation(), UOI_FLAGS, &flags, sizeof(flags), nullptr)
+		|| (flags.dwFlags & WSF_VISIBLE))
+	{
+		std::cout << "SKIP System_clipboard_cleanup: window station is visible or visibility is unknown\n";
+		std::exit(EXIT_SUCCESS); // RunTest would print PASS on return.
+	}
+
+	// SystemClipboard writes on behalf of the active window.
+	std::unique_ptr<HWND__, decltype(&DestroyWindow)> window(
+		CreateWindowW(L"STATIC", L"", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, nullptr, nullptr), DestroyWindow);
+	CHECK_EQ(window != nullptr, true);
+	SetActiveWindow(window.get());
+	CHECK_EQ(GetActiveWindow(), window.get());
+	CHECK_EQ(CountClipboardFormats(), 0);
+
+	ClipboardGuard guard(Ptr(new SystemClipboard));
+	CHECK_EQ(guard.Copy(L"Sample-1", 100), true);
+	guard.CheckTime(130);
+	CHECK_EQ(IsClipboardFormatAvailable(CF_UNICODETEXT), TRUE);
+	guard.CheckTime(131);
+	CHECK_EQ(CountClipboardFormats(), 0);
+
+	CHECK_EQ(guard.Copy(L"Sample-2", 200), true);
+	guard.Clear(); // Lock
+	CHECK_EQ(CountClipboardFormats(), 0);
+	{
+		ClipboardGuard exiting(Ptr(new SystemClipboard));
+		CHECK_EQ(exiting.Copy(L"Sample-3", 300), true);
+	}
+	CHECK_EQ(CountClipboardFormats(), 0);
+
+	CHECK_EQ(guard.Copy(L"Sample-4", 400), true);
+	ClipboardGuard other(Ptr(new SystemClipboard));
+	CHECK_EQ(other.Copy(L"Other text", 410), true);
+	auto sequence = GetClipboardSequenceNumber();
+	guard.CheckTime(431);
+	CHECK_EQ(GetClipboardSequenceNumber(), sequence);
+	CHECK_EQ(IsClipboardFormatAvailable(CF_UNICODETEXT), TRUE);
+	other.Clear();
+
+	CHECK_EQ(guard.Copy(L"Sample-5", 500), true);
+	CHECK_EQ(guard.Copy(L"Sample-6", 520), true);
+	guard.CheckTime(531);
+	CHECK_EQ(IsClipboardFormatAvailable(CF_UNICODETEXT), TRUE);
+	guard.CheckTime(551);
+	CHECK_EQ(CountClipboardFormats(), 0);
+}
 
 TEST(Private_clipboard_formats)
 {

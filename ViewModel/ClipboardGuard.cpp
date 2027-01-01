@@ -18,8 +18,8 @@ bool SystemClipboard::Write(const WString& text)
 	auto owner = GetActiveWindow();
 	if (!owner || !OpenClipboard(owner)) return false;
 	bool success = EmptyClipboard() && WritePrivateText(text, SetClipboardData);
-	if (success) sequence = GetClipboardSequenceNumber();
 	CloseClipboard();
+	if (success) sequence = GetClipboardSequenceNumber();
 	return success;
 }
 
