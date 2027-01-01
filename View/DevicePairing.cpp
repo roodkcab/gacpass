@@ -84,7 +84,7 @@ double DevicePage::Confirm(double x, double y, double width, bool browser)
 		ui.Box({ left, y, second, 44 }, 10, p.ink.Alpha(.4));
 		ui.TextCenter(T(Id::Match), left + second / 2, y, 44, { Font::SemiBold, 14, p.inverse });
 	}
-	else ui.Button(browser ? "browser.yes" : "pair.yes", left, y, T(Id::Match), true, [this, browser, shownCode = code]
+	else ui.Button((browser ? "browser.yes." : "pair.yes.") + ToUtf8(code), left, y, T(Id::Match), true, [this, browser, shownCode = code]
 	{
 		if (browser)
 		{

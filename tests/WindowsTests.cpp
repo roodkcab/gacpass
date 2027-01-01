@@ -5,6 +5,7 @@
 #include <chrono>
 #include <fstream>
 #include <future>
+#include <thread>
 #include "Utf8.h"
 #include "View/MainWindow.h"
 #include "ViewModel/ViewModel.h"
@@ -189,6 +190,66 @@ namespace view
 			for (int i = 0; i < 80; ++i) window.Update(time += 50);
 		}
 
+		void PairingCodeChangesDuringClick()
+		{
+			using Stage = SyncEngine::PairingStage;
+			auto freePort = []
+			{
+				auto fd = socket(AF_INET, SOCK_STREAM, 0);
+				auto address = BrowserAddress(0);
+				int length = sizeof(address);
+				auto addr = reinterpret_cast<sockaddr*>(&address);
+				bool bound = bind(fd, addr, length) == 0 && getsockname(fd, addr, &length) == 0;
+				CHECK_EQ(closesocket(fd), 0);
+				CHECK_EQ(bound, true);
+				return ntohs(address.sin_port);
+			};
+			auto& sync = session->GetSync();
+			sync.SetPort(freePort());
+			Key(hwnd, VK_RETURN); // Show this device's address.
+			session->PollSync();
+			Settle();
+			CHECK_EQ(sync.GetPairingStage() == Stage::Waiting, true);
+
+			TempDir peerDir;
+			auto vault = Vault::Create(peerDir, "Example-1");
+			SyncEngine peer(*vault, [] { return now; });
+			peer.SetPort(freePort());
+			peer.SetEnabled(true);
+			auto waitFor = [&](Stage stage)
+			{
+				auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+				while (sync.GetPairingStage() != stage)
+				{
+					CHECK_EQ(std::chrono::steady_clock::now() < deadline, true);
+					peer.Poll();
+					session->PollSync();
+					window.Update(time += 16);
+					std::this_thread::sleep_for(std::chrono::milliseconds(1));
+				}
+				Settle();
+			};
+			auto address = "127.0.0.1:" + std::to_string(sync.GetPort());
+			peer.PairWith(address);
+			waitFor(Stage::Comparing);
+			auto first = sync.GetPairingCode();
+			// Hit Match in the 1000 x 680 window, independent of the button ID.
+			auto point = window.GetNativeWindow()->Convert(vl::presentation::Point(650, 500));
+			auto match = MAKELPARAM(point.x.value, point.y.value);
+			SendMessageW(hwnd, WM_LBUTTONDOWN, MK_LBUTTON, match);
+			peer.CancelPairing();
+			waitFor(Stage::Waiting);
+			peer.PairWith(address);
+			waitFor(Stage::Comparing);
+			CHECK_EQ(sync.GetPairingCode() != first, true);
+			SendMessageW(hwnd, WM_LBUTTONUP, 0, match);
+			CHECK_EQ(sync.GetPairingStage() == Stage::Comparing, true);
+
+			SendMessageW(hwnd, WM_LBUTTONDOWN, MK_LBUTTON, match);
+			SendMessageW(hwnd, WM_LBUTTONUP, 0, match);
+			CHECK_EQ(sync.GetPairingStage() == Stage::Confirmed, true);
+		}
+
 		void Devices()
 		{
 			auto& ui = window.ui;
@@ -209,6 +270,9 @@ namespace view
 			press(VK_RETURN, "pair.address");
 			CHECK_EQ(session->GetSync().IsEnabled(), false);
 			press(VK_TAB, "pair.connect");
+			press(VK_ESCAPE, "device.add");
+			press(VK_RETURN, "pair.wait");
+			PairingCodeChangesDuringClick();
 			press(VK_ESCAPE, "device.add");
 			press(VK_TAB, "browser.add");
 			press(VK_RETURN, "browser.connect");
