@@ -128,7 +128,7 @@ double DevicePage::BuildDevices(double x, double y, double width)
 	double cardHeight = 1;
 	for (auto& row : rows)
 	{
-		if (Current() != Language::Chinese && row.device)
+		if (row.device && (Current() != Language::Chinese || removing == row.device))
 		{
 			double buttons = 82 + ui.canvas.Measure(T(Id::ConfirmRemove), { Font::SemiBold, 14 })
 				+ ui.canvas.Measure(T(Id::Cancel), { Font::Medium, 14 });
@@ -264,9 +264,13 @@ double DevicePage::BuildBrowsers(double x, double y, double width)
 	for (auto& id : status.browsers)
 	{
 		auto key = "browser." + id;
-		bool wrap = Current() != Language::Chinese && width < 330 &&
-			(removingBrowser == id || (!status.pairing && ui.canvas.Measure(T(Id::PairedBrowser), { Font::Medium, 15 })
-				+ ui.canvas.Measure(T(Id::Remove), { Font::Medium, 14 }) + 60 > width));
+		auto identifier = FromUtf8(id.substr(0, 12));
+		double label = std::max(ui.canvas.Measure(T(Id::PairedBrowser), { Font::Medium, 15 }),
+			ui.canvas.Measure(identifier, { Font::Mono, 13 }));
+		bool wrap = removingBrowser == id
+			? label + ui.canvas.Measure(T(Id::ConfirmRemove), { Font::SemiBold, 14 })
+				+ ui.canvas.Measure(T(Id::Cancel), { Font::Medium, 14 }) + 108 > width
+			: !status.pairing && label + ui.canvas.Measure(T(Id::Remove), { Font::Medium, 14 }) + 60 > width;
 		double actions = wrap ? y + 54 : y + 8;
 		ui.Box({ x, y, width, wrap ? 106.0 : 60.0 }, radius::Card, p.card, p.line);
 		double right = x + width - 8;
@@ -285,7 +289,7 @@ double DevicePage::BuildBrowsers(double x, double y, double width)
 		}
 		if (wrap) right = x + width - 8;
 		ui.Text(T(Id::PairedBrowser), x + 14, y + 8, 23, { Font::Medium, 15, p.ink }, right - x - 18);
-		ui.Text(FromUtf8(id.substr(0, 12)), x + 14, y + 31, 20, { Font::Mono, 13, p.sub }, right - x - 18);
+		ui.Text(identifier, x + 14, y + 31, 20, { Font::Mono, 13, p.sub }, right - x - 18);
 		y += wrap ? 114 : 68;
 	}
 	return y;
