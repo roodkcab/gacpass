@@ -50,7 +50,8 @@ namespace
 
 		std::string Ask(const std::string& request)
 		{
-			return HandleBrowserRequest(*session.Obj(), request, 59);
+			std::string browser;
+			return HandleBrowserRequest(*session.Obj(), request, 59, browser);
 		}
 	};
 
@@ -484,7 +485,7 @@ TEST(Handshake_and_revocation)
 	TempDir dir;
 	auto vault = Vault::Create(dir, "Master-1");
 	int handled = 0;
-	BridgeServer server(*vault, [] { return now; }, [&](const auto&) { handled++; return "reply"; });
+	BridgeServer server(*vault, [] { return now; }, [&](const auto&, std::string&) { handled++; return "reply"; });
 	Client client, other;
 	client.Connect(Purpose::BrowserPair);
 	client.ExpectClosed(server);
@@ -594,7 +595,7 @@ TEST(Server_survives_bad_clients)
 	auto vault = Vault::Create(dir, "Master-1");
 	int handled = 0;
 	std::string reply(MaxBridgeReply, 'x');
-	BridgeServer server(*vault, [] { return now; }, [&](const auto&) { handled++; return reply; });
+	BridgeServer server(*vault, [] { return now; }, [&](const auto&, std::string&) { handled++; return reply; });
 	Client client;
 	client.Pair(server);
 	for (bool oversized : { true, false })
@@ -726,4 +727,49 @@ int main(int argc, char** argv)
 	// 直接构造服务器的测试也沿用主程序的断连处理。
 	signal(SIGPIPE, SIG_IGN);
 	return RunTest(argc, argv);
+}
+
+TEST(Browser_local_metadata)
+{
+	App app;
+	app.session->Unlock("Master-1");
+	auto& server = app.session->GetBrowser();
+	Client client, other;
+	client.Pair(server);
+	auto id = Fingerprint(client.identity.certificate);
+	auto& info = server.GetStatus().browsers.at(id);
+	CHECK_EQ(info.name, "");
+	CHECK_EQ(info.paired > 0, true);
+	auto paired = info.paired;
+	auto list = [&](const std::string& extra)
+	{
+		client.Connect(Purpose::Browser);
+		CHECK_EQ(client.Receive(server).type == MessageType::BrowserReady, true);
+		client.channel->Send(MessageType::BrowserRequest, R"({"cmd":"list","host":"example.com")" + extra + "}");
+		auto reply = client.Receive(server);
+		CHECK_EQ(reply.type == MessageType::BrowserReply, true);
+		CHECK_EQ(reply.body.find("entries") != std::string::npos, true);
+	};
+	list("");
+	list(R"(,"browser":"unknown")");
+	list(",\"browser\":\"" + std::string(2048, 'a') + "\"");
+	CHECK_EQ(info.name, "");
+	CHECK_EQ(app.session->GetVault().GetLocalSettings(Vault::Scope::Browser).contains("name:" + id), false);
+	other.Connect(Purpose::Browser);
+	other.ExpectClosed(server);
+	CHECK_EQ(info.name, "");
+	list(R"(,"browser":"Chromium","id":"other")");
+	list(R"(,"browser":"Chromium")");
+	list(R"(,"browser":"Edge")");
+	CHECK_EQ(info.name, "Chromium");
+	CHECK_EQ(info.paired, paired);
+	app.session->Lock();
+	app.session->Unlock("Master-1");
+	auto& reopened = app.session->GetBrowser();
+	CHECK_EQ(reopened.GetStatus().browsers.at(id).name, "Chromium");
+	CHECK_EQ(reopened.GetStatus().browsers.at(id).paired, paired);
+	reopened.Remove(id);
+	auto settings = app.session->GetVault().GetLocalSettings(Vault::Scope::Browser);
+	CHECK_EQ(settings.contains("name:" + id), false);
+	CHECK_EQ(settings.contains("paired:" + id), false);
 }

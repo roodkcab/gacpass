@@ -2,9 +2,16 @@
 #include "BrowserProtocol.h"
 #include <algorithm>
 #include <iostream>
+#include <charconv>
+#include <chrono>
 
 namespace
 {
+	bool KnownBrowser(const std::string& name)
+	{
+		return name == "Edge" || name == "Chrome" || name == "Chromium" || name == "Safari";
+	}
+
 	constexpr int MaxConnections = 16;
 	constexpr int ConnectionTimeout = 5;
 	constexpr auto Scope = Vault::Scope::Browser;
@@ -29,8 +36,19 @@ BridgeServer::BridgeServer(Vault& _vault, Clock _clock, Handler _handler)
 		{
 			if (key.starts_with("peer:") && key == "peer:" + Fingerprint(value))
 			{
-				peers.emplace(key.substr(5), value);
-				status.browsers.push_back(key.substr(5));
+				auto id = key.substr(5);
+				peers.emplace(id, value);
+				auto& browser = status.browsers[id];
+				auto name = settings.find("name:" + id);
+				if (name != settings.end() && KnownBrowser(name->second)) browser.name = name->second;
+				if (auto it = settings.find("paired:" + id); it != settings.end())
+				{
+					auto& text = it->second;
+					auto end = text.data() + text.size();
+					int64_t time;
+					auto result = std::from_chars(text.data(), end, time);
+					if (result.ec == std::errc{} && result.ptr == end && time > 0) browser.paired = time;
+				}
 			}
 		}
 		context = std::make_unique<TlsContext>(Identity{ settings.at("key"), certificate }, TlsContext::Policy{
@@ -85,6 +103,7 @@ void BridgeServer::Begin()
 	if (!status.listening || status.pairing) return;
 	deadline = clock() + BrowserPairTimeout;
 	status.pairing = true;
+	status.pairedId.clear();
 	status.message = i18n::Id::BrowserBegin;
 	changed = true;
 }
@@ -125,10 +144,10 @@ void BridgeServer::Remove(const std::string& id)
 	if (peer == peers.end()) return;
 	try
 	{
-		vault.SetLocalSettings(Scope, { { "peer:" + id, "" } });
+		vault.SetLocalSettings(Scope, { { "peer:" + id, "" }, { "name:" + id, "" }, { "paired:" + id, "" } });
 		std::erase_if(connections, [&](auto& c) { return c.channel->GetPeerCertificate() == peer->second; });
 		peers.erase(peer);
-		std::erase(status.browsers, id);
+		status.browsers.erase(id);
 		if (status.pairing) Cancel();
 		status.message = i18n::Id::BrowserRemoved;
 	}
@@ -227,8 +246,11 @@ bool BridgeServer::Advance(Connection& c, int64_t now)
 		if (message) return false;
 		auto& cert = channel.GetPeerCertificate();
 		auto id = Fingerprint(cert);
-		vault.SetLocalSettings(Scope, { { "peer:" + id, cert } });
-		if (peers.emplace(id, cert).second) status.browsers.push_back(id);
+		auto time = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+		vault.SetLocalSettings(Scope, { { "peer:" + id, cert }, { "paired:" + id, std::to_string(time) } });
+		peers.emplace(id, cert);
+		status.browsers[id].paired = time;
+		status.pairedId = id;
 		channel.Send(MessageType::PairConfirm, status.code);
 		End(i18n::Id::BrowserPaired);
 		c.stage = Stage::Sending;
@@ -238,7 +260,24 @@ bool BridgeServer::Advance(Connection& c, int64_t now)
 	else if (c.stage == Stage::Request)
 	{
 		if (message->type != MessageType::BrowserRequest) return false;
-		auto reply = handler(message->body);
+		std::string name;
+		auto reply = handler(message->body, name);
+		// Only this authenticated channel identifies the profile. A missing field is a legacy client.
+		auto id = Fingerprint(channel.GetPeerCertificate());
+		auto& browser = status.browsers.at(id);
+		if (browser.name.empty() && KnownBrowser(name))
+		{
+			try
+			{
+				vault.SetLocalSettings(Scope, { { "name:" + id, name } });
+				browser.name = name;
+				changed = true;
+			}
+			catch (const std::exception&)
+			{
+				std::cerr << "Cannot save browser name.\n";
+			}
+		}
 		if (reply.size() > MaxBridgeReply) return false;
 		channel.Send(MessageType::BrowserReply, reply);
 		c.stage = Stage::Sending;

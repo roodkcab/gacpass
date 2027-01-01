@@ -49,6 +49,18 @@ void SettingsPage::Show(bool value)
 	ui.Invalidate();
 }
 
+void SettingsPage::ShowPort()
+{
+	openingPort = true;
+	Show(true);
+	// Place the field inside the viewport before asking the native text box for focus.
+	ui.Layout();
+	openingPort = false;
+	ui.Reveal("settings.port");
+	ui.Focus("settings.port");
+	port.SelectAll();
+}
+
 void SettingsPage::Clear()
 {
 	shown = busy = false;
@@ -88,7 +100,7 @@ void SettingsPage::SavePort()
 
 double SettingsPage::GetLeft(const Rect& area)
 {
-	double position = ui.Animate("settings", shown ? 0 : 1.02, motion::DevicePanel);
+	double position = ui.Animate("settings", shown ? 0 : 1.02, openingPort ? 0 : motion::DevicePanel);
 	if (!ui.drawing && !shown && position >= 1.02 && settings) Clear();
 	return area.x + area.w * position;
 }

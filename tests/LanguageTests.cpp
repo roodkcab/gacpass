@@ -135,9 +135,11 @@ TEST(Localized_messages)
 		CHECK_EQ(ToUtf8(T(Id::PairFailed, ErrorText(L"Disconnected."))), zh ? "配对失败：连接断开。" : "Pairing failed: Disconnected.");
 		CHECK_EQ(ToUtf8(T(Id::SyncWarning, L"Offline {1}", L"X")), zh ? "与「Offline {1}」同步：X" : "Sync with Offline {1}: X");
 		CHECK_EQ(ToUtf8(T(Id::Compare)), zh ? "两台电脑上的数字一样吗？" : "Do the codes on both computers match?");
-		CHECK_EQ(ToUtf8(T(Id::BrowserConfirmed)), zh ? "浏览器已确认。两个短码一样吗？" : "Browser confirmed. Do the codes match?");
-		CHECK_EQ(ToUtf8(T(Id::SyncHint)), zh ? "两台设备都解锁时才会同步。移除设备不会收回它已有的密码。"
-			: "Both devices must be unlocked to sync. Removing a device won’t revoke passwords it already has.");
+		CHECK_EQ(ToUtf8(T(Id::BrowserConfirmed)), zh ? "插件已确认。两边的数字一样吗？" : "Browser confirmed. Do the codes match?");
+		CHECK_EQ(ToUtf8(T(Id::SameNetwork)), zh ? "两台要在同一个网络里，并且都已解锁。"
+			: "Unlock both computers and connect them to the same network.");
+		CHECK_EQ(ToUtf8(T(Id::RemoveDevice)), zh ? "它不再同步，但已有的密码还在那台设备上。"
+			: "Sync stops, but passwords already on that device stay there.");
 		CHECK_EQ(ToUtf8(T(Id::Requirement)), zh ? "至少要有一个小写字母、一个大写字母和一个数字。主密码忘了就找不回数据。"
 			: "Use a lowercase letter, an uppercase letter and a digit. If you forget your master password, you can’t recover your data.");
 	}
@@ -169,7 +171,8 @@ TEST(Arabic_text_direction)
 	CHECK_EQ(ToUtf8(T(Id::AddressExample)), "192.0.2.10:21847");
 	CHECK_EQ(ToUtf8(T(Id::BrowserCompare)), "قارن الرمزين القصيرين. إذا تطابقا، فانقر أولًا على «متطابقان» في الإضافة.");
 	CHECK_EQ(ToUtf8(T(Id::Requirement)), "استخدم حرفًا صغيرًا وحرفًا كبيرًا ورقمًا على الأقل. إذا نسيت كلمة المرور الرئيسية، فلن تتمكن من استعادة بياناتك.");
-	CHECK_EQ(ToUtf8(T(Id::SyncHint)), "تتطلب المزامنة أن يكون قفل الجهازين مفتوحًا. يحتفظ الجهاز بكلمات المرور الموجودة عليه حتى بعد إزالته.");
+	CHECK_EQ(ToUtf8(T(Id::SameNetwork)), "افتح قفل الحاسوبين وصلهما بالشبكة نفسها.");
+	CHECK_EQ(ToUtf8(T(Id::RemoveDevice)), "ستتوقف المزامنة وتبقى كلمات المرور الموجودة على ذلك الجهاز.");
 	CHECK_EQ(SaveLanguage(dir, Language::German), true);
 	CHECK_EQ(ToUtf8(T(Id::Match)), "Identisch");
 	CHECK_EQ(label.RightToLeft(T(Id::Settings)), false);

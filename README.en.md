@@ -60,7 +60,7 @@ Get the latest version from [GitHub Releases](https://github.com/roodkcab/gacpas
 1. **Set a master password.** Open GacPass, choose a master password and unlock the vault.
 2. **Add an entry.** Click <kbd>+</kbd> and enter the website, user name and password. GacPass can generate the password.
 3. **Copy a password.** Double-click an entry, or select it in the search box and press Enter.
-4. **Connect a browser or another device.** Pair it on the devices page (设备). Confirm only if both sides show the same 6-digit code.
+4. **Connect a browser or another device.** On Devices, select Add browser or Add device. Confirm only if both sides show the same 6-digit code.
 
 > [!IMPORTANT]
 > Your data **cannot be recovered** without the master password. Always back up `gacpass.db` and `vault.json` together; here is [where to find them](docs/guide.en.md#data-and-backup).
@@ -73,9 +73,9 @@ Upgrading from 1.x? [Import the old database](docs/guide.en.md#importing-a-1x-da
 |---|:---:|:---:|:---:|
 | Passwords, one-time codes, tags | ✅ | ✅ | ✅ |
 | Device sync | ✅ | ✅ | ✅ |
-| Extension for Chromium browsers | — | ✅ | ✅ |
+| Extension for Chromium browsers | ✅ | ✅ | ✅ |
 | Safari extension | — | ✅ | — |
-| Opening a locked vault from the extension | — | ✅ | — |
+| Opening a locked vault from the extension | ✅ | ✅ | — |
 
 ## Security
 
@@ -109,10 +109,8 @@ Windows and Linux need different toolchains; see [Building GacPass](docs/buildin
 
 ## Roadmap
 
-- [ ] Chrome and Edge extension on Windows
 - [ ] iTerm and Windows Terminal plugins
 - [ ] iOS and Android
-- [ ] More interface languages
 
 Found a problem or have an idea? [Open an issue](https://github.com/roodkcab/gacpass/issues).
 

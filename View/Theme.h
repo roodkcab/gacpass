@@ -49,6 +49,7 @@ namespace view
 		constexpr double CodeRoll = 320, CodeRollStagger = 28;
 		constexpr double Selection = 260, Expand = 280, Hover = 140, Fade = 240, Switch = 220;
 		constexpr double EditPanel = 320, DevicePanel = 360, Toast = 320;
+		constexpr double PairPulse = 1600, PairEnter = 320, PairBack = 260, PairFresh = 2200, PairExpand = 200;
 		constexpr double PairJoin = 620, PairCheck = 260, PairCheckDelay = 480;
 		constexpr double Shake = 320, SettleStep = 24, RevealStep = 18;
 	}

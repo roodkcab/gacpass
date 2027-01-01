@@ -226,6 +226,8 @@ endif()
 set(VIEW_SOURCES
     View/Canvas.cpp
     View/DevicePage.cpp
+    View/DevicePairing.cpp
+    View/BrowserSetup.cpp
     View/Drag.cpp
     View/EditPage.cpp
     View/EntryTags.cpp

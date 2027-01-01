@@ -19,7 +19,7 @@ ctest --test-dir out/windows -C Release --output-on-failure
 成品只有 `out/windows/Release/GacPass.exe` 一个文件。
 
 > [!NOTE]
-> 仓库里旧的 `Gacpass.sln` 编不出新版。Windows 版暂不支持浏览器插件，也不启动浏览器桥接服务。
+> 仓库里旧的 `Gacpass.sln` 编不出新版。Windows 版的浏览器桥接程序和插件文件都内嵌在 GacPass.exe 中。
 
 ## macOS
 

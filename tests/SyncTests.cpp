@@ -1484,3 +1484,54 @@ int main(int argc, char** argv)
 	net::Initialize();
 	return RunTest(argc, argv);
 }
+
+TEST(Device_pairing_switch_lifetime)
+{
+	Node a, b;
+	a.Sync().SetPort(a.port);
+	auto model = Ptr(new SyncViewModel(a.session));
+	model->BeginDevicePairing(true);
+	a.session->PollSync();
+	CHECK_EQ(IsListening(a.port), true);
+	CHECK_EQ(a.Data().GetLocalSettings(Vault::Scope::Sync).contains("enabled"), false);
+	model->CancelPairing();
+	CHECK_EQ(IsListening(a.port), false);
+	CHECK_EQ(model->GetEnabled(), false);
+
+	model->SetPeerAddress(L"bad");
+	model->BeginDevicePairing(false);
+	CHECK_EQ(ToUtf8(model->ActionError()), "The address should look like 192.0.2.1:21847.");
+	CHECK_EQ(model->GetEnabled(), false);
+	model->SetPeerAddress(FromUtf8(LocalAddress(b.port)));
+	model->BeginDevicePairing(false);
+	PUMP_UNTIL(!model->GetPairing(), &a);
+	CHECK_EQ(IsListening(a.port), false);
+	CHECK_EQ(model->GetEnabled(), false);
+	model->BeginDevicePairing(true);
+	a.session->PollSync();
+	now += 120;
+	a.session->PollSync();
+	CHECK_EQ(IsListening(a.port), false);
+	CHECK_EQ(ToUtf8(model->GetMessage()), "Pairing timed out.");
+
+	model->BeginDevicePairing(true);
+	a.session->PollSync();
+	a.session->Lock();
+	CHECK_EQ(IsListening(a.port), false);
+	a.session->Unlock(Password);
+	CHECK_EQ(model->GetEnabled(), false);
+
+	b.Enable();
+	b.Sync().WaitForPairing();
+	model->BeginDevicePairing(false);
+	PUMP_UNTIL(model->GetCanConfirm() && b.Sync().GetPairingStage() == Stage::Comparing, &a, &b);
+	CHECK_EQ(ToUtf8(model->GetPairingCode()), b.Sync().GetPairingCode());
+	model->ConfirmPairing();
+	b.Sync().ConfirmPairing();
+	PUMP_UNTIL(model->HasPaired() && b.Sync().GetDevices().size() == 1, &a, &b);
+	CHECK_EQ(IsListening(a.port), true);
+	CHECK_EQ(a.Data().GetLocalSettings(Vault::Scope::Sync).at("enabled"), "1");
+	model->BeginDevicePairing(true);
+	model->CancelPairing();
+	CHECK_EQ(IsListening(a.port), true);
+}

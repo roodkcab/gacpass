@@ -9,7 +9,7 @@ private:
 public:
 	SyncDevice(const SyncEngine::Device& _device);
 	void Update(const SyncEngine::Device& value);
-	const std::string& GetDeviceId() const { return device.id; }
+	const std::string& GetDeviceId() const override { return device.id; }
 
 	vl::WString GetName()override;
 	vl::WString GetAddress()override;
@@ -46,13 +46,15 @@ public:
 	vl::WString GetPort()override;
 	void SetPort(const vl::WString& value)override;
 	void SavePort()override;
-	vl::WString GetAddresses()override;
+	std::vector<std::string> GetAddresses()override;
 	vl::Ptr<vl::reflection::description::IValueObservableList> GetDevices()override;
 	vl::Ptr<gacpass::ISyncDevice> GetSelectedDevice()override;
 	void SetSelectedDevice(vl::Ptr<gacpass::ISyncDevice> value)override;
 	void RemoveDevice()override;
 	vl::WString GetPeerAddress()override;
 	void SetPeerAddress(const vl::WString& value)override;
+	void BeginDevicePairing(bool wait)override;
+	bool PortFailed()override;
 	void WaitForPairing()override;
 	void PairWithPeer()override;
 	void ConfirmPairing()override;
@@ -60,6 +62,7 @@ public:
 	bool GetPairing()override;
 	bool GetCanConfirm()override;
 	vl::WString GetPairingCode()override;
+	std::string PairedId()override { return session->GetSync().GetPairedId(); }
 	bool HasPaired()override;
 	vl::WString ActionError()override { return error; }
 	vl::WString IssueText()override;

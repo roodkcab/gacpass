@@ -57,9 +57,9 @@ void Session::Open(std::unique_ptr<Vault> unlocked)
 	autoLockSeconds = unlocked->GetAutoLockMinutes() * 60;
 	sync = std::make_unique<SyncEngine>(*unlocked, clock);
 	vault = std::move(unlocked);
-	browser = std::make_unique<BridgeServer>(*vault, clock, [this](const std::string& request)
+	browser = std::make_unique<BridgeServer>(*vault, clock, [this](const std::string& request, std::string& browserName)
 	{
-		return HandleBrowserRequest(*this, request, time(nullptr));
+		return HandleBrowserRequest(*this, request, time(nullptr), browserName);
 	});
 	lastActivity = clock();
 	StateChanged();

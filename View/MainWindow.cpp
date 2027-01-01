@@ -87,7 +87,7 @@ MainWindow::MainWindow(Ptr<gacpass::IViewModel> viewModel, const std::filesystem
 	, lockPage(ui)
 	, vault(ui, toast, entryTags, codeBook, tags)
 	, edit(ui, toast, codeBook)
-	, devices(ui, codeBook)
+	, devices(ui, toast, menu, codeBook)
 	, settings(ui, codeBook)
 #if defined(__APPLE__) || defined(_WIN32)
 	, browserReturn(*login.Obj(), MonotonicSeconds)
@@ -152,6 +152,11 @@ MainWindow::MainWindow(Ptr<gacpass::IViewModel> viewModel, const std::filesystem
 	{
 		ShowEntries();
 		devices.Show(true);
+	};
+	devices.changePort = [this]
+	{
+		devices.Show(false);
+		settings.ShowPort();
 	};
 	sidebar.toggleTheme = [this] { ToggleTheme(); };
 	sidebar.lock = [this] { codeBook->Lock(); };
@@ -323,6 +328,7 @@ void MainWindow::Update(double now)
 	}
 	// 窗口看不见时系统不再要求重绘，淡出后要主动提交一帧，否则窗口里一直留着锁定前的内容
 	bool wasLeaving = leaving;
+	if (devices.IsShown()) devices.Update(now);
 	ui.Tick(now);
 	if (wasLeaving && !leaving && !GetGraphicsHost()->RenderImmediately())
 	{

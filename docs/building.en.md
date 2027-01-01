@@ -19,7 +19,7 @@ ctest --test-dir out/windows -C Release --output-on-failure
 The result is a single file, `out/windows/Release/GacPass.exe`.
 
 > [!NOTE]
-> The old `Gacpass.sln` in the repository cannot build this version. Browser extensions and the browser bridge are not available on Windows yet.
+> The old `Gacpass.sln` in the repository cannot build this version. The Windows executable includes the browser bridge and extension files.
 
 ## macOS
 

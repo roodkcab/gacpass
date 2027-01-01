@@ -63,6 +63,8 @@ public:
 	std::string GetSummary() const;
 	Issue GetIssue() const;
 
+	// A wizard started with sync off only persists the switch together with a new peer.
+	void BeginPairing(const std::optional<std::string>& address);
 	void WaitForPairing();
 	// address 形如 192.0.2.1:21847 或 [2001:db8::1]:21847
 	void PairWith(const std::string& address);
@@ -74,6 +76,7 @@ public:
 	const std::string& GetPairingCode() const { return pairing.code; }
 	std::string GetPairingMessage() const;
 	PairNotice GetPairNotice() const { return pairing.notice; }
+	const std::string& GetPairedId() const { return pairing.pairedId; }
 	const std::string& GetPairDetail() const { return pairing.detail; }
 
 	Changes Poll();
@@ -116,6 +119,7 @@ private:
 		std::string code;
 		PairNotice notice = PairNotice::None;
 		std::string detail;
+		std::string pairedId;
 	};
 
 	void Start();
@@ -142,6 +146,7 @@ private:
 	Vault& vault;
 	Clock clock;
 	bool enabled = false;
+	bool temporary = false;
 	int64_t port;
 	std::string certificate;
 	std::unique_ptr<TlsContext> context;	// 非空表示正在运行

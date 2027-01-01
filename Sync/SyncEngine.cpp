@@ -136,7 +136,9 @@ void SyncEngine::Start()
 
 void SyncEngine::Stop()
 {
-	EndPairing();
+	// Keep the terminal notice for the wizard after closing a temporary listener.
+	if (!temporary || pairing.stage != PairingStage::Idle) EndPairing();
+	enabled = temporary = false;
 	connections.clear();
 	if (listener != InvalidSocket) net::Close(listener);
 	listener = InvalidSocket;
@@ -230,11 +232,14 @@ std::string SyncEngine::GetSummary() const
 
 void SyncEngine::SavePeer(const std::string& id, const Peer* peer)
 {
-	vault.SetLocalSettings(Vault::Scope::Sync, {
+	Vault::Settings settings{
 		{ "peer_certificate:" + id, peer ? peer->certificate : "" },
 		{ "peer_name:" + id, peer ? peer->name : "" },
 		{ "peer_address:" + id, peer ? peer->address : "" },
-	});
+	};
+	if (peer && temporary) settings["enabled"] = "1";
+	vault.SetLocalSettings(Vault::Scope::Sync, settings);
+	if (peer) temporary = false;
 }
 
 void SyncEngine::SetStatus(const std::string& id, bool connected, const std::string& reason)
@@ -273,6 +278,8 @@ SyncEngine::Changes SyncEngine::Poll()
 		}
 		connections.remove_if([](const Connection& connection) { return !connection.channel; });
 	}
+	// Stop outside the connection loop: Stop clears the list.
+	if (temporary && pairing.stage == PairingStage::Idle) Stop();
 	return std::exchange(changes, {});
 }
 
@@ -533,6 +540,27 @@ void SyncEngine::SendChanges(Connection& connection)
 两端用户都确认短码一致，才保存对方证书。
 ***********************************************************************/
 
+void SyncEngine::BeginPairing(const std::optional<std::string>& address)
+{
+	if (pairing.stage != PairingStage::Idle) return;
+	if (!enabled)
+	{
+		temporary = enabled = true;
+		Start();
+	}
+	try
+	{
+		if (!context) throw std::runtime_error(error);
+		if (address) PairWith(*address);
+		else WaitForPairing();
+	}
+	catch (...)
+	{
+		if (temporary) Stop();
+		throw;
+	}
+}
+
 void SyncEngine::WaitForPairing()
 {
 	if (!context) throw VaultError(VaultError::Code::InvalidInput, "Please enable sync first.");
@@ -591,6 +619,7 @@ void SyncEngine::EndPairing(PairNotice notice, const std::string& detail)
 void SyncEngine::CancelPairing()
 {
 	if (pairing.stage != PairingStage::Idle) EndPairing(PairNotice::Cancelled);
+	if (temporary) Stop();
 }
 
 void SyncEngine::OpenPairing(Connection& connection)
@@ -661,4 +690,5 @@ void SyncEngine::CompletePairing()
 	connection.deadline = clock() + OpenTimeout;
 	pairing.connection = nullptr;
 	EndPairing(PairNotice::Paired, peers.at(id).name);
+	pairing.pairedId = id;
 }

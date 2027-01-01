@@ -19,7 +19,16 @@ function openBridge(id) {
   return bridge;
 }
 
+function browserName() {
+  const brands = navigator.userAgentData?.brands?.map(item => item.brand) || [];
+  if (brands.includes('Microsoft Edge') || /Edg\//.test(navigator.userAgent)) return 'Edge';
+  if (brands.includes('Google Chrome')) return 'Chrome';
+  if (brands.includes('Chromium')) return 'Chromium';
+  return /Chrome\//.test(navigator.userAgent) ? 'Chrome' : '';
+}
+
 function askGacPass(profile, request) {
+  if (request.cmd === 'list') request.browser = browserName();
   return new Promise(resolve => {
     const bridge = openBridge(profile);
     bridge.onMessage.addListener(reply => {

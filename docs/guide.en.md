@@ -32,11 +32,11 @@ The interface is in Chinese. Labels are quoted as they appear, with a translatio
 
 Devices sync directly with each other, without a server. Each device has its own vault and master password, and syncing happens only while both are unlocked.
 
-1. Open the devices page (设备) on both devices and turn on syncing (同步). The default TCP port is 21847, which firewalls must allow. If macOS asks for access to the local network, allow it.
-2. On one device, click “等对方连接这台电脑” (wait for the other device). On the other, enter the address of the first, for example `192.0.2.1:21847`, and click “连接” (connect).
-3. Click “两边一致” (codes match) on both devices only if both show the same 6-digit code.
+1. Unlock both computers and choose Devices → Add device on each. The default TCP port is 21847, which firewalls must allow. If macOS asks for access to the local network, allow it.
+2. Select “Show this address” on one computer. On the other, select “Enter the other address”, type the address shown, for example `192.0.2.1:21847`, and click “Connect”.
+3. Click “Codes match” on both devices only if both show the same 6-digit code.
 
-Paired devices sync automatically and reconnect every 10 seconds after a disconnection.
+Showing an address or clicking “Connect” turns on sync. If sync was off, leaving without pairing turns it off again. Paired devices sync automatically and reconnect every 10 seconds after a disconnection.
 
 > [!WARNING]
 > Do not copy a vault to another device and pair the two; this is refused. Create a new vault on the second device.
@@ -56,7 +56,13 @@ Paired devices sync automatically and reconnect every 10 seconds after a disconn
 
 ## Browser extension
 
-Available on macOS and Linux. Windows is not supported yet.
+Unlock GacPass and select Devices → Add browser. On macOS, choose a browser first. Follow the steps for your platform.
+
+### Edge and Chrome on Windows
+
+1. Click “Connect” to register both browsers for your Windows account. After moving or upgrading GacPass, open the new executable once to refresh the registered path and extension files.
+2. Visit `edge://extensions` or `chrome://extensions` and enable Developer mode. Click “Open folder” in GacPass to locate the extension, load that folder in the browser, then click “Loaded” in GacPass.
+3. Adding another browser starts at the loading step. To stop using the extension, remove the pairing and uninstall the extension, then select “…” beside Browser autofill → Disconnect Edge and Chrome.
 
 ### Installing: Safari
 
@@ -66,7 +72,7 @@ Available on macOS and Linux. Windows is not supported yet.
 
 Older Safari versions without document targeting or input visibility checks may be unable to fill forms.
 
-### Installing: Chromium browsers
+### Chromium browsers on macOS and Linux
 
 1. Run the install script to register the bridge program for the current user. It supports Chrome and Edge on macOS, and Chrome and Chromium on Linux.
 
@@ -83,19 +89,19 @@ Older Safari versions without document targeting or input visibility checks may 
 
 Each browser profile is paired separately. Device sync can stay off.
 
-1. Unlock GacPass and click “配对浏览器” (pair browser) on the devices page (设备).
-2. Open the extension on a login page and click “配对” (pair). Place the two windows side by side and keep the popup open while you compare.
-3. Compare the two 6-digit codes. **Cancel if they differ.** If they match, click “两边一致” (codes match) in the popup first, then in GacPass.
+1. Complete the steps above in “Add browser”. GacPass starts waiting automatically when “Pair” opens.
+2. Open the extension on a login page and click “Pair”. Place the two windows side by side and keep the popup open while you compare.
+3. Compare the two 6-digit codes. **Cancel if they differ.** If they match, click “Codes match” in the popup first, then in GacPass.
 
 Closing the popup before confirming cancels pairing. After confirming you can close it, and reopen it to see the result. If pairing times out or the vault locks, start again.
 
-To remove a browser, click “移除” (remove) under “浏览器” (browsers) on the devices page. It is disconnected immediately and must pair again.
+To remove a browser, hover over its row under Devices → Browser autofill or press Tab to reach “Remove”. Select it and confirm. It is disconnected immediately and must pair again.
 
 ### Filling
 
-Press <kbd>⌘</kbd><kbd>Y</kbd> (<kbd>Ctrl</kbd><kbd>Y</kbd> on Linux) on a login page, or click the extension icon.
+Press <kbd>⌘</kbd><kbd>Y</kbd> (<kbd>Ctrl</kbd><kbd>Y</kbd> on Windows and Linux) on a login page, or click the extension icon.
 
-**On macOS**, the extension brings up GacPass if it is locked or not running. Enter the master password only in the GacPass window. Keep the popup open: after you unlock, it fills a single match or lists several for you to choose from. **On Linux**, open and unlock GacPass yourself first.
+**On Windows and macOS**, the extension brings up GacPass if it is locked or not running. Enter the master password only in the GacPass window. Keep the popup open: after you unlock, it fills a single match or lists several for you to choose from. **On Linux**, open and unlock GacPass yourself first.
 
 <details>
 <summary><b>How filling continues after unlocking</b></summary>

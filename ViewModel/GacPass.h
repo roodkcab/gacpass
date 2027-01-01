@@ -120,6 +120,7 @@ namespace gacpass
 	{
 	public:
 		virtual vl::WString GetName() = 0;
+		virtual const std::string& GetDeviceId() const = 0;
 		virtual vl::WString GetAddress() = 0;
 		virtual vl::WString GetStatus() = 0;
 		virtual bool IsConnected() = 0;
@@ -138,7 +139,7 @@ namespace gacpass
 		virtual vl::WString GetPort() = 0;
 		virtual void SetPort(const vl::WString& value) = 0;
 		virtual void SavePort() = 0;
-		virtual vl::WString GetAddresses() = 0;
+		virtual std::vector<std::string> GetAddresses() = 0;
 		// 元素是 ISyncDevice
 		virtual vl::Ptr<ObservableList> GetDevices() = 0;
 		virtual vl::Ptr<ISyncDevice> GetSelectedDevice() = 0;
@@ -146,6 +147,8 @@ namespace gacpass
 		virtual void RemoveDevice() = 0;
 		virtual vl::WString GetPeerAddress() = 0;
 		virtual void SetPeerAddress(const vl::WString& value) = 0;
+		virtual void BeginDevicePairing(bool wait) = 0;
+		virtual bool PortFailed() = 0;
 		virtual void WaitForPairing() = 0;
 		virtual void PairWithPeer() = 0;
 		virtual void ConfirmPairing() = 0;
@@ -153,6 +156,7 @@ namespace gacpass
 		virtual bool GetPairing() = 0;
 		virtual bool GetCanConfirm() = 0;
 		virtual vl::WString GetPairingCode() = 0;
+		virtual std::string PairedId() = 0;
 		virtual bool HasPaired() = 0;
 		virtual vl::WString ActionError() = 0;
 		virtual vl::WString IssueText() = 0;

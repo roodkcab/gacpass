@@ -13,6 +13,7 @@ namespace view
 
 		std::function<void(i18n::Language)> selectLanguage;
 		void Show(bool value);
+		void ShowPort();
 		void Clear();
 		bool IsShown() const { return shown; }
 
@@ -32,7 +33,7 @@ namespace view
 		vl::Ptr<gacpass::ISettingsViewModel> settings;
 		vl::Ptr<gacpass::ISyncViewModel> sync;
 		Field current, next, confirm, minutes, port;
-		bool shown = false, busy = false;
+		bool shown = false, busy = false, openingPort = false;
 		Section section = Section::None;	// message 属于哪一块
 		vl::WString message;
 		bool failed = false;

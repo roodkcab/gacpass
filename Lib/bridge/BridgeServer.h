@@ -8,7 +8,7 @@
 class BridgeServer
 {
 public:
-	using Handler = std::function<std::string(const std::string&)>;
+	using Handler = std::function<std::string(const std::string&, std::string&)>;
 	using Clock = int64_t(*)();
 
 	BridgeServer(Vault& vault, Clock clock, Handler handler);

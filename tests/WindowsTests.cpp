@@ -155,6 +155,23 @@ namespace
 	}
 }
 
+// No test registers a host in the user's browser settings.
+static auto TestRegistry()
+{
+	auto subkey = L"Software\\GacPassTest-" + std::wstring(FromUtf8(NewUuid()).Buffer());
+	HKEY root;
+	CHECK_EQ(RegCreateKeyExW(HKEY_CURRENT_USER, subkey.c_str(), 0, nullptr, 0, KEY_ALL_ACCESS, nullptr, &root, nullptr), ERROR_SUCCESS);
+	auto cleanup = [subkey](HKEY key)
+	{
+		if (RegOverridePredefKey(HKEY_CURRENT_USER, nullptr) != ERROR_SUCCESS ||
+			RegCloseKey(key) != ERROR_SUCCESS || RegDeleteTreeW(HKEY_CURRENT_USER, subkey.c_str()) != ERROR_SUCCESS)
+			std::terminate();
+	};
+	std::unique_ptr<HKEY__, decltype(cleanup)> sandbox(root, cleanup);
+	CHECK_EQ(RegOverridePredefKey(HKEY_CURRENT_USER, root), ERROR_SUCCESS);
+	return sandbox;
+}
+
 namespace view
 {
 	struct WindowTest
@@ -170,6 +187,70 @@ namespace view
 		void Settle()
 		{
 			for (int i = 0; i < 80; ++i) window.Update(time += 50);
+		}
+
+		void Devices()
+		{
+			auto& ui = window.ui;
+			auto press = [&](UINT key, const char* focus)
+			{
+				Key(hwnd, key);
+				Settle();
+				CHECK_EQ(ui.IsFocused(focus), true);
+			};
+			ui.Focus("side.devices");
+			Key(hwnd, VK_RETURN);
+			Settle();
+			ui.Focus("sync");
+			press(VK_TAB, "device.add");
+			press(VK_RETURN, "pair.wait");
+			CHECK_EQ(session->GetSync().IsEnabled(), false);
+			press(VK_TAB, "pair.enter");
+			press(VK_RETURN, "pair.address");
+			CHECK_EQ(session->GetSync().IsEnabled(), false);
+			press(VK_TAB, "pair.connect");
+			press(VK_ESCAPE, "device.add");
+			press(VK_TAB, "browser.add");
+			press(VK_RETURN, "browser.connect");
+			press(VK_RETURN, "browser.loaded");
+			CHECK_EQ(session->GetBrowser().GetStatus().pairing, false);
+			press(VK_RETURN, "browser.wait");
+			CHECK_EQ(session->GetBrowser().GetStatus().pairing, true);
+			press(VK_ESCAPE, "browser.add");
+			CHECK_EQ(session->GetBrowser().GetStatus().pairing, false);
+			press(VK_RETURN, "browser.loaded");
+			press(VK_RETURN, "browser.wait");
+			now += 120;
+			session->PollBrowser();
+			Settle();
+			CHECK_EQ(ui.IsFocused("browser.retry"), true);
+			press(VK_RETURN, "browser.wait");
+			CHECK_EQ(session->GetBrowser().GetStatus().pairing, true);
+			window.ShowEntries();
+			Settle();
+			CHECK_EQ(session->GetBrowser().GetStatus().pairing, false);
+			browser::DisconnectBrowsers();
+
+			auto identity = GenerateIdentity();
+			auto id = Fingerprint(identity.certificate);
+			session->GetVault().SetLocalSettings(Vault::Scope::Browser, { { "peer:" + id, identity.certificate } });
+			session->Lock();
+			Settle();
+			session->Unlock("Example-1");
+			Settle();
+			window.devices.Show(true);
+			Settle();
+			auto remove = "browser." + id;
+			ui.Focus(remove);
+			press(VK_RETURN, "remove.cancel");
+			press(VK_RETURN, remove.c_str());
+			CHECK_EQ(session->GetBrowser().GetStatus().browsers.size(), 1u);
+			press(VK_RETURN, "remove.cancel");
+			press(VK_TAB, "remove.confirm");
+			press(VK_RETURN, "browser.add");
+			CHECK_EQ(session->GetBrowser().GetStatus().browsers.size(), 0u);
+			window.ShowEntries();
+			Settle();
 		}
 
 		void Run()
@@ -196,6 +277,7 @@ namespace view
 			Key(hwnd, VK_RETURN);
 			Settle();
 			CHECK_EQ(session->IsUnlocked(), true);
+			Devices();
 			auto book = window.codeBook;
 			auto code = book->CreateEditCodeViewModel()->GetCode();
 			code->SetTitle(L"🔑 中文 Test");
@@ -264,6 +346,9 @@ namespace view
 void GuiMain()
 {
 	CHECK_EQ(view::Canvas::LoadFonts({}), true);
+	auto sandbox = TestRegistry();
+	TempDir home;
+	CHECK_EQ(_wputenv_s(L"GACPASS_HOME", static_cast<const std::filesystem::path&>(home).c_str()), 0);
 	view::WindowTest().Run();
 }
 
@@ -282,17 +367,7 @@ namespace fs = std::filesystem;
 // Keep the test's native host registrations separate from the current user's.
 TEST(Browser_registration)
 {
-	auto subkey = L"Software\\GacPassTest-" + std::wstring(FromUtf8(NewUuid()).Buffer());
-	HKEY root;
-	CHECK_EQ(RegCreateKeyExW(HKEY_CURRENT_USER, subkey.c_str(), 0, nullptr, 0, KEY_ALL_ACCESS, nullptr, &root, nullptr), ERROR_SUCCESS);
-	auto cleanup = [&](HKEY key)
-	{
-		if (RegOverridePredefKey(HKEY_CURRENT_USER, nullptr) != ERROR_SUCCESS ||
-			RegCloseKey(key) != ERROR_SUCCESS || RegDeleteTreeW(HKEY_CURRENT_USER, subkey.c_str()) != ERROR_SUCCESS)
-			std::terminate();
-	};
-	std::unique_ptr<HKEY__, decltype(cleanup)> sandbox(root, cleanup);
-	CHECK_EQ(RegOverridePredefKey(HKEY_CURRENT_USER, root), ERROR_SUCCESS);
+	auto sandbox = TestRegistry();
 	TempDir temp;
 	auto dir = temp / "插件 测试";
 	CHECK_EQ(_wputenv_s(L"GACPASS_HOME", dir.c_str()), 0);

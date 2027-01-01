@@ -13,6 +13,11 @@ WString view::DescribeTime(int64_t time, int64_t now)
 	int64_t days = minutes / 60 / 24;
 	if (days < 7) return Quantity({ Id::DayAgo, Id::DaysAgo }, days);
 	if (days < 14) return T(Id::LastWeek);
+	return CalendarDate(time, now);
+}
+
+WString view::CalendarDate(int64_t time, int64_t now)
+{
 	tm then{}, today{};
 	time_t seconds = time / 1000, current = now / 1000;
 #ifdef _WIN32

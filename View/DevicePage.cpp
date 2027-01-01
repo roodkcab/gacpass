@@ -1,25 +1,52 @@
 #include "DevicePage.h"
+#include "Messages.h"
+#include "Utf8.h"
 #ifdef _WIN32
 #include "Bridge/BrowserWindows.h"
 #include <iostream>
 #endif
-#include "Messages.h"
-#include "Utf8.h"
 #include <algorithm>
-#include <string>
+#include <ctime>
+#ifdef __linux__
+#include <gio/gio.h>
+
+namespace
+{
+	bool DesktopReducesMotion()
+	{
+		if (g_getenv("KDE_FULL_SESSION"))
+		{
+			auto file = g_key_file_new();
+			auto path = g_build_filename(g_get_user_config_dir(), "kdeglobals", nullptr);
+			bool off = g_key_file_load_from_file(file, path, G_KEY_FILE_NONE, nullptr)
+				&& g_key_file_has_key(file, "KDE", "AnimationDurationFactor", nullptr)
+				&& g_key_file_get_double(file, "KDE", "AnimationDurationFactor", nullptr) == 0;
+			g_free(path);
+			g_key_file_free(file);
+			return off;
+		}
+		auto source = g_settings_schema_source_get_default();
+		auto schema = source ? g_settings_schema_source_lookup(source, "org.gnome.desktop.interface", true) : nullptr;
+		if (!schema) return false;
+		auto settings = g_settings_new_full(schema, nullptr, nullptr);
+		bool off = !g_settings_get_boolean(settings, "enable-animations");
+		g_object_unref(settings);
+		g_settings_schema_unref(schema);
+		return off;
+	}
+}
+#endif
 
 using namespace vl;
 using namespace i18n;
 using namespace vl::collections;
 using namespace view;
 
-DevicePage::DevicePage(Ui& _ui, Ptr<gacpass::ICodeBookViewModel> _viewModel)
-	: ui(_ui)
-	, viewModel(_viewModel)
-	, address(_ui, Font::Mono, 15)
+DevicePage::DevicePage(Ui& ui, Toast& toast, Menu& menu, Ptr<gacpass::ICodeBookViewModel> model)
+	: ui(ui), toast(toast), menu(menu), viewModel(model), address(ui, Font::Mono, 15)
 {
-	address.changed = [this] { sync->SetPeerAddress(address.GetText()); };
-	address.enter = [this] { sync->PairWithPeer(); };
+	address.changed = [this] { attempted = false; };
+	address.enter = [this] { BeginDevice(false); };
 }
 
 void DevicePage::Load()
@@ -27,6 +54,12 @@ void DevicePage::Load()
 	sync = viewModel->CreateSyncViewModel();
 #ifdef _WIN32
 	BrowserAction(nullptr);
+#else
+	// A previous Chromium-family pairing has already gone through registration.
+	connected = std::ranges::any_of(sync->GetBrowserStatus().browsers, [](const auto& item)
+	{
+		return item.second.name != "Safari";
+	});
 #endif
 	sync->Changed.Add([this] { ui.Invalidate(); });
 }
@@ -34,23 +67,30 @@ void DevicePage::Load()
 void DevicePage::Clear()
 {
 	sync = nullptr;
-#ifdef _WIN32
-	connected = false;
-	registrationError = false;
-#endif
-	removingBrowser.clear();
-	removing = nullptr;
-	shown = false;
-	dismissed = false;
+	installCommand = L"";
+	shown = connected = registrationError = attempted = false;
+	page = Page::List;
 	address.SetText(L"");
+	addresses.clear();
+	removing.clear();
+	copied.clear();
+	fresh.clear();
+	code = L"";
 }
 
 void DevicePage::Show(bool value)
 {
 	if (shown == value) return;
+	if (!value) Cancel();
+#ifdef __linux__
+	else reduced = DesktopReducesMotion();
+#else
+	else reduced = ReduceMotion();
+#endif
 	shown = value;
-	removingBrowser.clear();
-	removing = nullptr;
+	page = Page::List;
+	removing.clear();
+	fresh.clear();
 	ui.ReleaseFocus();
 	ui.Invalidate();
 }
@@ -60,143 +100,165 @@ vint DevicePage::GetCount()
 	return sync ? sync->GetDevices()->GetCount() + 1 : 1;
 }
 
+void DevicePage::Cancel()
+{
+	auto& status = sync->GetBrowserStatus();
+	if (page >= Page::Wait && page <= Page::Confirmed)
+	{
+		bool active = sync->GetPairing();
+		sync->CancelPairing();
+		if (active && shown) toast.Show([] { return T(Id::PairCancel); }, 2000, false);
+	}
+	if (status.pairing)
+	{
+		sync->CancelBrowser();
+		toast.Show([] { return T(Id::BrowserCancel); }, 1600, false);
+	}
+	address.SetText(L"");
+	addresses.clear();
+	attempted = false;
+	code = L"";
+}
+
+void DevicePage::Go(Page next, const std::string& focus)
+{
+	removing.clear();
+	copied.clear();
+	if (page == Page::List || next == Page::List || next >= Page::Pick) ++transition;
+	page = next;
+	ui.Focus(focus);
+	ui.Invalidate();
+}
+
+void DevicePage::Back()
+{
+	Cancel();
+	Go(Page::List, page >= Page::Pick ? "browser.add" : "device.add");
+}
+
+// Between polls and layout, so keyboard focus and hit regions change together.
+void DevicePage::Update(double now)
+{
+	if (page >= Page::Wait && page <= Page::Confirmed && attempted)
+	{
+		auto digits = sync->GetPairingCode();
+		if (sync->HasPaired())
+		{
+			fresh = sync->PairedId();
+			Go(Page::Done, "pair.done");
+		}
+		else if (digits != L"")
+		{
+			auto next = sync->GetCanConfirm() ? Page::Compare : Page::Confirmed;
+			if (next != page || digits != code)
+			{
+				code = digits;
+				Go(next, next == Page::Compare ? "pair.no" : "pair.cancel");
+			}
+		}
+		else if (page == Page::Compare || page == Page::Confirmed)
+		{
+			code = L"";
+			Go(waiting ? Page::Wait : Page::Address, waiting ? "pair.cancel" : "pair.address");
+		}
+	}
+	if (page == Page::Paired && now >= returnAt) Back();
+	if (page != Page::Pair) return;
+	auto& status = sync->GetBrowserStatus();
+	if (status.message == Id::BrowserPaired)
+	{
+		fresh = status.pairedId;
+		returnAt = now + 1100;
+		Go(Page::Paired, "pair.back");
+	}
+	else if (!status.pairing && attempted)
+	{
+		code = L"";
+		attempted = false;
+		ui.Focus("browser.retry");
+	}
+	else if (code != FromUtf8(status.code))
+	{
+		code = FromUtf8(status.code);
+		ui.Focus("browser.no");
+	}
+}
+
 double DevicePage::GetLeft(const Rect& area)
 {
-	return area.x + area.w * ui.Animate("devices", shown ? 0 : 1.02, motion::DevicePanel);
+	return area.x + area.w * ui.Animate("devices", shown ? 0 : 1.02, reduced ? 0 : motion::DevicePanel);
 }
 
 void DevicePage::Build(const Rect& area)
 {
 	double left = GetLeft(area);
 	if (left >= area.Right() || !sync) return;
+	auto& p = *ui.palette;
 	ui.PushClip(area);
-	Rect page{ left, area.y, area.w, area.h };
-	ui.Box(page, 0, ui.palette->panel);
+	Rect panel{ left, area.y, area.w, area.h };
+	ui.Box(panel, 0, p.panel);
+	bool list = page == Page::List, browser = page >= Page::Pick;
 	double padding = ui.window.w < breakpoint::Compact ? 16 : 28;
-	double x = page.x + padding, width = page.w - padding * 2;
-	double y = ui.BeginScroll("devices", page) + 24;
-	double bottom;
-	double spare = width - 260 - 380 - 48;
-	if (spare >= 0)
+	double width = (list ? std::min(panel.w, 980.) : panel.w) - padding * 2;
+	double duration = list ? motion::PairBack : motion::PairEnter;
+	double progress = reduced || (!list && page >= Page::Register) ? 1 : Ui::Curve(std::min(1., ui.Elapsed("device.slide", transition, duration) / duration), Ease::Out);
+	double alpha = ui.canvas.alpha;
+	ui.canvas.alpha *= progress;
+	double x = panel.Center().x - width / 2 + (list ? -20 : 28) * (1 - progress);
+	double y = ui.BeginScroll(list ? "devices" : browser ? "browser.setup" : "device.setup", panel) + 26;
+	if (!list)
 	{
-		double first = std::min(380.0, 260 + spare / 3);
-		bottom = std::max(BuildDevices(x, y, first), BuildPairing(x + first + 48, y, width - first - 48));
+		ui.OnEscape([this] { Back(); });
+		ui.IconButton("pair.back", x - 12, y, Icon::Back, p.panel, [this] { Back(); });
+	}
+	double indent = list ? 0 : 38;
+	auto title = T(list ? Id::Devices : browser ? Id::AddBrowser : Id::AddDevice);
+	double h = ui.TextBlock(title, x + indent, y, width - indent, 44, { Font::SemiBold, 22, p.ink, -0.02 });
+	y += h;
+	if (list)
+	{
+		y += 22;
+		bool two = area.w + 10 >= 760;
+		double column = two ? (width - 28) / 2 : width;
+		double bottom = List(x, y, column, false);
+		y = std::max(bottom, List(two ? x + column + 28 : x, two ? y : bottom + 36, column, true));
 	}
 	else
 	{
-		bottom = BuildDevices(x, y, std::min(380.0, width));
-		bottom = BuildPairing(x, bottom + 28, width);
+		Rect body{ x, y, width, panel.h - 26 - h - 32 };
+		y = browser && page != Page::Pick ? BrowserSetup(body) : Pairing(body);
 	}
-	ui.EndScroll(bottom + 24);
+	ui.canvas.alpha = alpha;
+	ui.EndScroll(y + 32);
 	ui.PopClip();
 }
 
-double DevicePage::BuildDevices(double x, double y, double width)
+double DevicePage::Height(const WString& text, const TextStyle& style, double width, double line)
 {
-	auto& p = *ui.palette;
-	bool enabled = sync->GetEnabled();
-	TextStyle heading{ Font::SemiBold, 22, p.ink, -0.02 };
-	ui.Text(T(Id::Devices), x, y, 44, heading);
-
-	// 同步开关
-	TextStyle body{ Font::Regular, 14, p.ink }, note{ Font::Regular, 14, p.sub };
-	double label = ui.canvas.Measure(T(Id::Sync), body);
-	if (ui.canvas.Measure(T(Id::Devices), heading) + 8 + label + 56 > width) y += 44;
-	Rect toggle{ x + width - 46 - 10 - label, y, label + 10 + 46, 44 };
-	ui.Hit("sync", toggle, [this] { sync->SetEnabled(!sync->GetEnabled()); });
-	ui.Text(T(Id::Sync), toggle.x, y, 44, body);
-	double on = ui.Animate("sync", enabled, motion::Switch);
-	Rect track{ toggle.Right() - 46, y + 8, 46, 28 };
-	ui.Box(track, 14, Mix(p.line, p.accent, on));
-	ui.canvas.Fill(Path::Circle(track.x + 14 + 18 * on, track.Center().y, 11), Mix(p.ink, p.inverse, on));
-	ui.FocusRing("sync", track, 14);
-	y += 44 + 14;
-
-	struct Row
-	{
-		WString name, note;
-		bool online;
-		Ptr<gacpass::ISyncDevice> device;
-		double height = 65;
-	};
-	std::vector<Row> rows{ { T(Id::ThisComputer), T(Id::InUse), true, nullptr } };
-	for (auto device : GetLazyList<Ptr<gacpass::ISyncDevice>>(sync->GetDevices()))
-	{
-		rows.push_back({ device->GetName(), enabled ? device->StatusText() : T(Id::SyncOff), enabled && device->IsConnected(), device });
-	}
-	TextStyle statusStyle{ Font::Regular, 13, p.sub };
-	double cardHeight = 1;
-	for (auto& row : rows)
-	{
-		if (row.device && (Current() != Language::Chinese || removing == row.device || row.device->HasClockWarning()))
-		{
-			double buttons = 82 + ui.canvas.Measure(T(Id::ConfirmRemove), { Font::SemiBold, 14 })
-				+ ui.canvas.Measure(T(Id::Cancel), { Font::Medium, 14 });
-			if (std::max(ui.canvas.Measure(row.note, statusStyle), ui.canvas.Measure(row.name, { Font::Medium, 15 })) + buttons > width - 61)
-				row.height += 48 + (ui.canvas.Wrap(row.note, statusStyle, width - 61, Current() != Language::Chinese).size() - 1) * 19.5;
-		}
-		cardHeight += row.height;
-	}
-	ui.Box({ x, y, width, cardHeight }, radius::Card, p.card, p.line);
-	y += 1;
-	for (size_t i = 0; i < rows.size(); i++)
-	{
-		auto& row = rows[i];
-		if (i > 0) ui.Box({ x + 1, y - 1, width - 2, 1 }, 0, p.line);
-		auto id = "device" + std::to_string(i);
-		Rect rect{ x + 1, y, width - 2, row.height - 1 };
-		double actions = row.height > 65 ? rect.Bottom() - 50 : y + 10;
-		double right = rect.Right() - 17;
-		if (row.device)
-		{
-			bool confirming = removing == row.device;
-			ui.Hit(id, rect, {}).focusable = false;
-			auto remove = id + ".remove", cancel = id + ".cancel";
-			if (confirming)
-			{
-				right -= ui.Button(remove, right + 7, actions, T(Id::ConfirmRemove), true, [this]
-				{
-					sync->SetSelectedDevice(removing);
-					sync->RemoveDevice();
-					removing = nullptr;
-				}, true) + 8 - 7;
-				right -= ui.Button(cancel, right, actions, T(Id::Cancel), false, [this] { removing = nullptr; }, true) + 8;
-			}
-			else if (ui.IsMouseIn(rect) || ui.IsFocused(remove) || ui.IsTabbing())
-			{
-				right -= ui.Button(remove, right + 7, actions, T(Id::Remove), false, [this, device = row.device] { removing = device; }, true) + 8 - 7;
-			}
-		}
-		Point dot{ x + 1 + 18 + 5, y + 32 };
-		if (row.online) ui.canvas.Fill(Path::Circle(dot.x, dot.y, 5), p.accent);
-		else ui.canvas.Stroke(Path::Circle(dot.x, dot.y, 4), p.sub, 2);
-		double text = dot.x + 5 + 14;
-		if (row.height > 65) right = rect.Right() - 17;
-		ui.Text(row.name, text, y + 11, 22.5, { Font::Medium, 15, p.ink }, right - text);
-		if (row.height > 65) ui.TextBlock(row.note, text, y + 33.5, right - text, 19.5, statusStyle);
-		else ui.Text(row.note, text, y + 33.5, 19.5, statusStyle, right - text);
-		y += row.height;
-	}
-	y += 14;
-
-	// 无法监听、时钟不对等问题
-	auto status = sync->IssueText();
-	if (status != L"")
-	{
-		y += ui.TextBlock(status, x, y, width, 21, { Font::Regular, 14, p.warn }) + 14;
-	}
-	y += ui.TextBlock(T(Id::SyncHint), x, y, width, 21, note);
-	auto addresses = sync->GetAddresses();
-	if (addresses != L"")
-	{
-		y += 14;
-		ui.Text(T(Id::LocalAddress), x, y, 21, note);
-		y += 21;
-		y += ui.TextBlock(addresses, x, y, width, 21, { Font::Mono, 13, p.ink });
-	}
-	return BuildBrowsers(x, y + 22, width);
+	return line * ui.canvas.Wrap(text, style, width, Current() != Language::Chinese).size();
 }
 
+double DevicePage::Warning(double x, double y, double width, const WString& text, bool port)
+{
+	if (text == L"") return y;
+	auto& p = *ui.palette;
+	TextStyle style{ Font::Regular, 14, p.warn };
+	double button = port ? ui.canvas.Measure(T(Id::FixPort), { Font::Medium, 14 }) + 24 : 0;
+	bool wrap = port && width - button < 160;
+	double available = width - 32 - (wrap ? 0 : button);
+	double h = std::max(36., Height(text, style, available, 21));
+	ui.Box({ x, y, width, h + (wrap ? 52 : 16) }, 12, p.warn.Alpha(.12));
+	ui.TextBlock(text, x + 16, y + 8 + (h == 36 ? 7 : 0), available, 21, style);
+	if (port)
+	{
+		Rect rect{ x + width - 8 - button, y + 8 + (wrap ? h : (h - 36) / 2), button, 36 };
+		ui.Hit("port.fix", rect, changePort);
+		if (ui.IsHovered("port.fix")) ui.Box(rect, 9, p.warn.Alpha(.14));
+		ui.TextCenter(T(Id::FixPort), rect.Center().x, rect.y, 36, { Font::Medium, 14, p.warn });
+		ui.FocusRing("port.fix", rect, 9);
+	}
+	return y + h + (wrap ? 62 : 26);
+}
 #ifdef _WIN32
 void DevicePage::BrowserAction(void (*action)())
 {
@@ -215,163 +277,218 @@ void DevicePage::BrowserAction(void (*action)())
 }
 #endif
 
-double DevicePage::BuildBrowsers(double x, double y, double width)
+double DevicePage::List(double x, double y, double width, bool browser)
 {
 	auto& p = *ui.palette;
 	auto& status = sync->GetBrowserStatus();
-	ui.Text(T(Id::Browser), x, y, 44, { Font::SemiBold, 20, p.ink });
-	if (status.pairing)
+	bool enabled = sync->GetEnabled();
+	struct Row
 	{
-		ui.Button("browser.cancel", x + width, y, T(Id::Cancel), false, [this] { sync->CancelBrowser(); }, true);
-	}
-	else if (status.listening)
+		std::string key;
+		WString title, note;
+		Ptr<gacpass::ISyncDevice> device;
+		bool online = false;
+		double height = 68, extra = 0;
+	};
+	// Measure variable-height rows before drawing the shared card.
+	std::vector<Row> rows;
+	WString subtitle;
+	if (browser)
 	{
-		ui.Button("browser.pair", x + width, y, T(Id::PairBrowser), true, [this]
+		auto now = static_cast<int64_t>(std::time(nullptr)) * 1000;
+		for (auto& [id, info] : status.browsers)
 		{
-			removingBrowser.clear();
-			sync->PairBrowser();
-		}, true);
-	}
-	y += 52;
-#ifdef _WIN32
-	double connectWidth = ui.Button("browser.connect", x, y, T(connected ? Id::Unregister : Id::ConnectBrowsers), false, [this]
-	{
-		BrowserAction(connected ? browser::DisconnectBrowsers : browser::ConnectBrowsers);
-	});
-	if (connected)
-	{
-		if (width < 270 || connectWidth + 42 + ui.canvas.Measure(T(Id::OpenFolder), { Font::Medium, 14 }) > width) y += 52;
-		ui.Button("browser.folder", x + width, y, T(Id::OpenFolder), false, [this] { BrowserAction(browser::OpenFolder); }, true);
-	}
-	y += 52;
-	y += ui.TextBlock(T(Id::InstallExtension), x, y, width, 21, { Font::Regular, 14, p.sub }) + 8;
-	if (registrationError)
-		y += ui.TextBlock(T(Id::RegistrationError), x, y, width, 21, { Font::Regular, 14, p.warn }) + 8;
+			auto date = info.paired ? CalendarDate(info.paired, now) : WString();
+			rows.push_back({ id, info.name.empty() ? T(Id::Browser) : FromUtf8(info.name),
+				date == L"" ? T(Id::PairedBrowser) : T(Id::PairedOn, date), nullptr });
+		}
+#ifdef __APPLE__
+		auto shortcut = L"⌘Y";
+#else
+		auto shortcut = L"Ctrl+Y";
 #endif
-	if (status.message)
-	{
-		y += ui.TextBlock(T(*status.message), x, y, width, 21, { Font::Regular, 14, status.listening ? p.sub : p.warn }) + 8;
-	}
-	if (!status.code.empty())
-	{
-		ui.Text(FromUtf8(status.code), x, y, 44, { Font::MonoMedium, 26, p.ink });
-		if (status.confirmedByBrowser)
+		subtitle = !status.listening ? T(Id::Paused) : rows.empty() ? T(Id::FillWeb) : T(Id::FillKey, shortcut);
+#ifdef _WIN32
+		if (connected)
 		{
-			ui.Button("browser.confirm", x + width, y, T(Id::Match), true, [this] { sync->ConfirmBrowser(); }, true);
-		}
-		y += 52;
-	}
-	for (auto& id : status.browsers)
-	{
-		auto key = "browser." + id;
-		auto identifier = FromUtf8(id.substr(0, 12));
-		double label = std::max(ui.canvas.Measure(T(Id::PairedBrowser), { Font::Medium, 15 }),
-			ui.canvas.Measure(identifier, { Font::Mono, 13 }));
-		bool wrap = removingBrowser == id
-			? label + ui.canvas.Measure(T(Id::ConfirmRemove), { Font::SemiBold, 14 })
-				+ ui.canvas.Measure(T(Id::Cancel), { Font::Medium, 14 }) + 108 > width
-			: !status.pairing && label + ui.canvas.Measure(T(Id::Remove), { Font::Medium, 14 }) + 60 > width;
-		double actions = wrap ? y + 54 : y + 8;
-		ui.Box({ x, y, width, wrap ? 106.0 : 60.0 }, radius::Card, p.card, p.line);
-		double right = x + width - 8;
-		if (removingBrowser == id)
-		{
-			right -= ui.Button(key + ".yes", right, actions, T(Id::ConfirmRemove), true, [this, id]
+			double right = x + width;
+			ui.IconButton("browser.options", right - 44, y, Icon::More, p.panel, [this, right, y]
 			{
-				sync->RemoveBrowser(id);
-				removingBrowser.clear();
-			}, true);
-			right -= ui.Button(key + ".no", right, actions, T(Id::Cancel), false, [this] { removingBrowser.clear(); }, true);
+				menu.Open({ right - 216, y + 46 }, "browser.options", {
+					{ MenuItem::Kind::Action, T(Id::OpenFolder), [this] { BrowserAction(browser::OpenFolder); } },
+					{ MenuItem::Kind::Action, T(Id::Unregister), [this]
+					{
+						BrowserAction(browser::DisconnectBrowsers);
+						if (!registrationError) toast.Show([] { return T(Id::DisconnectedBrowsers); }, 1600, false);
+					} }
+				});
+			});
 		}
-		else if (!status.pairing)
-		{
-			right -= ui.Button(key + ".remove", right, actions, T(Id::Remove), false, [this, id] { removingBrowser = id; }, true);
-		}
-		if (wrap) right = x + width - 8;
-		ui.Text(T(Id::PairedBrowser), x + 14, y + 8, 23, { Font::Medium, 15, p.ink }, right - x - 18);
-		ui.Text(identifier, x + 14, y + 31, 20, { Font::Mono, 13, p.sub }, right - x - 18);
-		y += wrap ? 114 : 68;
-	}
-	return y;
-}
-
-
-double DevicePage::BuildPairing(double x, double y, double width)
-{
-	auto& p = *ui.palette;
-	bool paired = sync->HasPaired();
-	if (!paired) dismissed = false;
-	bool joined = paired && !dismissed, comparing = sync->GetCanConfirm(), pairing = sync->GetPairing();
-	bool confirmed = pairing && !comparing && sync->GetPairingCode() != L"";
-	auto title = dismissed ? T(Id::PairHint) : sync->PairingText();
-	double center = x + width / 2;
-	y += 9;
-	y += ui.TextBlock(title, x, y, width, 25.2, { Font::SemiBold, 18, p.ink, -0.02 }, true) + 9 + 20;
-
-	// 每台设备是一个圆环，双方确认后靠拢相扣
-	bool compact = ui.window.w < breakpoint::Compact, medium = ui.window.w < 900;
-	double scale = compact ? 0.62 : medium ? 0.85 : 1;
-	y += compact ? -40 : medium ? -16 : 0;
-	double gap = joined ? 46 : comparing || confirmed ? 98 : ui.window.w < breakpoint::IconRail ? 104 : 124;
-	gap = ui.Animate("pair.gap", gap, motion::PairJoin, Ease::Join) * scale;
-	double found = ui.Animate("pair.peer", joined || comparing || confirmed, 400);
-	Point middle{ center, y + 105 };
-	ui.canvas.Stroke(Path::Circle(middle.x - gap, middle.y, 86 * scale), p.gradient1, 10 * scale);
-	ui.canvas.Stroke(Path::Circle(middle.x + gap, middle.y, 86 * scale), Mix(p.line, p.gradient2, found), 10 * scale);
-	if (joined)
-	{
-		double t = std::clamp((ui.Elapsed("pair.check", 0, motion::PairCheckDelay + motion::PairCheck) - motion::PairCheckDelay) / motion::PairCheck, 0.0, 1.0);
-		auto at = [&](double px, double py) { return Point{ middle.x + (px - 24) * scale, middle.y + (py - 24) * scale }; };
-		DrawCheck(ui.canvas, { at(12, 25), at(20.5, 33.5), at(36.5, 16) }, Ui::Curve(t, Ease::Out), p.ink, 4.5 * scale);
+#endif
 	}
 	else
 	{
-		auto code = sync->GetPairingCode();
-		code = code == L"" ? WString(L"··· ···") : code.Sub(0, 3) + L" " + code.Sub(3, 3);
-		TextStyle name{ Font::Regular, 13 * scale, p.sub }, digits{ Font::MonoMedium, 28 * scale, p.ink, -0.02 };
-		double top = middle.y - (19.5 + 39.2) / 2 * scale;
-		ui.TextCenter(T(Id::ThisComputer), middle.x - gap, top, 19.5 * scale, name);
-		ui.TextCenter(T(Id::Peer), middle.x + gap, top, 19.5 * scale, name);
-		ui.TextCenter(code, middle.x - gap, top + 19.5 * scale, 39.2 * scale, digits);
-		ui.TextCenter(code, middle.x + gap, top + 19.5 * scale, 39.2 * scale, digits);
-	}
-	y += 210 + (compact ? -40 : medium ? -16 : 0) + 20;
-
-	auto centered = [&](double total) { return center - total / 2; };
-	if (joined)
-	{
-		double button = ui.canvas.Measure(T(Id::PairAgain), { Font::Medium, 14 }) + 34;
-		ui.Button("pair.again", centered(button), y, T(Id::PairAgain), false, [this]
+		rows.push_back({ "", T(Id::ThisComputer), T(Id::InUse), nullptr });
+		vint online = 0;
+		for (auto device : GetLazyList<Ptr<gacpass::ISyncDevice>>(sync->GetDevices()))
 		{
-			dismissed = true;
-			address.SetText(L"");
-		});
-		return y + 44;
-	}
-	if (comparing)
-	{
-		double no = ui.canvas.Measure(T(Id::Mismatch), { Font::Medium, 14 }) + 34, yes = ui.canvas.Measure(T(Id::Match), { Font::SemiBold, 14 }) + 40;
-		double left = centered(no + 8 + yes);
-		ui.Button("pair.no", left, y, T(Id::Mismatch), false, [this] { sync->CancelPairing(); });
-		ui.Button("pair.yes", left + no + 8, y, T(Id::Match), true, [this] { sync->ConfirmPairing(); });
-		return y + 44;
-	}
-	if (pairing)
-	{
-		double button = ui.canvas.Measure(T(Id::Cancel), { Font::Medium, 14 }) + 34;
-		ui.Button("pair.cancel", centered(button), y, T(Id::Cancel), false, [this] { sync->CancelPairing(); });
-		return y + 44;
+			bool live = enabled && device->IsConnected();
+			if (live) ++online;
+			rows.push_back({ device->GetDeviceId(), device->GetName(), enabled ? device->StatusText() : T(Id::SyncOff), device, live });
+		}
+		subtitle = !enabled ? T(Id::Off) : sync->PortFailed() ? T(Id::Paused) : rows.size() == 1 ? T(Id::NoDevices)
+			: online ? T(Id::SyncOnline, itow(online)) : T(Id::WhenUnlocked);
+		Rect toggle{ x + width - 50, y, 46, 44 };
+		ui.Hit("sync", toggle, [this] { removing.clear(); sync->SetEnabled(!sync->GetEnabled()); });
+		double on = ui.Animate("sync", enabled, reduced ? 0 : motion::Switch);
+		Rect track{ toggle.x, y + 8, 46, 28 };
+		ui.Box(track, 14, Mix(p.line, p.accent, on));
+		ui.canvas.Fill(Path::Circle(track.x + 14 + 18 * on, track.Center().y, 11), Mix(p.ink, p.inverse, on));
+		ui.FocusRing("sync", track, 14);
 	}
 
-	double total = std::min(400.0, width), left = centered(total);
-	ui.Text(T(Id::Address), left, y, 19.5, { Font::Regular, 13, p.sub });
-	y += 25.5;
-	double connect = ui.Button("pair.connect", left + total, y, T(Id::Connect), true, [this] { sync->PairWithPeer(); }, true, 46);
-	InputStyle style;
-	style.placeholder = T(Id::AddressExample);
-	ui.Input("pair.address", address, { left, y, total - connect - 8, 46 }, style);
-	y += 46 + 12;
-	double wait = ui.canvas.Measure(T(Id::Wait), { Font::Medium, 14 }) + 34;
-	ui.Button("pair.wait", centered(wait), y, T(Id::Wait), false, [this] { sync->WaitForPairing(); });
-	return y + 44;
+	TextStyle note{ Font::Regular, 13, p.sub };
+	double space = width - (browser ? 8 : 62);
+#ifdef _WIN32
+	if (browser && connected) space -= 54;
+#endif
+	y += ui.TextBlock(T(browser ? Id::BrowserFill : Id::Sync), x + 4, y, space, 22, { Font::SemiBold, 16, p.ink, -.02 }) + 2;
+	y += ui.TextBlock(subtitle, x + 4, y, space, 20, note) + 12;
+	if (browser)
+	{
+		if (registrationError) y = Warning(x, y, width, T(Id::RegistrationError));
+		if (status.message && (!status.listening || status.message == Id::BrowserRemoveFailed))
+			y = Warning(x, y, width, T(*status.message));
+	}
+	else
+	{
+		y = Warning(x, y, width, sync->IssueText(), sync->PortFailed());
+		if (sync->ActionError() != L"") y = Warning(x, y, width, ErrorText(sync->ActionError()));
+	}
+
+	auto explanation = T(browser ? Id::RemoveBrowser : Id::RemoveDevice);
+	double remove = ui.canvas.Measure(T(Id::Remove), { Font::Medium, 14 }) + 24;
+	double yes = ui.canvas.Measure(T(Id::Remove), { Font::SemiBold, 14 }) + 32;
+	double no = ui.canvas.Measure(T(Id::Cancel), { Font::Medium, 14 }) + 24;
+	double inset = width < 320 ? 16 : 66, available = width - inset - 12;
+	bool wrap = available < yes + no + 176;
+	double messageWidth = available - (wrap ? 0 : yes + no + 16);
+	double height = 62;
+	for (auto& row : rows)
+	{
+		double labels = width - 80 - (row.key.empty() || width < 320 ? 0 : remove);
+		row.height = std::max(68., 20 + Height(row.title, { Font::Medium, 15 }, labels, 23) + Height(row.note, note, labels, 20));
+		if (!row.key.empty() && width < 320 && row.key != removing) row.height += 36;
+		if (!removing.empty() && row.key == removing)
+		{
+			double text = Height(explanation, note, messageWidth, 20);
+			row.extra = (wrap ? text + 44 : std::max(36., text)) + 12;
+		}
+		height += row.height + row.extra + 1;
+	}
+	double alpha = ui.canvas.alpha;
+	ui.canvas.alpha *= ui.Animate("device.dim." + std::to_string(browser), browser || enabled || rows.size() == 1 ? 1 : .62, reduced ? 0 : motion::Switch);
+	ui.Box({ x, y, width, height }, radius::Card, p.card, p.line);
+	y++;
+	for (auto& row : rows)
+	{
+		Rect rect{ x + 1, y, width - 2, row.height };
+		std::string id = (browser ? "browser." : "device.") + row.key;
+		bool small = !row.key.empty() && width < 320 && !row.extra;
+		double cy = rect.Center().y - (small ? 18 : 0);
+		if (!reduced && !fresh.empty() && row.key == fresh)
+		{
+			double age = ui.Elapsed("device.new", transition, motion::PairFresh + 300);
+			ui.Box(rect, 12, p.accent.Alpha(.22 * std::clamp((motion::PairFresh + 300 - age) / motion::PairFresh, 0., 1.)));
+		}
+		ui.Box({ x + 17, cy - 18, 36, 36 }, 10, p.hover);
+		DrawIcon(ui.canvas, browser ? Icon::Browser : Icon::Computer, x + 25, cy - 10, p.ink, p.hover);
+		if (row.online)
+		{
+			ui.canvas.Fill(Path::Circle(x + 51, cy + 16, 7), p.card);
+			ui.canvas.Fill(Path::Circle(x + 51, cy + 16, 5), p.accent);
+		}
+		double labels = width - 80 - (row.key.empty() || width < 320 ? 0 : remove);
+		double top = y + (row.height == 68 ? 12.5 : 10);
+		TextStyle title{ Font::Medium, 15, p.ink };
+		top += ui.TextBlock(row.title, x + 67, top, labels, 23, title);
+		ui.TextBlock(row.note, x + 67, top, labels, 20, note);
+		y += row.height;
+		if (!row.key.empty() && !row.extra)
+		{
+			Rect button{ x + width - remove - 12, small ? y - 40 : cy - 18, remove, 36 };
+			ui.Hit(id, button, [this, key = row.key]
+			{
+				removing = key;
+				ui.Focus("remove.cancel");
+			});
+			double opacity = ui.Animate(id, ui.IsMouseIn(rect) || ui.IsFocused(id), reduced ? 0 : motion::Hover);
+			if (ui.IsHovered(id)) ui.Box(button, 9, p.hover);
+			ui.TextCenter(T(Id::Remove), button.Center().x, button.y, 36, { Font::Medium, 14, p.ink.Alpha(opacity) });
+			ui.FocusRing(id, button, 9);
+		}
+		if (row.extra)
+		{
+			double oldAlpha = ui.canvas.alpha;
+			if (!reduced) ui.canvas.alpha *= std::min(1., ui.Elapsed("remove.show", 0, motion::PairExpand) / motion::PairExpand);
+			ui.TextBlock(explanation, x + inset, y, messageWidth, 20, note);
+			double actions = y + row.extra - 48;
+			Rect confirm{ x + width - 12 - yes, actions, yes, 36 }, cancel{ confirm.x - 8 - no, actions, no, 36 };
+			auto dismiss = [this, id] { removing.clear(); ui.Focus(id); };
+			ui.OnEscape(dismiss);
+			ui.Hit("remove.cancel", cancel, dismiss);
+			if (ui.IsHovered("remove.cancel")) ui.Box(cancel, 9, p.hover);
+			ui.TextCenter(T(Id::Cancel), cancel.Center().x, actions, 36, { Font::Medium, 14, p.ink });
+			ui.FocusRing("remove.cancel", cancel, 9);
+			ui.Hit("remove.confirm", confirm, [this, row]
+			{
+				if (removing != row.key) return;
+				removing.clear();
+				if (row.device)
+				{
+					sync->SetSelectedDevice(row.device);
+					sync->RemoveDevice();
+					sync->SetSelectedDevice(nullptr);
+					if (sync->ActionError() != L"") return;
+				}
+				else
+				{
+					sync->RemoveBrowser(row.key);
+					if (sync->GetBrowserStatus().browsers.contains(row.key)) return;
+				}
+				toast.Show([name = row.title] { return T(Id::RemovedPeer, name); }, 1600, false);
+				ui.Focus(row.device ? "device.add" : "browser.add");
+			});
+			ui.Box(confirm, 9, p.warn);
+			ui.TextCenter(T(Id::Remove), confirm.Center().x, actions, 36, { Font::SemiBold, 14, p.inverse });
+			ui.FocusRing("remove.confirm", confirm, 9);
+			ui.canvas.alpha = oldAlpha;
+			y += row.extra;
+		}
+		ui.Box({ x + 1, y, width - 2, 1 }, 0, p.line);
+		++y;
+	}
+
+	Rect add{ x + 1, y, width - 2, 60 };
+	auto id = browser ? "browser.add" : "device.add";
+	ui.Hit(id, add, [this, browser]
+	{
+		fresh.clear();
+		if (!browser) Go(Page::Choose, "pair.wait");
+#ifdef __APPLE__
+		else Go(Page::Pick, "browser.safari");
+#else
+		else BrowserStep(connected ? Page::Load : Page::Register);
+#endif
+	});
+	ui.Box(add, 13, p.hover.Alpha(ui.Animate(id, ui.IsHovered(id), reduced ? 0 : motion::Hover)));
+	DrawIcon(ui.canvas, Icon::Plus, x + 25, y + 20, p.accent, p.card);
+	auto label = T(browser ? Id::AddBrowser : Id::AddDevice);
+	TextStyle action{ Font::Medium, 15, p.accent };
+	double required = ui.canvas.Measure(label, action);
+	if (required > width - 76) action.size *= (width - 76) / required;
+	ui.Text(label, x + 67, y, 60, action);
+	ui.FocusRing(id, add.Inset(4), 9);
+	ui.canvas.alpha = alpha;
+	return y + 61;
 }

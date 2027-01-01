@@ -165,6 +165,7 @@ namespace net
 			if (item->ifa_addr && (item->ifa_flags & IFF_UP) && !(item->ifa_flags & IFF_LOOPBACK)) add(item->ifa_addr);
 		freeifaddrs(interfaces);
 #endif
-		return v4.empty() ? v6 : v4;
+		v4.insert(v4.end(), v6.begin(), v6.end());
+		return v4;
 	}
 }

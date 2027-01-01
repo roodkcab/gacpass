@@ -100,25 +100,36 @@ namespace
 		return Status("not_found");
 	}
 
-	Ptr<JsonObject> Handle(Session& session, const std::string& request, int64_t unixTime)
+	Ptr<JsonObject> Handle(Session& session, const std::string& request, int64_t unixTime, std::string& browser)
 	{
 		// 同一轮 Poll 处理多条请求时也不能越过空闲期限
 		if (!session.IsUnlocked() || session.IsIdle()) return Status("locked");
 		auto object = ParseObject(request);
 		auto command = GetString(object, L"cmd");
 		auto host = GetString(object, L"host");
-		if (command == "list") return List(session.GetVault(), host);
+		if (command == "list")
+		{
+			auto reply = List(session.GetVault(), host);
+			for (auto field : object->fields)
+			{
+				if (field->name.value != L"browser") continue;
+				if (auto name = field->value.Cast<JsonString>(); name && name->content.value.Length() <= 8)
+					browser = ToUtf8(name->content.value);
+				break;
+			}
+			return reply;
+		}
 		if (command == "get") return Get(session.GetVault(), host, GetString(object, L"id"), unixTime);
 		throw std::runtime_error("The request has an unknown command.");
 	}
 }
 
-std::string HandleBrowserRequest(Session& session, const std::string& request, int64_t unixTime)
+std::string HandleBrowserRequest(Session& session, const std::string& request, int64_t unixTime, std::string& browser)
 {
 	Ptr<JsonObject> reply;
 	try
 	{
-		reply = Handle(session, request, unixTime);
+		reply = Handle(session, request, unixTime, browser);
 	}
 	catch (const std::exception& error)
 	{

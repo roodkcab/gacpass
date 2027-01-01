@@ -133,12 +133,22 @@ void SyncViewModel::SavePort()
 	});
 }
 
-WString SyncViewModel::GetAddresses()
+std::vector<std::string> SyncViewModel::GetAddresses()
 {
-	if (!GetEnabled()) return L"";
-	std::string text;
-	for (auto& address : session->GetSync().GetAddresses()) text += (text.empty() ? "" : ", ") + address;
-	return FromUtf8(text);
+	return session->GetSync().GetAddresses();
+}
+
+bool SyncViewModel::PortFailed()
+{
+	return session->GetSync().GetIssue().listenPort != 0;
+}
+
+void SyncViewModel::BeginDevicePairing(bool wait)
+{
+	Run([&](SyncEngine& sync)
+	{
+		sync.BeginPairing(wait ? std::nullopt : std::optional(ToUtf8(peerAddress)));
+	});
 }
 
 Ptr<IValueObservableList> SyncViewModel::GetDevices()
