@@ -91,6 +91,7 @@ namespace view
 #ifdef _WIN32
 		std::function<bool(const vl::WString&)> copy;
 		std::function<vl::WString()> paste;
+		bool IsComposing() const;
 #endif
 		Canvas canvas;
 		const Palette* palette = nullptr;

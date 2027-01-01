@@ -1,4 +1,4 @@
-#include "Canvas.h"
+#include "Ui.h"
 #include "GacUI.Windows.h"
 #include <commctrl.h>
 #include <dwmapi.h>
@@ -96,6 +96,13 @@ std::shared_ptr<void> view::OnMinimize(INativeWindow* window, std::function<void
 	for (auto attribute : { DWMWA_FORCE_ICONIC_REPRESENTATION, DWMWA_HAS_ICONIC_BITMAP, DWMWA_DISALLOW_PEEK })
 		DwmSetWindowAttribute(hwnd, attribute, &enabled, sizeof(enabled));
 	return observer;
+}
+
+bool Ui::IsComposing() const
+{
+	auto hwnd = GetWindowsForm(container->GetRelatedControlHost()->GetNativeWindow())->GetWindowHandle();
+	DWORD_PTR data;
+	return GetWindowSubclass(hwnd, WindowObserver::Message, 1, &data) && reinterpret_cast<WindowObserver*>(data)->composing;
 }
 
 void view::SetSystemAppearance(INativeWindow* window, bool dark)

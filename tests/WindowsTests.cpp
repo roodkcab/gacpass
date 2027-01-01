@@ -462,6 +462,92 @@ namespace view
 			doubleClick(true, true);
 		}
 
+		void PendingTags()
+		{
+			auto& editor = window.edit;
+			auto& draft = editor.draft.own;
+			auto& vault = session->GetVault();
+			auto typeTag = [&](const wchar_t* text)
+			{
+				Click("chip.add");
+				Type("tag.input", text);
+			};
+			auto partial = window.tags->AddTag(L"Workplace", L"");
+			auto first = window.tags->AddTag(L"Work", window.tags->AddGroup(L"First"));
+			auto second = window.tags->AddTag(L"Work", window.tags->AddGroup(L"Second"));
+			CHECK_EQ(first != L"" && second != L"" && first != second, true);
+			auto count = vault.ListTags().size();
+			Click("plus");
+			typeTag(L"Unfinished");
+			Click("edit.cancel");
+			CHECK_EQ(editor.asking, true);
+			Click("edit.discard");
+			CHECK_EQ(vault.ListTags().size(), count);
+
+			Click("plus");
+			Type("edit.title", L"Tagged");
+			typeTag(L"Skipped");
+			Key(hwnd, VK_ESCAPE);
+			CHECK_EQ(editor.IsOpen(), true);
+			CHECK_EQ(draft.empty(), true);
+			typeTag(L" 　 ");
+			window.ui.Focus("edit.username");
+			CHECK_EQ(draft.empty(), true);
+			for (auto composing : { L"zhong", L"nihon" })
+			{
+				typeTag(composing);
+				SendMessageW(hwnd, WM_IME_STARTCOMPOSITION, 0, 0);
+				Key(hwnd, VK_RETURN);
+				CHECK_EQ(window.ui.IsFocused("tag.input"), true);
+				window.ui.Focus("edit.username");
+				SendMessageW(hwnd, WM_IME_ENDCOMPOSITION, 0, 0);
+				CHECK_EQ(draft.empty(), true);
+			}
+			typeTag(L" wOrK ");
+			window.ui.Focus("edit.username");
+			CHECK_EQ(draft.size(), 1u);
+			CHECK_EQ(draft.front().id == first, true);
+			typeTag(L"WORK");
+			window.ui.Focus("edit.title");
+			CHECK_EQ(draft.size(), 1u);
+			typeTag(L" Wor ");
+			Click("edit.save");
+			CHECK_EQ(editor.IsOpen(), false);
+			auto code = window.codeBook->GetSelectedCode();
+			auto id = ToUtf8(code->GetId());
+			auto saved = window.tags->GetCodeTags(code);
+			CHECK_EQ(saved.size(), 2u);
+			CHECK_EQ(saved[0].id == first, true);
+			CHECK_EQ(ToUtf8(saved[1].name), "Wor");
+
+			Click("edit");
+			typeTag(L"Shortcut");
+			Key(hwnd, 'S', true);
+			Settle();
+			CHECK_EQ(editor.IsOpen(), false);
+			saved = window.tags->GetCodeTags(window.codeBook->GetSelectedCode());
+			CHECK_EQ(saved.size(), 3u);
+			CHECK_EQ(ToUtf8(saved[2].name), "Shortcut");
+			CHECK_EQ(vault.ListTags().size(), count + 2);
+			TempDir peer;
+			auto other = Vault::Create(peer, "Example-2");
+			CHECK_EQ(other->Merge(vault.VersionsSince({})).changed, true);
+			auto synced = other->ListEntryTags().at(id);
+			CHECK_EQ(synced.size(), 3u);
+			for (auto& tag : saved) CHECK_EQ(synced.contains(ToUtf8(tag.id)), true);
+			CHECK_EQ(synced.contains(ToUtf8(partial)) || synced.contains(ToUtf8(second)), false);
+
+			typeTag(L"Detail");
+			window.ui.ReleaseFocus();
+			window.entryTags.Toggle(code->GetId());
+			Click("batch.add");
+			Type("tag.input", L"Batch");
+			window.ui.ReleaseFocus();
+			Click("batch.cancel");
+			CHECK_EQ(vault.ListTags().size(), count + 2);
+			CHECK_EQ(vault.ListEntryTags().at(id).size(), 3u);
+		}
+
 		void Editor()
 		{
 			StartEditor();
@@ -681,6 +767,7 @@ namespace view
 			cleared();
 			CHECK_EQ(ToUtf8(book->GetSelectedCode()->GetId()), firstId);
 			DoubleClickPassword();
+			PendingTags();
 
 			Click("plus");
 			for (auto next : { "chip.add", "edit.username", "edit.password", "edit.again", "edit.options", "edit.copy", "edit.key", "edit.reference0", "edit.add", "edit.cancel", "edit.save" })

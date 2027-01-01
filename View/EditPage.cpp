@@ -174,6 +174,8 @@ WString EditPage::SuggestedName()
 void EditPage::Save()
 {
 	if (!edit) return;
+	// A save shortcut, unlike a mouse click, does not blur the tag field.
+	if (ui.IsFocused("tag.input")) ui.ReleaseFocus();
 	auto name = Trim(title.field.GetText());
 	if (name == L"") name = SuggestedName();
 	if (name == L"")

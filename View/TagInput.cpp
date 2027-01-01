@@ -42,8 +42,16 @@ TagInput::TagInput(Ui& _ui, Ptr<gacpass::ITagViewModel> _tags)
 	};
 	field.enter = [this] { if (current < options.size()) Pick(options[current].tag.id); };
 	field.erase = [this] { if (erase) erase(); };
-	field.cancel = [this] { ui.ReleaseFocus(); };
-	field.blur = [this] { Close(); };
+	field.cancel = [this]
+	{
+		if (draft) Close();
+		ui.ReleaseFocus();
+	};
+	field.blur = [this]
+	{
+		if (draft) AcceptTypedName();
+		Close();
+	};
 }
 
 void TagInput::Open(const std::string& _owner, Ptr<gacpass::ICode> _code, std::function<void(const WString&)> _pick, Draft* _draft)
@@ -97,6 +105,21 @@ std::vector<TagInput::Option> TagInput::GetOptions()
 		result.push_back({ next, {} });
 	}
 	return result;
+}
+
+void TagInput::AcceptTypedName()
+{
+#ifdef _WIN32
+	if (ui.IsComposing()) return;
+#endif
+	auto typed = tags->DraftTag(field.GetText(), draft->own);
+	auto name = wlower(typed.name);
+	auto matches = [&](const gacpass::Tag& tag) { return wlower(tag.name) == name; };
+	if (name == L"" || std::ranges::any_of(draft->own, matches)) return;
+	// Use the first exact match in sidebar order, even if a partial match is highlighted.
+	auto& all = tags->GetTags();
+	auto existing = std::ranges::find_if(all, matches);
+	draft->own.push_back(existing == all.end() ? typed : *existing);
 }
 
 void TagInput::Pick(WString id)

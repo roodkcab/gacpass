@@ -40,6 +40,7 @@ namespace view
 		};
 
 		std::vector<Option> GetOptions();
+		void AcceptTypedName();
 		// id 为空时用输入的名称新建
 		void Pick(vl::WString id);
 
