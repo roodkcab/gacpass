@@ -1,9 +1,12 @@
 """Run from the repository root with python -m unittest discover -s tests -p test_release.py -v."""
+from contextlib import redirect_stdout
 import hashlib
 import io
 import json
 import re
 from pathlib import Path
+import runpy
+import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -23,6 +26,25 @@ FILES = {
     f"GacPass-{VERSION}-licenses.zip": b"licenses",
 }
 SUMS = "SHA256SUMS.txt"
+
+
+class AnnotationTests(unittest.TestCase):
+    def test_publish_timeout(self):
+        output = io.StringIO()
+        timeout = subprocess.TimeoutExpired("publish", 840, output=b"private diagnostic")
+        with patch("sys.argv", ["run.py", "publish"]), patch("subprocess.run", side_effect=timeout), \
+                redirect_stdout(output), self.assertRaises(SystemExit) as error:
+            runpy.run_path("Packaging/ci/run.py", run_name="__main__")
+        self.assertEqual(error.exception.code, 1)
+        self.assertEqual(output.getvalue(), "Publish\n::error title=Publish::Publish timed out. "
+                         "Check the draft and release state before retrying.\n")
+
+    def test_api_error(self):
+        failure = subprocess.CompletedProcess("gh", 1, stdout=b"private body", stderr=b"private diagnostic")
+        with patch("subprocess.run", return_value=failure), self.assertRaises(ValueError) as error:
+            release.api("actions/workflows/release.yml")
+        self.assertEqual(str(error.exception), "GET actions/workflows/release.yml failed (gh exit 1). "
+                         "Check permissions, tags and release state before retrying.")
 
 
 class ReleaseTests(unittest.TestCase):

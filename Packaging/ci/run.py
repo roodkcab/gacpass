@@ -172,14 +172,18 @@ def build_and_test(temp):
 
 
 if __name__ == "__main__":
+    publishing = sys.argv[1:] == ["publish"]
     try:
-        if sys.argv[1:] == ["publish"]:
+        if publishing:
             run("Publish", sys.executable, "Packaging/release.py", timeout=840)
         else:
             with tempfile.TemporaryDirectory() as directory:
                 build_and_test(Path(directory))
     except subprocess.TimeoutExpired as error:
-        annotate("error", "Timeout", (error.stdout or b"").decode(errors="replace").splitlines()[-40:])
+        if publishing:
+            annotate("error", "Publish", ["Publish timed out. Check the draft and release state before retrying."])
+        else:
+            annotate("error", "Timeout", (error.stdout or b"").decode(errors="replace").splitlines()[-40:])
         sys.exit(1)
     except Exception:
         annotate("error", "Packaging", traceback.format_exc().splitlines()[-40:])
