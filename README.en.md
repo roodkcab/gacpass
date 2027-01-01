@@ -10,7 +10,6 @@ An open-source, local password manager for Windows, macOS and Linux.<br>
 No account, no server. Devices sync directly with each other, encrypted.
 
 [![Latest release](https://img.shields.io/github/v/release/roodkcab/gacpass?style=flat-square&label=release&color=4f8fff)](https://github.com/roodkcab/gacpass/releases/latest)
-[![Build](https://img.shields.io/github/actions/workflow/status/roodkcab/gacpass/release.yml?branch=master&style=flat-square&label=build)](https://github.com/roodkcab/gacpass/actions/workflows/release.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-12b596?style=flat-square)](LICENSE.md)
 
 [**Download**](#download) · [User guide](docs/guide.en.md) · [Security design](docs/security.en.md) · [Building](docs/building.en.md) · [中文](README.md)
