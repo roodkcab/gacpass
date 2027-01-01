@@ -8,10 +8,10 @@ WString view::DescribeTime(int64_t time, int64_t now)
 {
 	int64_t minutes = (now - time) / 60000;
 	if (minutes < 1) return T(Id::JustNow);
-	if (minutes < 60) return Quantity(Id::MinuteAgo, Id::MinutesAgo, minutes);
-	if (minutes < 24 * 60) return Quantity(Id::HourAgo, Id::HoursAgo, minutes / 60);
+	if (minutes < 60) return Quantity({ Id::MinuteAgo, Id::MinutesAgo }, minutes);
+	if (minutes < 24 * 60) return Quantity({ Id::HourAgo, Id::HoursAgo }, minutes / 60);
 	int64_t days = minutes / 60 / 24;
-	if (days < 7) return Quantity(Id::DayAgo, Id::DaysAgo, days);
+	if (days < 7) return Quantity({ Id::DayAgo, Id::DaysAgo }, days);
 	if (days < 14) return T(Id::LastWeek);
 	tm then{}, today{};
 	time_t seconds = time / 1000, current = now / 1000;

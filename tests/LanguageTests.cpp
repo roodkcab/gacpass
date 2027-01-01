@@ -49,15 +49,23 @@ TEST(Language_preference_and_lock_screen)
 {
 	for (auto name : { "zh", "zh-Hans", "zh-Hant", "zh_TW.UTF-8", "ZH-cn", "zh_CN:en" })
 		CHECK_EQ(FromLocale(name) == Language::Chinese, true);
-	for (auto name : { "en", "en_US", "ja", "ja-JP", "zhx", "C", "" })
+	for (auto name : { "en", "en_US", "ar", "ko", "zhx", "C", "" })
 		CHECK_EQ(FromLocale(name) == Language::English, true);
 
+	CHECK_EQ(FromLocale("ja-JP") == Language::Japanese, true);
+	CHECK_EQ(FromLocale("ja") == Language::Japanese, true);
+	CHECK_EQ(FromLocale("fr-CA") == Language::French, true);
+	CHECK_EQ(FromLocale("de-AT") == Language::German, true);
+	CHECK_EQ(FromLocale("es-MX") == Language::Spanish, true);
+	CHECK_EQ(FromLocale("es_MX.UTF-8") == Language::Spanish, true);
 	TempDir dir;
 	LoadLanguage(dir);
 	CHECK_EQ(Preference() == Language::System, true);
 	CHECK_EQ(Current() == SystemLanguage(), true);
-	for (auto language : { Language::English, Language::Chinese, Language::System })
+	const char* titles[]{ "", "主密码", "Master password", "マスターパスワード", "Mot de passe principal", "Hauptpasswort", "Contraseña principal" };
+	for (auto& locale : locales)
 	{
+		auto language = locale.language;
 		CHECK_EQ(SaveLanguage(dir, language), true);
 		auto actual = language == Language::System ? SystemLanguage() : language;
 		CHECK_EQ(Current() == actual, true);
@@ -66,9 +74,9 @@ TEST(Language_preference_and_lock_screen)
 		CHECK_EQ(SaveLanguage(another, other), true);
 		LoadLanguage(dir);
 		CHECK_EQ(Preference() == language, true);
-		CHECK_EQ(ToUtf8(T(Id::Master)), actual == Language::Chinese ? "主密码" : "Master password");
+		CHECK_EQ(ToUtf8(T(Id::Master)), titles[static_cast<size_t>(actual)]);
 	}
-	for (auto invalid : { "", "de", "en extra", "zh-CN\njunk", "\xFF", "zh-CN 01234567890123456789" })
+	for (auto invalid : { "", "it", "en extra", "zh-CN\njunk", "\xFF", "zh-CN 01234567890123456789" })
 	{
 		std::ofstream(dir / "language") << invalid;
 		LoadLanguage(dir);
@@ -82,8 +90,10 @@ TEST(Language_preference_and_lock_screen)
 TEST(Localized_messages)
 {
 	TempDir dir;
-	for (auto language : { Language::Chinese, Language::English })
+	for (auto& locale : locales)
 	{
+		auto language = locale.language;
+		if (language == Language::System) continue;
 		CHECK_EQ(SaveLanguage(dir, language), true);
 		bool zh = language == Language::Chinese;
 		for (int i = 0; i < static_cast<int>(Id::Count); ++i)
@@ -94,9 +104,10 @@ TEST(Localized_messages)
 			auto value = ToUtf8(T(id, L"1", L"2"));
 			CHECK_EQ(value.empty(), false);
 			CHECK_EQ(value.find_first_of("{}") == std::string::npos, true);
-			if (!zh && id != Id::Chinese)
+			if (!zh && language != Language::Japanese)
 				for (auto c : std::wstring(T(id).Buffer())) CHECK_EQ(c >= 0x3400 && c <= 0x9fff, false);
 		}
+		if (!zh && language != Language::English) continue;
 		CHECK_EQ(ToUtf8(ErrorText(L"Wrong password.")), zh ? "主密码不对，再试一次。" : "Wrong master password. Try again.");
 		CHECK_EQ(ToUtf8(ErrorText(L"Password changed.")), zh ? "主密码已修改。" : "Master password changed.");
 		CHECK_EQ(ToUtf8(ErrorText(L"Auto lock saved.")), zh ? "已保存。" : "Saved.");
@@ -141,7 +152,7 @@ TEST(Time_and_counts)
 	auto date = [&](int y, int m, int d) { return ToUtf8(view::DescribeTime(noon(y, m, d), noon(2026, 1, 15))); };
 	CHECK_EQ(date(2026, 1, 1), "Jan 1");
 	CHECK_EQ(date(2025, 12, 31), "Dec 2025");
-	auto tagged = [](int count) { return ToUtf8(Quantity(Id::TaggedOne, Id::TaggedMany, count, L"Work")); };
+	auto tagged = [](int count) { return ToUtf8(Quantity({ Id::TaggedOne, Id::TaggedMany }, count, L"Work")); };
 	CHECK_EQ(tagged(0), "Added “Work” to 0 entries");
 	CHECK_EQ(tagged(1), "Added “Work” to 1 entry");
 	CHECK_EQ(tagged(2), "Added “Work” to 2 entries");
@@ -150,6 +161,25 @@ TEST(Time_and_counts)
 	CHECK_EQ(date(2026, 1, 1), "1 月 1 日");
 	CHECK_EQ(date(2025, 12, 31), "2025 年 12 月");
 	CHECK_EQ(tagged(1), "已给 1 条加上「Work」");
+	struct Sample
+	{
+		Language language;
+		const char *minute, *minutes, *day, *month, *zero, *two;
+	};
+	for (auto sample : {
+		Sample{ Language::Japanese, "1 分前", "2 分前", "1月1日", "2025年12月", "0 件に「Work」を付けました", "2 件に「Work」を付けました" },
+		Sample{ Language::French, "il y a 1 minute", "il y a 2 minutes", "1 janv.", "déc. 2025", "« Work » ajoutée à 0 entrée", "« Work » ajoutée à 2 entrées" },
+		Sample{ Language::German, "vor 1 Minute", "vor 2 Minuten", "1. Jan.", "Dez. 2025", "„Work“ zu 0 Einträgen hinzugefügt", "„Work“ zu 2 Einträgen hinzugefügt" },
+		Sample{ Language::Spanish, "hace 1 minuto", "hace 2 minutos", "1 ene", "dic 2025", "Se añadió «Work» a 0 entradas", "Se añadió «Work» a 2 entradas" } })
+	{
+		CHECK_EQ(SaveLanguage(dir, sample.language), true);
+		CHECK_EQ(ago(60000), sample.minute);
+		CHECK_EQ(ago(120000), sample.minutes);
+		CHECK_EQ(date(2026, 1, 1), sample.day);
+		CHECK_EQ(date(2025, 12, 31), sample.month);
+		CHECK_EQ(tagged(0), sample.zero);
+		CHECK_EQ(tagged(2), sample.two);
+	}
 }
 
 int main(int argc, char** argv)

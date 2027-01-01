@@ -45,7 +45,7 @@ void Toast::Build(const Rect& area)
 	TextStyle style{ Font::Medium, 14, p.inverse }, button{ Font::SemiBold, 14, p.inverse };
 	double left = timed ? 50 : 16, right = undo ? 6 + ui.canvas.Measure(T(Id::Undo), button) + 28 + 12 : 20;
 	double room = std::min(area.w, area.w - 32) - left - right;
-	const bool wrap = Current() == Language::English && ui.canvas.Measure(text, style) > room;
+	const bool wrap = Current() != Language::Chinese && ui.canvas.Measure(text, style) > room;
 	double height = wrap ? 20 + ui.canvas.Wrap(text, style, room, true).size() * 21 : 52;
 	double width = left + std::min(room, ui.canvas.Measure(text, style)) + right;
 	Rect rect{ area.Center().x - width / 2, area.Bottom() - 16 - height + (height + 38) * hidden, width, height };

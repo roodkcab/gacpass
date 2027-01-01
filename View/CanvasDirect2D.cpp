@@ -1,3 +1,4 @@
+#include "LocalizedText.h"
 #include "Canvas.h"
 #include "GacUI.Windows.h"
 #include <dwrite_3.h>
@@ -122,7 +123,7 @@ struct Canvas::Impl
 	Com<ID2D1StrokeStyle> round;
 	Com<ID2D1SolidColorBrush> solid;
 	std::vector<State> stack;
-	std::map<std::tuple<WString, Font, double, double, double>, Line> lines;
+	std::map<std::tuple<WString, Font, double, double, double, bool>, Line> lines;
 
 	Impl()
 	{
@@ -140,7 +141,8 @@ struct Canvas::Impl
 
 	Line& Get(const WString& text, const TextStyle& style, double width = 1e6)
 	{
-		auto [it, created] = lines.try_emplace(std::make_tuple(text, style.font, style.size, style.spacing, width));
+		bool japanese = i18n::Current() == i18n::Language::Japanese;
+		auto [it, created] = lines.try_emplace(std::make_tuple(text, style.font, style.size, style.spacing, width, japanese));
 		auto& line = it->second;
 		line.used = true;
 		if (!created) return line;
@@ -150,7 +152,7 @@ struct Canvas::Impl
 		auto factory = GetDirectWriteFactory();
 		Com<IDWriteTextFormat> format;
 		Check(factory->CreateTextFormat(mono ? L"Geist Mono" : L"Geist", fonts.collection.Get(), weight,
-			DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, style.size, L"zh-CN", &format));
+			DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, style.size, japanese ? L"ja-JP" : L"zh-CN", &format));
 		Check(format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP));
 		auto count = static_cast<UINT32>(text.Length());
 		Check(factory->CreateTextLayout(text.Buffer(), count, format.Get(), width, 1e6f, &line.layout));

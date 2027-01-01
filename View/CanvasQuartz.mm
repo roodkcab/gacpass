@@ -1,3 +1,4 @@
+#include "LocalizedText.h"
 #include "Canvas.h"
 #include "NativeWindow/OSX/CocoaBaseView.h"
 #include "NativeWindow/OSX/CocoaWindow.h"
@@ -77,7 +78,7 @@ namespace
 
 struct Canvas::Impl
 {
-	using Key = std::tuple<std::string, Font, double, double, double>;
+	using Key = std::tuple<std::string, Font, double, double, double, bool>;
 
 	CGContextRef context = nullptr;
 	std::map<std::pair<Font, double>, CTFontRef> fonts;
@@ -103,11 +104,12 @@ struct Canvas::Impl
 
 	CTLineRef CreateLine(NSString* text, const TextStyle& style)
 	{
-		NSDictionary* attributes = @{
+		NSMutableDictionary* attributes = [NSMutableDictionary dictionaryWithDictionary:@{
 			(__bridge id)kCTFontAttributeName: (__bridge id)GetFont(style.font, style.size),
 			(__bridge id)kCTForegroundColorFromContextAttributeName: @YES,
 			(__bridge id)kCTKernAttributeName: @(style.spacing * style.size),
-		};
+		}];
+		if (i18n::Current() == i18n::Language::Japanese) attributes[(__bridge id)kCTLanguageAttributeName] = @"ja";
 		auto string = CFAttributedStringCreate(nullptr, (__bridge CFStringRef)text, (__bridge CFDictionaryRef)attributes);
 		auto line = CTLineCreateWithAttributedString(string);
 		CFRelease(string);
@@ -116,7 +118,8 @@ struct Canvas::Impl
 
 	Line& Get(const WString& text, const TextStyle& style, double maxWidth)
 	{
-		auto [item, isNew] = lines.try_emplace(Key{ ToUtf8(text), style.font, style.size, style.spacing, maxWidth });
+		bool japanese = i18n::Current() == i18n::Language::Japanese;
+		auto [item, isNew] = lines.try_emplace(Key{ ToUtf8(text), style.font, style.size, style.spacing, maxWidth, japanese });
 		auto& result = item->second;
 		result.used = true;
 		if (!isNew) return result;

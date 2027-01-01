@@ -1,5 +1,6 @@
 #include "LocalizedText.h"
 #include <cstdlib>
+#include <cctype>
 #include <fstream>
 #include <string>
 #ifdef _WIN32
@@ -15,13 +16,12 @@ namespace
 {
 	struct Translation
 	{
-		const wchar_t* zh;
-		const wchar_t* en;
+		const wchar_t* text[std::size(locales) - 1];
 		const wchar_t* diagnostic = nullptr;
 	};
 
 	constexpr Translation strings[] = {
-#define GP_TEXT(id, zh, en, ...) { zh, en, __VA_ARGS__ },
+#define GP_TEXT(id, zh, en, ja, fr, de, es, ...) { { zh, en, ja, fr, de, es }, __VA_ARGS__ },
 #include "Strings.inc"
 #undef GP_TEXT
 	};
@@ -45,7 +45,14 @@ namespace
 		}
 		return mask;
 	}
-#define GP_TEXT(id, zh, en, ...) static_assert(Arguments(zh) >= 0 && Arguments(zh) == Arguments(en), #id);
+constexpr bool Complete(const Translation& row)
+	{
+		int expected = Arguments(row.text[0]);
+		for (auto text : row.text)
+			if (!text || expected < 0 || Arguments(text) != expected) return false;
+		return true;
+	}
+#define GP_TEXT(id, ...) static_assert(Complete(strings[static_cast<size_t>(Id::id)]), #id);
 #include "Strings.inc"
 #undef GP_TEXT
 
@@ -63,14 +70,30 @@ namespace
 Language i18n::FromLocale(std::string_view locale)
 {
 	auto primary = locale.substr(0, locale.find_first_of("-_.@:"));
-	return primary == "zh" || primary == "ZH" || primary == "Zh" || primary == "zH"
-		? Language::Chinese : Language::English;
+	if (primary.size() == 2)
+	{
+		for (auto& item : locales)
+		{
+			if (item.language == Language::System) continue;
+			if (std::tolower(static_cast<unsigned char>(primary[0])) == item.code[0] &&
+				std::tolower(static_cast<unsigned char>(primary[1])) == item.code[1]) return item.language;
+		}
+	}
+	return Language::English;
 }
 
 Language i18n::SystemLanguage()
 {
 #ifdef _WIN32
-	return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_CHINESE ? Language::Chinese : Language::English;
+	switch (PRIMARYLANGID(GetUserDefaultUILanguage()))
+	{
+	case LANG_CHINESE: return Language::Chinese;
+	case LANG_JAPANESE: return Language::Japanese;
+	case LANG_FRENCH: return Language::French;
+	case LANG_GERMAN: return Language::German;
+	case LANG_SPANISH: return Language::Spanish;
+	default: return Language::English;
+	}
 #elif defined(__APPLE__)
 	auto languages = CFLocaleCopyPreferredLanguages();
 	if (!languages) return Language::English;
@@ -102,13 +125,15 @@ void i18n::LoadLanguage(const std::filesystem::path& dir)
 	std::string_view value(data, file.gcount());
 	if (value.ends_with("\r\n")) value.remove_suffix(2);
 	else if (value.ends_with('\n')) value.remove_suffix(1);
-	Select(value == "zh-CN" ? Language::Chinese : value == "en" ? Language::English : Language::System);
+	for (auto& item : locales)
+		if (value == item.code) return Select(item.language);
+	Select(Language::System);
 }
 
 bool i18n::SaveLanguage(const std::filesystem::path& dir, Language language)
 {
 	std::ofstream file(dir / "language");
-	file << (language == Language::Chinese ? "zh-CN" : language == Language::English ? "en" : "system") << '\n';
+	file << locales[static_cast<size_t>(language)].code << '\n';
 	file.close();
 	if (!file) return false;
 	Select(language);
@@ -118,7 +143,7 @@ bool i18n::SaveLanguage(const std::filesystem::path& dir, Language language)
 WString i18n::T(Id id)
 {
 	auto& row = strings[static_cast<size_t>(id)];
-	return current == Language::Chinese ? row.zh : row.en;
+	return row.text[static_cast<size_t>(current) - 1];
 }
 
 WString i18n::T(Id id, const WString& first, const WString& second)
@@ -138,9 +163,13 @@ WString i18n::T(Id id, const WString& first, const WString& second)
 	return result.c_str();
 }
 
-WString i18n::Quantity(Id one, Id many, vint count, const WString& name)
+WString i18n::Quantity(Forms forms, vint count, const WString& name)
 {
-	return T(count == 1 ? one : many, itow(count), name);
+	Plural category = Plural::Other;
+	if (current != Language::Chinese && current != Language::Japanese &&
+		(count == 1 || (current == Language::French && count == 0))) category = Plural::One;
+	const Id ids[] = { forms.zero, forms.one, forms.two, forms.few, forms.many, forms.other };
+	return T(ids[static_cast<size_t>(category)], itow(count), name);
 }
 
 WString i18n::Diagnostic(Id id)

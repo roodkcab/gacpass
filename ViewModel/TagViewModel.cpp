@@ -333,7 +333,7 @@ WString TagViewModel::GetUndoMessage()
 	case Pending::Kind::RemoveTag: return T(Id::RemovedTag, pending->label);
 	case Pending::Kind::MergeTag: return T(Id::Merged, pending->label);
 	case Pending::Kind::RemoveGroup: return T(Id::RemovedGroup);
-	case Pending::Kind::TagCodes: return Quantity(Id::TaggedOne, Id::TaggedMany, static_cast<vint>(pending->entries.size()), pending->label);
+	case Pending::Kind::TagCodes: return Quantity({ Id::TaggedOne, Id::TaggedMany }, static_cast<vint>(pending->entries.size()), pending->label);
 	}
 	return {};
 }

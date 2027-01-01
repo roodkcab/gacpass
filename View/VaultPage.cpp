@@ -378,7 +378,7 @@ void VaultPage::BuildDetail(const Rect& area)
 	WString edited;
 	if (!detail.history.empty()) edited = T(Id::Edited, DescribeTime(detail.history.front().time, NowMilliseconds()));
 	TextStyle subtitle{ Font::Regular, 14, p.sub };
-	double subtitleHeight = Current() == Language::English ? ui.canvas.Wrap(edited, subtitle, width - 90, true).size() * 21.0 : 21;
+	double subtitleHeight = Current() != Language::Chinese ? ui.canvas.Wrap(edited, subtitle, width - 90, true).size() * 21.0 : 21;
 	double textHeight = lines.size() * 33.6 + 6 + subtitleHeight, headHeight = std::max(72.0, textHeight);
 	Rect tile{ x, y + (headHeight - 72) / 2 + offset, 72, 72 };
 	AddStop("head", tile, 20);
@@ -391,7 +391,7 @@ void VaultPage::BuildDetail(const Rect& area)
 	}
 	if (!detail.history.empty())
 	{
-		if (Current() == Language::English) ui.TextBlock(edited, x + 90, line + 6, width - 90, 21, subtitle);
+		if (Current() != Language::Chinese) ui.TextBlock(edited, x + 90, line + 6, width - 90, 21, subtitle);
 		else ui.Text(edited, x + 90, line + 6, 21, subtitle);
 	}
 
@@ -553,9 +553,9 @@ double VaultPage::BuildHistory(double x, double y, double width)
 	ui.FocusRing("history", button, radius::Button);
 
 	TextStyle sub{ Font::Regular, 14, p.sub }, body{ Font::Regular, 14, p.ink };
-	const bool english = Current() == Language::English;
+	const bool translated = Current() != Language::Chinese;
 	double total = count * 40;
-	if (english && historyShown)
+	if (translated && historyShown)
 	{
 		total = 0;
 		for (auto& change : detail.history)
@@ -571,7 +571,7 @@ double VaultPage::BuildHistory(double x, double y, double width)
 		{
 			WString device = change.local ? T(Id::ThisComputer) : T(Id::OtherDevice);
 			auto time = DescribeTime(change.time, NowMilliseconds());
-			if (english)
+			if (translated)
 			{
 				ui.Text(time, x + 18, top, 24, sub);
 				ui.TextRight(device, x + width - 18, top, 24, sub);

@@ -1,3 +1,4 @@
+#include "LocalizedText.h"
 #include "Canvas.h"
 #include "Utf8.h"
 #include <cairo.h>
@@ -40,7 +41,7 @@ namespace
 
 struct Canvas::Impl
 {
-	using Key = std::tuple<std::string, Font, double, double, double>;
+	using Key = std::tuple<std::string, Font, double, double, double, bool>;
 
 	cairo_t* cr = nullptr;
 	PangoContext* context = pango_font_map_create_context(pango_cairo_font_map_get_default());
@@ -67,14 +68,17 @@ struct Canvas::Impl
 
 	Layout& Get(const WString& text, const TextStyle& style, double maxWidth)
 	{
-		auto [item, isNew] = layouts.try_emplace(Key{ ToUtf8(text), style.font, style.size, style.spacing, maxWidth });
+		bool japanese = i18n::Current() == i18n::Language::Japanese;
+		auto [item, isNew] = layouts.try_emplace(Key{ ToUtf8(text), style.font, style.size, style.spacing, maxWidth, japanese });
 		auto& result = item->second;
 		result.used = true;
 		if (!isNew) return result;
 
 		auto description = pango_font_description_new();
 		bool mono = style.font == Font::Mono || style.font == Font::MonoMedium;
-		pango_font_description_set_family(description, mono ? MonoFamily : SansFamily);
+		pango_font_description_set_family(description, japanese
+			? (mono ? "Geist Mono,Noto Sans CJK JP,Noto Sans JP,monospace" : "Geist,Noto Sans CJK JP,Noto Sans JP,sans-serif")
+			: (mono ? MonoFamily : SansFamily));
 		pango_font_description_set_weight(description,
 			style.font == Font::SemiBold ? PANGO_WEIGHT_SEMIBOLD :
 			style.font == Font::Medium || style.font == Font::MonoMedium ? PANGO_WEIGHT_MEDIUM : PANGO_WEIGHT_NORMAL);
@@ -85,9 +89,10 @@ struct Canvas::Impl
 		auto& utf8 = std::get<0>(item->first);
 		pango_layout_set_text(result.layout, utf8.data(), static_cast<int>(utf8.size()));
 		pango_layout_set_single_paragraph_mode(result.layout, true);
-		if (style.spacing != 0)
+		if (style.spacing != 0 || japanese)
 		{
 			auto attributes = pango_attr_list_new();
+			if (japanese) pango_attr_list_insert(attributes, pango_attr_language_new(pango_language_from_string("ja")));
 			pango_attr_list_insert(attributes, pango_attr_letter_spacing_new(static_cast<int>(style.spacing * style.size * PANGO_SCALE)));
 			pango_layout_set_attributes(result.layout, attributes);
 			pango_attr_list_unref(attributes);

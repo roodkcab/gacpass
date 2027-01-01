@@ -90,7 +90,14 @@ void LockPage::Build(bool busy)
 		shake = Offsets[step] + (Offsets[step + 1] - Offsets[step]) * Ui::Curve(t - step, Ease::Out);
 	}
 
-	Rect rect{ (ui.window.w - width) / 2 + shake, ui.window.h / 2 + 4, width, 54 };
+	double y = ui.window.h / 2 + 4;
+	if (registering && Current() != Language::Chinese)
+	{
+		auto hint = error == L"" ? T(Id::Requirement) : error;
+		double lines = ui.canvas.Wrap(hint, { Font::Regular, 14 }, width, true).size();
+		y = std::min(y, ui.window.h - 144 - lines * 21);
+	}
+	Rect rect{ (ui.window.w - width) / 2 + shake, y, width, 54 };
 	Pill("password", password, rect, registering ? T(Id::SetMaster) : T(Id::Master), !registering, busy);
 	if (!ui.drawing) pill = rect;
 	if (registering)

@@ -14,7 +14,7 @@ namespace
 {
 	double GeneratorHeight(double width, vint length)
 	{
-		if (Current() != Language::English || width >= 320) return 208;
+		if (Current() == Language::Chinese || width >= 320) return 208;
 		// Reserve a line above the buttons for strength, and a third row for long passwords.
 		return 242 + (length * 13 > 2 * (width - 38) ? 30 : 0);
 	}
@@ -162,7 +162,12 @@ void EditPage::Build(const Rect& area)
 	double x = page.Center().x - width / 2;
 	double y = ui.BeginScroll("edit", page) + 12;
 
-	ui.Text(isNew ? T(Id::NewPassword) : T(Id::Edit), x, y, 44, { Font::SemiBold, 22, p.ink, -0.02 });
+	auto heading = T(isNew ? Id::NewPassword : Id::Edit);
+	TextStyle titleStyle{ Font::SemiBold, 22, p.ink, -0.02 };
+	ui.Text(heading, x, y, 44, titleStyle);
+	double actions = ui.canvas.Measure(T(Id::Save), { Font::SemiBold, 14 }) + 40 + 8
+		+ ui.canvas.Measure(T(Id::Cancel), { Font::Medium, 14 }) + 34;
+	if (ui.canvas.Measure(heading, titleStyle) + 8 + actions > width) y += 48;
 	double save = ui.Button("edit.save", x + width, y, T(Id::Save), true, [this] { Save(); }, true);
 	ui.Button("edit.cancel", x + width - save - 8, y, T(Id::Cancel), false, [this] { Close(); }, true);
 	y += 44 + 24;
@@ -172,8 +177,7 @@ void EditPage::Build(const Rect& area)
 	y += BuildInput("edit.title", T(Id::Name), title, x, y, width, style);
 	if (titleMissing)
 	{
-		ui.Text(T(Id::NeedName), x, y + 8, 19.5, { Font::Regular, 13, p.warn });
-		y += 27.5;
+		y += 8 + ui.TextBlock(T(Id::NeedName), x, y + 8, width, 19.5, { Font::Regular, 13, p.warn });
 	}
 	y += 16;
 	y += BuildInput("edit.username", T(Id::Username), username, x, y, width) + 16;

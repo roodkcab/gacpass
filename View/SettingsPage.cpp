@@ -142,7 +142,7 @@ void SettingsPage::Build(const Rect& area)
 	ui.Button("settings.password", x, y, busy ? T(Id::Changing) : T(Id::ChangeMaster), true, [this] { ChangePassword(); });
 	y += 44;
 
-	double small = std::min(200.0, width - 90);
+	double small = std::min(200.0, width - std::max(90.0, ui.canvas.Measure(T(Id::Save), { Font::Medium, 14 }) + 44));
 	divider();
 	ui.Text(T(Id::AutoLock), x, y, 22.5, heading);
 	y += 22.5 + 12;
@@ -163,21 +163,19 @@ void SettingsPage::Build(const Rect& area)
 	ui.Text(T(Id::Language), x, y, 22.5, heading);
 	y += 22.5 + 12;
 	double leftEdge = x;
-	auto option = [&](const char* id, Language language, Id caption)
+	for (auto& locale : locales)
 	{
+		auto language = locale.language;
 		bool selected = Preference() == language;
-		auto text = T(caption);
+		auto text = locale.name ? WString(locale.name) : T(Id::System);
 		double size = ui.canvas.Measure(text, { selected ? Font::SemiBold : Font::Medium, 14 }) + (selected ? 40 : 34);
 		if (leftEdge + size > x + width)
 		{
 			leftEdge = x;
 			y += 52;
 		}
-		leftEdge += ui.Button(id, leftEdge, y, text, selected, [this, language] { selectLanguage(language); }) + 8;
-	};
-	option("language.system", Language::System, Id::System);
-	option("language.zh", Language::Chinese, Id::Chinese);
-	option("language.en", Language::English, Id::English);
+		leftEdge += ui.Button(std::string("language.") + locale.code, leftEdge, y, text, selected, [this, language] { selectLanguage(language); }) + 8;
+	}
 	ui.EndScroll(y + 44 + 28);
 	ui.PopClip();
 }
