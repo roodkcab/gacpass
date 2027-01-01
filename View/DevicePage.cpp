@@ -224,7 +224,7 @@ double DevicePage::BuildBrowsers(double x, double y, double width)
 		ui.Button("browser.folder", x + width, y, L"打开插件文件夹", false, [this] { BrowserAction(browser::OpenFolder); }, true);
 	}
 	y += 52;
-	y += ui.TextBlock(L"连接后，在浏览器扩展管理页开启开发人员模式，加载插件文件夹作为解压缩的扩展。", x, y, width, 21, { Font::Regular, 14, p.sub }) + 8;
+	y += ui.TextBlock(L"在浏览器的扩展页开启开发人员模式，点“加载解压缩的扩展”并选择插件文件夹。", x, y, width, 21, { Font::Regular, 14, p.sub }) + 8;
 	if (registrationError != L"")
 		y += ui.TextBlock(registrationError, x, y, width, 21, { Font::Regular, 14, p.warn }) + 8;
 #endif

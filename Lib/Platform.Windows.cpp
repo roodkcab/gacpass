@@ -54,7 +54,7 @@ fs::path PrepareDataDir()
 		PACL acl;
 		BOOL present, defaulted;
 		if (!GetSecurityDescriptorDacl(descriptor.get(), &present, &acl, &defaulted)) Fail("GetSecurityDescriptorDacl");
-		// Also replace explicit or protected ACLs on files copied into an existing vault.
+		// Browser identities are checked on their open handle. Never silently repair an exposed key.
 		auto restrictAccess = [acl](const fs::path& path)
 		{
 			DWORD error = SetNamedSecurityInfoW(path.wstring().data(), SE_FILE_OBJECT,
@@ -63,8 +63,13 @@ fs::path PrepareDataDir()
 		};
 		restrictAccess(dir);
 		for (auto& item : fs::directory_iterator(dir))
-			if (item.is_regular_file() && !item.is_symlink() && !item.path().filename().native().starts_with(L"browser-"))
-				restrictAccess(item.path());
+		{
+			if (!item.is_regular_file() || item.is_symlink()) continue;
+			auto name = item.path().filename().wstring();
+			if (name.size() == 40 && name.starts_with(L"browser-")
+				&& name.find_first_not_of(L"0123456789abcdef", 8) == name.npos) continue;
+			restrictAccess(item.path());
+		}
 	}
 	return dir;
 }

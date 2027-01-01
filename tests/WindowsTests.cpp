@@ -399,7 +399,12 @@ TEST(Browser_exclusive_loopback)
 	session->Unlock("Fixture-1");
 	sockaddr_in bound{};
 	int length = sizeof(bound);
-	CHECK_EQ(getsockname(BridgeTestAccess::Listener(session->GetBrowser()), reinterpret_cast<sockaddr*>(&bound), &length), 0);
+	auto listener = BridgeTestAccess::Listener(session->GetBrowser());
+	CHECK_EQ(getsockname(listener, reinterpret_cast<sockaddr*>(&bound), &length), 0);
+	BOOL exclusive = FALSE;
+	length = sizeof(exclusive);
+	CHECK_EQ(getsockopt(listener, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<char*>(&exclusive), &length), 0);
+	CHECK_EQ(exclusive != FALSE, true);
 	CHECK_EQ(ntohl(bound.sin_addr.s_addr), 0x7f000001u);
 	CHECK_EQ(ntohs(bound.sin_port), 21849);
 	CHECK_EQ(Listener().Bind(21849), false);

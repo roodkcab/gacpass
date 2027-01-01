@@ -103,9 +103,10 @@ bool browser::Reopen(DWORD browserPid)
 	{
 		// Use the executable selected by native messaging, never a path from the request or PATH.
 		auto exe = Executable();
+		auto command = L"\"" + exe.wstring() + L"\"";
 		STARTUPINFOW startup{ sizeof(startup) };
 		PROCESS_INFORMATION child{};
-		if (!CreateProcessW(exe.c_str(), nullptr, nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &child)) return false;
+		if (!CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &child)) return false;
 		CloseHandle(child.hThread);
 		CloseHandle(child.hProcess);
 	}
