@@ -24,10 +24,14 @@ namespace gacpass
 		virtual void Update(vl::Ptr<IReference> reference) = 0;
 	};
 
+	struct Tag;
+
 	class ICode : public Interface<ICode>
 	{
 	public:
 		virtual vl::WString GetId() = 0;
+		// Draft membership only. An empty tag id requests creation on save.
+		virtual void SetTagChanges(const std::vector<Tag>& before, const std::vector<Tag>& after) = 0;
 		virtual vl::WString GetTitle() = 0;
 		virtual void SetTitle(const vl::WString& value) = 0;
 		virtual vl::WString GetUsername() = 0;
@@ -264,6 +268,7 @@ namespace gacpass
 		// 输入标签名时的候选，不含条目已有的；code 为空表示批量加标签
 		virtual std::vector<Tag> Suggest(const vl::WString& text, vl::Ptr<ICode> code) = 0;
 		// 所有分组里都没有这个名称
+		virtual Tag DraftTag(const vl::WString& text, const std::vector<Tag>& pending) = 0;
 		virtual bool IsNewName(const vl::WString& text) = 0;
 		// 这个分组里有没有同名的标签，group 为空表示不分组的那些
 		virtual bool HasTag(const vl::WString& name, const vl::WString& group) = 0;

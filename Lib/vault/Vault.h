@@ -24,6 +24,7 @@ private:
 
 struct Reference
 {
+	bool operator==(const Reference&) const = default;
 	std::string id;			// 空表示尚未保存
 	int64_t type = 0;
 	std::string content;
@@ -31,6 +32,7 @@ struct Reference
 
 struct Entry
 {
+	bool operator==(const Entry&) const = default;
 	std::string id;			// 空表示尚未保存
 	std::string title;
 	std::string username;
@@ -48,6 +50,14 @@ struct Tag
 	std::string name;
 	int64_t color = 0;
 	std::string group;		// 空表示不分组
+};
+
+// A pending entry and its tag changes share one savepoint.
+struct EntryChanges
+{
+	std::string newId;
+	std::vector<Tag> add;
+	std::vector<std::string> remove;
 };
 
 struct TagGroup
@@ -101,7 +111,7 @@ public:
 	std::vector<Entry> List(const std::string& website = {});
 	// 新建或更新；被覆盖的旧值进历史，消失的关联网址记墓碑。会填上新分配的 id
 	// 给出 base（开始编辑时的内容）时只写相对它改过的部分，期间同步来的改动不会被盖掉
-	void Save(Entry& entry, const Entry* base = nullptr);
+	void Save(Entry& entry, const Entry* base = nullptr, const EntryChanges& changes = {});
 	void Remove(const std::string& entryId);
 
 	// 标签和分组。列表按排序；指向已删除标签或分组的引用当作没有
@@ -170,7 +180,7 @@ private:
 	Stamp NextStamp();
 	std::string GetMeta(const std::string& name);
 	void SetMeta(const std::string& name, const std::string& value);
-	void SaveFields(std::string& recordId, RecordKind kind, const std::vector<std::pair<const char*, std::string>>& fields);
+	void SaveFields(std::string& recordId, RecordKind kind, const std::vector<std::pair<const char*, std::string>>& fields, const std::string& newId = {});
 	void AddTombstone(const std::string& recordId);
 	std::vector<std::string> ReferenceIds(const std::string& entryId);
 	void MigrateHostTypes();

@@ -12,6 +12,15 @@ namespace view
 	vl::WString GetInitial(const vl::WString& title);
 	void DrawTile(Ui& ui, const Rect& rect, double radius, double size, size_t tile, const vl::WString& initial);
 
+	struct EntryLayout
+	{
+		static constexpr double Top = 78, Tile = 72, Title = 90, Tags = 18, BelowTags = 20;
+		static constexpr double Row = 69, Inset = 19, Gap = 14, Label = 20, Value = 26;
+		double x, width;
+		EntryLayout(const Ui& ui, const Rect& area);
+	};
+	void DrawCountdown(Ui& ui, Point center, double radius, double remaining, double urgent);
+
 	// 主界面的列表和详情
 	class VaultPage
 	{
@@ -21,7 +30,8 @@ namespace view
 		std::function<void()> addEntry;
 		std::function<void()> editEntry;
 		// 用户改选了条目
-		std::function<void()> select;
+		std::function<void(std::function<void()>)> select;
+		bool adding = false;
 
 		// 从 ViewModel 取出要显示的内容
 		void Reload();
@@ -37,6 +47,7 @@ namespace view
 		std::vector<Silk::Stop> GetStops() const;
 
 	private:
+		friend struct WindowTest;
 		struct Row
 		{
 			vl::WString id, title, username, code, initial;

@@ -67,6 +67,7 @@ public:
 	void ShowGroup(const vl::WString& id)override;
 
 	std::vector<gacpass::Tag> Suggest(const vl::WString& text, vl::Ptr<gacpass::ICode> code)override;
+	gacpass::Tag DraftTag(const vl::WString& text, const std::vector<gacpass::Tag>& pending)override;
 	bool IsNewName(const vl::WString& text)override;
 	bool HasTag(const vl::WString& name, const vl::WString& group)override;
 	vl::WString AddTag(const vl::WString& name, const vl::WString& group)override;

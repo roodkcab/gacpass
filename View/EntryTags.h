@@ -31,7 +31,9 @@ namespace view
 		// 当前筛选和多选的操作，返回占用的高度，都没有时是 0
 		double BuildBar(double x, double y, double width);
 		// 详情标题下的标签，返回占用的高度
-		double BuildChips(vl::Ptr<gacpass::ICode> code, const std::vector<gacpass::Tag>& tags, double x, double y, double width);
+		double BuildChips(vl::Ptr<gacpass::ICode> code, const std::vector<gacpass::Tag>& tags, double x, double y, double width, TagInput::Draft* draft = nullptr);
+		void CloseInput() { input.Close(); }
+		std::function<void(std::function<void()>)> filter;
 		void BuildTop() { input.BuildTop(); }
 
 	private:

@@ -16,7 +16,7 @@ namespace
 		INativeWindow* window;
 		HWND handle;
 		std::function<void(bool)> cover;
-		bool minimized = false;
+		bool minimized = false, composing = false;
 
 		void Minimize(bool value)
 		{
@@ -28,6 +28,16 @@ namespace
 			auto& self = *reinterpret_cast<WindowObserver*>(data);
 			switch (msg)
 			{
+			case WM_IME_STARTCOMPOSITION:
+				self.composing = true;
+				break;
+			case WM_IME_ENDCOMPOSITION:
+			case WM_KILLFOCUS:
+				self.composing = false;
+				break;
+			case WM_KEYDOWN:
+				if (self.composing && wp == VK_RETURN) return DefWindowProcW(hwnd, msg, wp, lp);
+				break;
 			case WM_SYSCOMMAND:
 				if ((wp & 0xfff0) == SC_MINIMIZE) self.Minimize(true);
 				break;

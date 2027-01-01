@@ -25,6 +25,7 @@ namespace view
 		void SelectAll();
 
 		std::function<void()> changed;
+		std::function<bool(const vl::WString&)> copySelection;
 		std::function<void()> enter;
 		std::function<void(int)> arrow;		// 上 -1，下 1
 		std::function<void()> cancel;		// 按 Esc
@@ -64,6 +65,7 @@ namespace view
 		Glide* scroll = nullptr;					// 所在的滚动区
 		Rect viewport;
 		Field* field = nullptr;
+		bool saveShortcut = false;
 		bool focusable = true;
 		bool keepFocus = false;			// 点它时输入框不失去焦点
 	};
@@ -76,6 +78,7 @@ namespace view
 		double radius = radius::Input;
 		bool focusRing = true;
 		bool leftToRight = false;
+		bool frameless = false, preview = false;
 		const Color* fill = nullptr;	// 默认是输入框的底色
 	};
 
@@ -171,6 +174,7 @@ namespace view
 
 	private:
 		friend class Field;
+		friend struct WindowTest;
 
 		struct Transition
 		{

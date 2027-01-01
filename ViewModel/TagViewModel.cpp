@@ -374,14 +374,22 @@ bool TagViewModel::HasTag(const WString& name, const WString& group)
 	return FindName(Trim(name), ScopeOf(group)) != nullptr;
 }
 
+gacpass::Tag TagViewModel::DraftTag(const WString& text, const std::vector<gacpass::Tag>& pending)
+{
+	auto name = Trim(text);
+	vint color = 0;
+	while (color < TagColorCount - 1 && (std::ranges::contains(tags, color, &gacpass::Tag::color)
+		|| std::ranges::contains(pending, color, &gacpass::Tag::color))) color++;
+	return { L"", name, name, color };
+}
+
 WString TagViewModel::AddTag(const WString& value, const WString& group)
 {
 	auto name = Trim(value);
 	if (name == L"") return L"";
 	if (auto existing = FindName(name, ScopeOf(group))) return existing->id;
 	// 第一种还没用过的颜色，都用过就用最后一种
-	int64_t color = 0;
-	while (color < TagColorCount - 1 && std::ranges::contains(tags, static_cast<vint>(color), &gacpass::Tag::color)) color++;
+	auto color = DraftTag(name, {}).color;
 	std::string id;
 	Write([&, group = ToUtf8(group)](Vault& vault) { id = vault.AddTag(ToUtf8(name), color, group); });
 	return FromUtf8(id);

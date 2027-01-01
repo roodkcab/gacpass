@@ -2,6 +2,7 @@
 #include "Totp.h"
 #include "Utf8.h"
 #include <ctime>
+#include <algorithm>
 
 using namespace vl;
 using namespace vl::collections;
@@ -49,6 +50,22 @@ void CodeReference::Update(Ptr<gacpass::IReference> reference)
 Code
 ***********************************************************************/
 
+Code::Code()
+{
+	// Reserve the same UUID used to color the tile before and after saving.
+	changes.newId = NewUuid();
+}
+
+void Code::SetTagChanges(const std::vector<gacpass::Tag>& before, const std::vector<gacpass::Tag>& after)
+{
+	changes.add.clear();
+	changes.remove.clear();
+	for (auto& tag : before)
+		if (!std::ranges::contains(after, tag.id, &gacpass::Tag::id)) changes.remove.push_back(ToUtf8(tag.id));
+	for (auto& tag : after)
+		if (!std::ranges::contains(before, tag.id, &gacpass::Tag::id)) changes.add.push_back({ ToUtf8(tag.id), ToUtf8(tag.name), tag.color });
+}
+
 Code::Code(const Entry& entry)
 	: id(FromUtf8(entry.id))
 	, title(FromUtf8(entry.title))
@@ -69,7 +86,7 @@ Entry Code::ToEntry()
 
 WString Code::GetId()
 {
-	return id;
+	return changes.newId.empty() ? id : FromUtf8(changes.newId);
 }
 
 WString Code::GetTitle()
@@ -124,6 +141,7 @@ Ptr<IValueObservableList> Code::GetReferences()
 
 void Code::Update(Ptr<gacpass::ICode> code)
 {
+	changes = {};
 	id = code->GetId();
 	title = code->GetTitle();
 	username = code->GetUsername();

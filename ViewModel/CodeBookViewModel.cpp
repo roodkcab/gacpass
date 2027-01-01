@@ -230,8 +230,9 @@ void CodeBookViewModel::Lock()
 
 void CodeBookViewModel::AddCode(Ptr<gacpass::ICode> code)
 {
-	auto entry = code.Cast<Code>()->ToEntry();
-	Run([&] { session->GetVault().Save(entry); });
+	auto draft = code.Cast<Code>();
+	auto entry = draft->ToEntry();
+	Run([&] { session->GetVault().Save(entry, nullptr, draft->GetChanges()); });
 	if (error != L"") return;
 	entries.push_back(entry);
 	ClearSearch();
@@ -243,11 +244,14 @@ void CodeBookViewModel::UpdateCode(Ptr<gacpass::ICode> code)
 {
 	auto edited = code.Cast<Code>();
 	auto entry = edited->ToEntry();
-	Run([&] { session->GetVault().Save(entry, &edited->GetBase()); });
-	if (error != L"") return;
+	auto& changes = edited->GetChanges();
+	bool unchanged = entry == edited->GetBase() && changes.add.empty() && changes.remove.empty();
+	Run([&] { if (!unchanged) session->GetVault().Save(entry, &edited->GetBase(), changes); });
+	if (unchanged || error != L"") return;
 	auto existing = std::ranges::find(entries, entry.id, &Entry::id);
 	if (existing != entries.end()) *existing = entry;
-	UpdateCodes();
+	if (!changes.add.empty() || !changes.remove.empty()) tags->Refresh();
+	else UpdateCodes();
 }
 
 void CodeBookViewModel::RemoveCode(Ptr<gacpass::ICode> code)

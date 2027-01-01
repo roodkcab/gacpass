@@ -30,11 +30,14 @@ private:
 	vl::WString googleKey;
 	vl::collections::ObservableList<vl::Ptr<gacpass::IReference>> references;
 	Entry base;
+	EntryChanges changes;
 
 public:
-	Code() = default;
+	Code();
 	Code(const Entry& entry);
 	Entry ToEntry();
+	const EntryChanges& GetChanges() const { return changes; }
+	void SetTagChanges(const std::vector<gacpass::Tag>& before, const std::vector<gacpass::Tag>& after)override;
 	// 上次载入或 Update 时的内容，用来分辨用户改了哪些部分
 	const Entry& GetBase() const { return base; }
 

@@ -153,11 +153,11 @@ void VaultPage::ShowDetail(bool value)
 
 void VaultPage::Select(const WString& id)
 {
-	select();
-	for (auto code : GetLazyList<Ptr<gacpass::ICode>>(viewModel->GetCodes()))
+	select([this, id]
 	{
-		if (code->GetId() == id) viewModel->SetSelectedCode(code);
-	}
+		for (auto code : GetLazyList<Ptr<gacpass::ICode>>(viewModel->GetCodes()))
+			if (code->GetId() == id) viewModel->SetSelectedCode(code);
+	});
 }
 
 void VaultPage::Copy(const std::string& id, const WString& text, Id name)
@@ -223,8 +223,8 @@ void VaultPage::Build(const Rect& _panel, const Silk& _silk, double _alpha, doub
 	bool narrow = ui.window.w < breakpoint::TwoScreens;
 	auto area = panel.Inset(1);
 	Rect list{ area.x, area.y, narrow ? area.w : 316, area.h };
-	if (!narrow || !detailShown) BuildList(list, coverList);
-	if (!narrow || detailShown)
+	if (!narrow || !detailShown || detail.id == L"") BuildList(list, coverList);
+	if ((!narrow || detailShown) && coverDetail > (narrow ? area.x : list.Right()))
 	{
 		Rect rest = narrow ? area : Rect{ list.Right(), area.y, area.w - list.w, area.h };
 		ui.PushClip({ rest.x, rest.y, std::max(0.0, std::min(rest.Right(), coverDetail) - rest.x), rest.h });
@@ -275,7 +275,7 @@ void VaultPage::BuildList(const Rect& area, double cover)
 		auto name = ToUtf8(row.id);
 		// 筛选后剩下的行滑到新位置
 		double y = top + ui.Animate("row." + name, i * RowPitch, motion::Selection);
-		if (row.id == detail.id)
+		if (!adding && row.id == detail.id)
 		{
 			Part("row." + name);
 			Rect highlight{ area.x + 8, top + ui.Animate("highlight", i * RowPitch, motion::Selection), width - 16, RowHeight };
@@ -332,8 +332,7 @@ void VaultPage::BuildList(const Rect& area, double cover)
 		{
 			ui.Button("clear", area.x + 20, top + 46.5, T(Id::ClearFilters), false, [this]
 			{
-				tags->ShowAll();
-				viewModel->SetSearch(L"");
+				entryTags.filter([this] { tags->ShowAll(); viewModel->SetSearch(L""); });
 			});
 		}
 	}
@@ -341,14 +340,19 @@ void VaultPage::BuildList(const Rect& area, double cover)
 	ui.PopClip();
 }
 
+EntryLayout::EntryLayout(const Ui& ui, const Rect& area)
+{
+	double padding = ui.window.w < breakpoint::Compact ? 16 : 28;
+	width = std::min(600.0, area.w - padding * 2);
+	x = area.Center().x - width / 2;
+}
+
 void VaultPage::BuildDetail(const Rect& area)
 {
 	if (detail.id == L"") return;
 	auto& p = *ui.palette;
 	bool narrow = ui.window.w < breakpoint::TwoScreens;
-	double padding = ui.window.w < breakpoint::Compact ? 16 : 28;
-	double width = std::min(600.0, area.w - padding * 2);
-	double x = area.Center().x - width / 2;
+	auto [x, width] = EntryLayout(ui, area);
 	double top = ui.BeginScroll("detail", area);
 
 	// 换条目时各块从下面 10 像素处依次升起。解锁时由走线带出来，不再叠加
@@ -371,38 +375,38 @@ void VaultPage::BuildDetail(const Rect& area)
 		});
 	});
 
-	y = top + 74;
+	y = top + EntryLayout::Top;
 	double offset = rise(240);
 	TextStyle heading{ Font::SemiBold, 28, p.ink, -0.02 };
-	auto lines = ui.canvas.Wrap(detail.title, heading, width - 90);
+	auto lines = ui.canvas.Wrap(detail.title, heading, width - EntryLayout::Title);
 	WString edited;
 	if (!detail.history.empty()) edited = T(Id::Edited, DescribeTime(detail.history.front().time, NowMilliseconds()));
 	TextStyle subtitle{ Font::Regular, 14, p.sub };
-	double subtitleHeight = Current() != Language::Chinese ? ui.canvas.Wrap(edited, subtitle, width - 90, true).size() * 21.0 : 21;
-	double textHeight = lines.size() * 33.6 + 6 + subtitleHeight, headHeight = std::max(72.0, textHeight);
-	Rect tile{ x, y + (headHeight - 72) / 2 + offset, 72, 72 };
+	double subtitleHeight = Current() != Language::Chinese ? ui.canvas.Wrap(edited, subtitle, width - EntryLayout::Title, true).size() * 21.0 : 21;
+	double textHeight = lines.size() * 33.6 + 6 + subtitleHeight, headHeight = std::max(EntryLayout::Tile, textHeight);
+	Rect tile{ x, y + (headHeight - EntryLayout::Tile) / 2 + offset, EntryLayout::Tile, EntryLayout::Tile };
 	AddStop("head", tile, 20);
-	DrawTile(ui, tile, 20, 32, detail.tile, detail.initial);
+	DrawTile(ui, tile, 18, 30, detail.tile, detail.initial);
 	double line = y + (headHeight - textHeight) / 2 + offset;
 	for (auto& text : lines)
 	{
-		ui.Text(text, x + 90, line, 33.6, heading);
+		ui.Text(text, x + EntryLayout::Title, line, 33.6, heading);
 		line += 33.6;
 	}
 	if (!detail.history.empty())
 	{
-		if (Current() != Language::Chinese) ui.TextBlock(edited, x + 90, line + 6, width - 90, 21, subtitle);
-		else ui.Text(edited, x + 90, line + 6, 21, subtitle);
+		if (Current() != Language::Chinese) ui.TextBlock(edited, x + EntryLayout::Title, line + 6, width - EntryLayout::Title, 21, subtitle);
+		else ui.Text(edited, x + EntryLayout::Title, line + 6, 21, subtitle);
 	}
 
-	y += headHeight + 20;
-	y += entryTags.BuildChips(detail.source, detail.tags, x, y + offset, width) + 22;
+	y += headHeight + EntryLayout::Tags;
+	y += entryTags.BuildChips(detail.source, detail.tags, x, y + offset, width) + EntryLayout::BelowTags;
 	Part("card1");
 	double height = BuildCard(x, y + rise(280), width);
-	y += height + 14;
+	y += height + EntryLayout::Gap;
 	Part("card2");
 	height = BuildReferences(x, y + rise(320), width);
-	y += height + 14;
+	y += height + EntryLayout::Gap;
 	y += BuildHistory(x, y + rise(360), width);
 	ui.EndScroll(y + 28);
 }
@@ -442,33 +446,33 @@ double VaultPage::BuildCard(double x, double y, double width)
 {
 	auto& p = *ui.palette;
 	bool compact = ui.window.w < breakpoint::Compact;
-	TextStyle label{ Font::Regular, 13, p.sub }, value{ Font::Regular, 16, p.ink };
-	double left = x + 19, right = x + width - 11;
+	TextStyle label{ Font::Regular, 13, p.sub }, value{ Font::Regular, 15, p.ink };
+	double left = x + EntryLayout::Inset, right = x + width - 11;
 
 	// 左边文字的宽度：两侧留白和按钮
 	auto usernames = ui.canvas.Wrap(detail.username == L"" ? T(Id::Missing) : detail.username, value, right - 44 - left);
 	auto passwords = ui.canvas.Wrap(GetShownPassword(), { Font::Mono, 16, p.ink }, right - 88 - left);
-	double first = std::max(68.0, 19.5 + 24 * usernames.size()), second = std::max(68.0, 19.5 + 24 * passwords.size());
-	double height = 2 + first + 1 + second + (detail.totp ? 1 + 92 : 0);
+	double first = std::max(EntryLayout::Row, EntryLayout::Label + EntryLayout::Value * usernames.size()), second = std::max(EntryLayout::Row, EntryLayout::Label + EntryLayout::Value * passwords.size());
+	double height = 2 + first + 1 + second + (detail.totp ? 1 + EntryLayout::Row : 0);
 	Rect card{ x, y, width, height };
 	AddStop("card1", card, radius::Card);
 	ui.Box(card, radius::Card, p.card, p.line);
 
-	double top = y + 1, text = top + (first - 19.5 - 24 * usernames.size()) / 2;
+	double top = y + 1, text = top + (first - EntryLayout::Label - EntryLayout::Value * usernames.size()) / 2;
 	ui.Text(T(Id::Username), left, text, 19.5, label);
 	for (size_t i = 0; i < usernames.size(); i++)
 	{
 		auto& line = usernames[i];
-		ui.Text(detail.username == L"" ? line : LeftToRight(line), left, text + 19.5 + 24 * i, 24, value);
+		ui.Text(detail.username == L"" ? line : LeftToRight(line), left, text + EntryLayout::Label + EntryLayout::Value * i, EntryLayout::Value, value);
 	}
 	CopyButton("copy.username", right - 44, top + first / 2 - 22, detail.username, Id::Username);
 	top += first;
 
 	ui.Box({ left, top, width - 20, 1 }, 0, p.line);
 	top += 1;
-	text = top + (second - 19.5 - 24 * passwords.size()) / 2;
+	text = top + (second - EntryLayout::Label - EntryLayout::Value * passwords.size()) / 2;
 	ui.Text(T(Id::Password), left, text, 19.5, label);
-	Secret(left, text + 19.5, right - 88 - left, passwords);
+	Secret(left, text + EntryLayout::Label, right - 88 - left, passwords);
 	ui.IconButton("reveal", right - 88, top + second / 2 - 22, Icon::Eye, p.card, [this]
 	{
 		passwordShown = !passwordShown;
@@ -480,14 +484,14 @@ double VaultPage::BuildCard(double x, double y, double width)
 
 	ui.Box({ left, top, width - 20, 1 }, 0, p.line);
 	top += 1;
-	ui.Text(T(Id::Code), left, top + 16.25, 19.5, label);
+	ui.Text(T(Id::Code), left, top + 8, 19.5, label);
 	double seconds = std::fmod(NowMilliseconds() / 1000.0, TotpPeriod), remaining = TotpPeriod - seconds;
 	double urgent = ui.Animate("urgent", remaining <= 5, motion::Fade);
 	if (!ui.drawing) ui.WakeAfter(66);
 
 	// 换新时六位数字依次从下面滚上来
-	TextStyle digit{ Font::MonoMedium, compact ? 26.0 : 32.0, Mix(p.ink, p.warn, urgent), -0.02 };
-	Rect window{ left, top + 35.75, right - 104 - left, 40 };
+	TextStyle digit{ Font::MonoMedium, compact ? 22.0 : 28.0, Mix(p.ink, p.warn, urgent), -0.02 };
+	Rect window{ left, top + 25, right - 104 - left, 40 };
 	double elapsed = ui.Elapsed("roll", period + visits * 1000000000, motion::CodeRoll + 5 * motion::CodeRollStagger);
 	double advance = ui.canvas.Measure(L"0", digit);
 	ui.PushClip(window);
@@ -498,15 +502,20 @@ double VaultPage::BuildCard(double x, double y, double width)
 	}
 	ui.PopClip();
 
-	Point center{ right - 60 - 22, top + 46 };
-	constexpr double Turn = std::numbers::pi * 2;
-	ui.canvas.Stroke(Path::Circle(center.x, center.y, 18), p.line, 3.5);
-	Path ring;
-	ring.Arc(center.x, center.y, 18, -Turn / 4, -Turn / 4 + Turn * remaining / TotpPeriod);
-	ui.canvas.Stroke(ring, Mix(p.accent, p.warn, urgent), 3.5);
-	ui.TextCenter(itow(static_cast<vint>(std::ceil(remaining))), center.x, center.y - 9.75, 19.5, { Font::Medium, 13, p.ink });
-	CopyButton("copy.code", right - 44, top + 24, detail.code, Id::Code);
+	DrawCountdown(ui, { right - 66, top + EntryLayout::Row / 2 }, 12, remaining, urgent);
+	CopyButton("copy.code", right - 44, top + EntryLayout::Row / 2 - 22, detail.code, Id::Code);
 	return height;
+}
+
+void view::DrawCountdown(Ui& ui, Point center, double radius, double remaining, double urgent)
+{
+	auto& p = *ui.palette;
+	constexpr double Turn = std::numbers::pi * 2;
+	ui.canvas.Stroke(Path::Circle(center.x, center.y, radius), p.line, 2.5);
+	Path ring;
+	ring.Arc(center.x, center.y, radius, -Turn / 4, -Turn / 4 + Turn * remaining / TotpPeriod);
+	ui.canvas.Stroke(ring, Mix(p.accent, p.warn, urgent), 2.5);
+	ui.TextCenter(itow(static_cast<vint>(std::ceil(remaining))), center.x, center.y - 10, 20, { Font::Medium, 12, p.ink });
 }
 
 double VaultPage::BuildReferences(double x, double y, double width)
@@ -514,29 +523,29 @@ double VaultPage::BuildReferences(double x, double y, double width)
 	if (detail.references.empty()) return -14;
 	auto& p = *ui.palette;
 	TextStyle value{ Font::Regular, 15, p.ink };
-	double left = x + 19;
+	double left = x + EntryLayout::Inset;
 	std::vector<std::vector<WString>> texts;
-	double height = 2 + 28 + 19.5 + 2;
+	double height = 1;
 	for (auto& content : detail.references)
 	{
-		texts.push_back(ui.canvas.Wrap(content, value, width - 38));
-		height += texts.back().size() * 22.5 + 10;
+		texts.push_back(ui.canvas.Wrap(content, value, width - 2 * EntryLayout::Inset));
+		height += EntryLayout::Row + 1 + (texts.back().size() - 1) * EntryLayout::Value;
 	}
 	Rect card{ x, y, width, height };
 	AddStop("card2", card, radius::Card);
 	ui.Box(card, radius::Card, p.card, p.line);
-	double top = y + 15;
-	ui.Text(T(Id::Site), left, top, 19.5, { Font::Regular, 13, p.sub });
-	top += 21.5;
+	double top = y + 1;
 	for (auto& lines : texts)
 	{
-		top += 5;
+		if (top > y + 1) ui.Box({ x, top - 1, width, 1 }, 0, p.line);
+		ui.Text(T(Id::Site), left, top + 11, EntryLayout::Label, { Font::Regular, 13, p.sub });
+		double line = top + 11 + EntryLayout::Label;
 		for (auto& text : lines)
 		{
-			ui.Text(LeftToRight(text), left, top, 22.5, value);
-			top += 22.5;
+			ui.Text(LeftToRight(text), left, line, EntryLayout::Value, value);
+			line += EntryLayout::Value;
 		}
-		top += 5;
+		top += EntryLayout::Row + 1 + (lines.size() - 1) * EntryLayout::Value;
 	}
 	return height;
 }
