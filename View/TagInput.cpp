@@ -13,7 +13,7 @@ namespace
 {
 	constexpr double Padding = 6, RowHeight = 34;
 	constexpr double MinWidth = 190, MaxWidth = 280, MaxHeight = 360, Margin = 8;
-	const std::string Id = "tag.input", ListId = "tag.options";
+	const std::string InputId = "tag.input", ListId = "tag.options";
 
 	std::string GetRowId(const gacpass::Tag& tag)
 	{
@@ -52,7 +52,7 @@ void TagInput::Open(const std::string& _owner, Ptr<gacpass::ICode> _code, std::f
 	pick = std::move(_pick);
 	open = true;
 	Restart();
-	ui.Focus(Id);
+	ui.Focus(InputId);
 }
 
 void TagInput::Close()
@@ -106,7 +106,7 @@ void TagInput::Build(double x, double y)
 	style.left = style.right = 10;
 	style.radius = 9;
 	style.focusRing = false;
-	ui.Input(Id, field, rect, style);
+	ui.Input(InputId, field, rect, style);
 	ui.canvas.Stroke(Path::Round(rect.Inset(0.5), 8.5), ui.palette->accent, 1);
 }
 
