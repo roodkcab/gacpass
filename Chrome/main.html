@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html>
   <head>
     <meta charset="utf-8">
     <title>GacPass</title>
@@ -113,28 +113,28 @@
       <header><svg aria-hidden="true"><use href="#logo"/></svg><h1 id="host"></h1></header>
       <div id="entries"></div>
       <div id="code" hidden><p id="code-label"></p><div id="digits"></div></div>
-      <p id="note" role="status">只列出网址完全相同，或属于同一域名的条目。</p>
+      <p id="note" role="status"></p>
     </div>
 
     <div id="state" hidden>
       <svg aria-hidden="true"><use href="#logo"/></svg>
       <h1 id="state-title"></h1>
       <p id="state-text"></p>
-      <button id="summon" hidden>打开 GacPass</button>
-      <button id="pair" hidden>配对</button>
+      <button id="summon" hidden></button>
+      <button id="pair" hidden></button>
       <div id="compare" hidden>
         <div id="short-code"></div>
-        <button id="cancel">不一致，中止</button>
-        <button id="confirm">两边一致</button>
+        <button id="cancel"></button>
+        <button id="confirm"></button>
       </div>
-      <button id="continue" hidden>继续填写</button>
+      <button id="continue" hidden></button>
     </div>
 
     <template id="entry">
       <button>
         <span class="tile" aria-hidden="true"></span>
         <span class="text"><span class="title"></span><span class="username"></span></span>
-        <span class="done"><svg aria-hidden="true" viewBox="0 0 22 22"><circle cx="11" cy="11" r="9"/><path d="M7 11.3l2.8 2.8L15.2 8.5"/></svg>已填入</span>
+        <span class="done"><svg aria-hidden="true" viewBox="0 0 22 22"><circle cx="11" cy="11" r="9"/><path d="M7 11.3l2.8 2.8L15.2 8.5"/></svg><span class="filled-label"></span></span>
       </button>
     </template>
     <script src="main.js"></script>

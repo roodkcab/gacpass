@@ -8,6 +8,7 @@
 #endif
 
 using namespace vl;
+using namespace i18n;
 using namespace vl::presentation::compositions;
 using namespace vl::presentation::controls;
 using namespace vl::presentation::templates;
@@ -56,7 +57,7 @@ namespace
 void view::RegisterTheme()
 {
 	auto theme = Ptr(new presentation::theme::ThemeTemplates);
-	theme->Name = L"GacPass";
+	theme->Name = T(Id::App);
 	theme->PreferCustomFrameWindow = false;
 	theme->SystemFrameWindow = [](const reflection::description::Value&)
 	{
@@ -96,7 +97,18 @@ MainWindow::MainWindow(Ptr<gacpass::IViewModel> viewModel, const std::filesystem
 	ui.copy = [this](const WString& text) { return codeBook->Copy(text); };
 	ui.paste = [] { return SystemClipboard().Read(); };
 #endif
-	SetText(L"GacPass");
+	LoadLanguage(dataDir);
+	settings.selectLanguage = [this](Language language)
+	{
+		if (SaveLanguage(dataDir, language))
+		{
+			changed = true;
+			toast.Clear();
+		}
+		else toast.Show(T(Id::LanguageFailure), 6000, false);
+		ui.Invalidate();
+	};
+	SetText(T(Id::App));
 	GetContainerComposition()->SetPreferredMinSize({ 360, 480 });
 	SetClientSize({ 1120, 720 });
 	SetSystemAppearance(GetNativeWindow(), dark);
@@ -111,7 +123,7 @@ MainWindow::MainWindow(Ptr<gacpass::IViewModel> viewModel, const std::filesystem
 	lockPage.Reset(!registration->GetMainPasswordSet());
 	registration->ErrorChanged.Add([this]
 	{
-		if (registration->GetError() != L"") SubmitFailed(Translate(registration->GetError()));
+		if (registration->GetError() != L"") SubmitFailed(ErrorText(registration->GetError()));
 	});
 	registration->MainPasswordSetChanged.Add([this]
 	{
@@ -123,7 +135,7 @@ MainWindow::MainWindow(Ptr<gacpass::IViewModel> viewModel, const std::filesystem
 	});
 	login->ErrorChanged.Add([this]
 	{
-		if (login->GetError() != L"") SubmitFailed(Translate(login->GetError()));
+		if (login->GetError() != L"") SubmitFailed(ErrorText(login->GetError()));
 	});
 	login->LoggedInChanged.Add([this]
 	{
@@ -168,11 +180,11 @@ MainWindow::MainWindow(Ptr<gacpass::IViewModel> viewModel, const std::filesystem
 	});
 	tags->ErrorChanged.Add([this]
 	{
-		if (tags->GetError() != L"") toast.Show(Translate(tags->GetError()), 6000, false);
+		if (tags->GetError() != L"") toast.Show(ErrorText(tags->GetError()), 6000, false);
 	});
 	codeBook->ErrorChanged.Add([this]
 	{
-		if (codeBook->GetError() != L"") toast.Show(Translate(codeBook->GetError()), 6000, false);
+		if (codeBook->GetError() != L"") toast.Show(ErrorText(codeBook->GetError()), 6000, false);
 	});
 
 	// Dock 里的缩略图是最小化那一刻的画面，锁定后不会更新
@@ -232,11 +244,11 @@ void MainWindow::Submit(const WString& password, const WString& confirm)
 		registration->SetConfirmPassword(confirm);
 		auto error = registration->GetPasswordError();
 		if (error == L"") error = registration->GetConfirmPasswordError();
-		if (error != L"") return SubmitFailed(Translate(error));
+		if (error != L"") return SubmitFailed(ErrorText(error));
 	}
 	else if (password == L"")
 	{
-		return SubmitFailed(L"先输入主密码。");
+		return SubmitFailed(T(Id::EnterMaster));
 	}
 	phase = Phase::Waiting;
 	silk.StartWaiting();
@@ -449,6 +461,6 @@ void MainWindow::ToggleTheme()
 	}
 	catch (const std::exception&)
 	{
-		toast.Show(L"没能保存深浅色的选择", 6000, false);
+		toast.Show(T(Id::ThemeFailure), 6000, false);
 	}
 }

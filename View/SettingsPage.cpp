@@ -2,6 +2,7 @@
 #include "Messages.h"
 
 using namespace vl;
+using namespace i18n;
 using namespace view;
 
 SettingsPage::SettingsPage(Ui& _ui, Ptr<gacpass::ICodeBookViewModel> _viewModel)
@@ -32,9 +33,10 @@ void SettingsPage::Show(bool value)
 		settings->MessageChanged.Add([this]
 		{
 			message = settings->GetMessage();
-			failed = message != L"Password changed." && message != L"Auto lock saved.";
+			auto result = settings->GetResult();
+			failed = result == gacpass::SettingsResult::Failed;
 			busy = false;
-			if (message == L"Password changed.")
+			if (result == gacpass::SettingsResult::PasswordChanged)
 			{
 				for (auto field : { &current, &next, &confirm }) field->SetText(L"");
 			}
@@ -55,6 +57,7 @@ void SettingsPage::Clear()
 
 void SettingsPage::ChangePassword()
 {
+	if (busy) return;
 	section = Section::Password;
 	message = L"";
 	busy = true;
@@ -66,6 +69,7 @@ void SettingsPage::ChangePassword()
 
 void SettingsPage::SaveAutoLock()
 {
+	if (busy) return;
 	section = Section::AutoLock;
 	settings->SetAutoLockMinutes(minutes.GetText());
 	settings->SaveAutoLock();
@@ -73,13 +77,13 @@ void SettingsPage::SaveAutoLock()
 
 void SettingsPage::SavePort()
 {
+	if (busy) return;
 	section = Section::Port;
 	sync->SetPort(port.GetText());
 	sync->SavePort();
-	// 没有出错时给出的是总体状态
-	message = sync->GetMessage();
-	failed = message != viewModel->GetSyncStatus();
-	if (!failed) message = L"已保存。";
+	message = sync->ActionError();
+	failed = message != L"";
+	if (!failed) message = Diagnostic(Id::SavedSetting);
 	ui.Invalidate();
 }
 
@@ -94,7 +98,7 @@ double SettingsPage::BuildMessage(Section owner, double x, double y, double widt
 {
 	if (section != owner || message == L"") return 0;
 	auto& p = *ui.palette;
-	return 12 + ui.TextBlock(Translate(message), x, y + 12, width, 21, { Font::Regular, 14, failed ? p.warn : p.sub });
+	return 12 + ui.TextBlock(ErrorText(message), x, y + 12, width, 21, { Font::Regular, 14, failed ? p.warn : p.sub });
 }
 
 void SettingsPage::Build(const Rect& area)
@@ -111,8 +115,8 @@ void SettingsPage::Build(const Rect& area)
 	double y = ui.BeginScroll("settings", page) + 12;
 	TextStyle heading{ Font::Medium, 15, p.ink }, label{ Font::Regular, 13, p.sub };
 
-	ui.Text(L"设置", x, y, 44, { Font::SemiBold, 22, p.ink, -0.02 });
-	ui.Button("settings.close", x + width, y, L"完成", false, [this] { Show(false); }, true);
+	ui.Text(T(Id::Settings), x, y, 44, { Font::SemiBold, 22, p.ink, -0.02 });
+	ui.Button("settings.close", x + width, y, T(Id::Done), false, [this] { Show(false); }, true);
 	y += 44 + 24;
 
 	auto input = [&](const std::string& id, const WString& name, Field& field, double fieldWidth)
@@ -127,34 +131,54 @@ void SettingsPage::Build(const Rect& area)
 		y += 1 + 24;
 	};
 
-	ui.Text(L"主密码", x, y, 22.5, heading);
+	ui.Text(T(Id::Master), x, y, 22.5, heading);
 	y += 22.5 + 12;
-	input("settings.current", L"现在的主密码", current, width);
+	input("settings.current", T(Id::Current), current, width);
 	y += 71.5 + 16;
-	input("settings.next", L"新的主密码", next, width);
+	input("settings.next", T(Id::NextPassword), next, width);
 	y += 71.5 + 16;
-	input("settings.confirm", L"再输一次", confirm, width);
+	input("settings.confirm", T(Id::Repeat), confirm, width);
 	y += 71.5;
 	y += BuildMessage(Section::Password, x, y, width) + 16;
-	ui.Button("settings.password", x, y, busy ? L"正在修改…" : L"修改主密码", true, [this] { if (!busy) ChangePassword(); });
+	ui.Button("settings.password", x, y, busy ? T(Id::Changing) : T(Id::ChangeMaster), true, [this] { if (!busy) ChangePassword(); });
 	y += 44;
 
 	double small = std::min(200.0, width - 90);
 	divider();
-	ui.Text(L"空闲锁定", x, y, 22.5, heading);
+	ui.Text(T(Id::AutoLock), x, y, 22.5, heading);
 	y += 22.5 + 12;
-	input("settings.minutes", L"没有操作多少分钟后锁定", minutes, small);
-	ui.Button("settings.minutes.save", x + small + 8, y + 25.5, L"保存", false, [this] { SaveAutoLock(); }, false, 46);
+	input("settings.minutes", T(Id::Minutes), minutes, small);
+	ui.Button("settings.minutes.save", x + small + 8, y + 25.5, T(Id::Save), false, [this] { SaveAutoLock(); }, false, 46);
 	y += 71.5;
 	y += BuildMessage(Section::AutoLock, x, y, width);
 
 	divider();
-	ui.Text(L"同步端口", x, y, 22.5, heading);
+	ui.Text(T(Id::Port), x, y, 22.5, heading);
 	y += 22.5 + 12;
-	input("settings.port", L"其他设备连接这台电脑时用的 TCP 端口", port, small);
-	ui.Button("settings.port.save", x + small + 8, y + 25.5, L"保存", false, [this] { SavePort(); }, false, 46);
+	input("settings.port", T(Id::PortHint), port, small);
+	ui.Button("settings.port.save", x + small + 8, y + 25.5, T(Id::Save), false, [this] { SavePort(); }, false, 46);
 	y += 71.5;
 	y += BuildMessage(Section::Port, x, y, width);
-	ui.EndScroll(y + 28);
+
+	divider();
+	ui.Text(T(Id::Language), x, y, 22.5, heading);
+	y += 22.5 + 12;
+	double leftEdge = x;
+	auto option = [&](const char* id, Language language, Id caption)
+	{
+		bool selected = Preference() == language;
+		auto text = T(caption);
+		double size = ui.canvas.Measure(text, { selected ? Font::SemiBold : Font::Medium, 14 }) + (selected ? 40 : 34);
+		if (leftEdge + size > x + width)
+		{
+			leftEdge = x;
+			y += 52;
+		}
+		leftEdge += ui.Button(id, leftEdge, y, text, selected, [this, language] { selectLanguage(language); }) + 8;
+	};
+	option("language.system", Language::System, Id::System);
+	option("language.zh", Language::Chinese, Id::Chinese);
+	option("language.en", Language::English, Id::English);
+	ui.EndScroll(y + 44 + 28);
 	ui.PopClip();
 }

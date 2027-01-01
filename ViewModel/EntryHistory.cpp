@@ -1,26 +1,30 @@
+#include "Strings.h"
+#include "Utf8.h"
 #include "EntryHistory.h"
 #include <algorithm>
 #include <map>
 #include <set>
+
+using namespace i18n;
 
 namespace
 {
 	// 保存一次会写入条目和多个网址，各有自己的时间，相隔这么近的算同一次
 	constexpr int64_t SameSaveMilliseconds = 2000;
 
-	std::string Describe(const Version& version, const std::string* previous)
+	Id Describe(const Version& version, const std::string* previous)
 	{
 		if (version.kind == RecordKind::Reference)
 		{
-			if (version.name.empty()) return "移除了网址";
-			return previous ? "修改了网址" : "添加了网址";
+			if (version.name.empty()) return Id::RemovedSite;
+			return previous ? Id::ChangedSite : Id::AddedSite;
 		}
-		if (!previous) return "新增";
-		if (version.name == "title") return "修改了名称";
-		if (version.name == "username") return "修改了用户名";
-		if (version.name == "password") return "更换了密码";
-		if (previous->empty()) return "添加了验证码";
-		return version.value.empty() ? "移除了验证码" : "更换了验证码";
+		if (!previous) return Id::Created;
+		if (version.name == "title") return Id::ChangedName;
+		if (version.name == "username") return Id::ChangedUser;
+		if (version.name == "password") return Id::ChangedPassword;
+		if (previous->empty()) return Id::AddedCode;
+		return version.value.empty() ? Id::RemovedCode : Id::ChangedCode;
 	}
 }
 
@@ -36,7 +40,7 @@ std::vector<gacpass::Change> EntryHistory(const std::vector<Version>& versions, 
 	{
 		int64_t time;
 		std::string deviceId;
-		std::vector<std::string> changes;
+		std::vector<Id> changes;
 	};
 	std::vector<Save> saves;
 	std::map<std::pair<std::string, std::string>, std::string> values;
@@ -61,14 +65,14 @@ std::vector<gacpass::Change> EntryHistory(const std::vector<Version>& versions, 
 	for (auto save = saves.rbegin(); save != saves.rend(); save++)
 	{
 		std::string text;
-		if (save->changes.front() == "新增")
+		if (save->changes.front() == Id::Created)
 		{
 			// 新增时填的网址不另外列出
-			text = "新增";
+			text = ToUtf8(T(Id::Created));
 		}
 		else
 		{
-			for (auto& change : save->changes) text += (text.empty() ? "" : "、") + change;
+			for (auto& change : save->changes) text += (text.empty() ? "" : ToUtf8(T(Id::Separator))) + ToUtf8(T(change));
 		}
 		result.push_back({ save->time, text, save->deviceId == deviceId });
 	}

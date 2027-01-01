@@ -8,6 +8,7 @@
 #include <numbers>
 
 using namespace vl;
+using namespace i18n;
 using namespace vl::collections;
 using namespace view;
 
@@ -73,7 +74,7 @@ VaultPage::VaultPage(Ui& _ui, Toast& _toast, EntryTags& _entryTags, Ptr<gacpass:
 	};
 	search.enter = [this]
 	{
-		if (detail.id != L"") Copy("copy.password", detail.password, L"密码");
+		if (detail.id != L"") Copy("copy.password", detail.password, T(Id::Password));
 	};
 	viewModel->SearchChanged.Add([this]
 	{
@@ -163,13 +164,13 @@ void VaultPage::Copy(const std::string& id, const WString& text, const WString& 
 {
 	if (!viewModel->Copy(text))
 	{
-		toast.Show(L"没能写入剪贴板", 2400, false);
+		toast.Show(T(Id::ClipboardFailure), 2400, false);
 		return;
 	}
 	copied = id;
 	copies++;
 	copiedAt = ui.now;
-	toast.Show(name + L"已复制，30 秒后清空剪贴板", 30000, true);
+	toast.Show(T(Id::Copied, name), 30000, true);
 }
 
 /***********************************************************************
@@ -249,7 +250,7 @@ void VaultPage::BuildList(const Rect& area, double cover)
 	Part("search");
 	AddStop("search", box, radius::Input);
 	InputStyle style;
-	style.placeholder = L"搜索，#分组/标签";
+	style.placeholder = T(Id::Search);
 	style.left = 41;
 	ui.Input("search", search, box, style);
 	DrawIcon(ui.canvas, Icon::Search, box.x + 13, box.y + 12, p.sub, p.field);
@@ -297,7 +298,7 @@ void VaultPage::BuildList(const Rect& area, double cover)
 		});
 		region.doubleClick = [this]
 		{
-			if (detail.id != L"" && !ui.IsCombining()) Copy("copy.password", detail.password, L"密码");
+			if (detail.id != L"" && !ui.IsCombining()) Copy("copy.password", detail.password, T(Id::Password));
 		};
 		region.lift = [this, id = row.id, title = row.title] { entryTags.Lift(id, title); };
 		if (entryTags.IsSelected(row.id)) ui.canvas.Stroke(Path::Round(rect.Inset(0.75), radius::Row - 0.75), p.accent, 1.5);
@@ -326,10 +327,10 @@ void VaultPage::BuildList(const Rect& area, double cover)
 		Part("search");
 		auto& filter = tags->GetFilter();
 		bool filtered = viewModel->GetSearch() != L"" || !filter.tags.empty() || filter.group != L"" || filter.untagged;
-		ui.Text(filtered ? L"没有匹配的条目" : L"还没有条目，点右上角的加号新增", area.x + 20, top + 12, 22.5, { Font::Medium, 15, p.ink }, width - 40);
+		ui.Text(filtered ? T(Id::NoMatch) : T(Id::Empty), area.x + 20, top + 12, 22.5, { Font::Medium, 15, p.ink }, width - 40);
 		if (filtered)
 		{
-			ui.Button("clear", area.x + 20, top + 46.5, L"清除筛选", false, [this]
+			ui.Button("clear", area.x + 20, top + 46.5, T(Id::ClearFilters), false, [this]
 			{
 				tags->ShowAll();
 				viewModel->SetSearch(L"");
@@ -363,7 +364,7 @@ void VaultPage::BuildDetail(const Rect& area)
 		auto title = detail.title;
 		viewModel->RemoveCode(viewModel->GetSelectedCode());
 		ShowDetail(false);
-		toast.Show(L"已删除「" + title + L"」", 6000, true, [this]
+		toast.Show(T(Id::Deleted, title), 6000, true, [this]
 		{
 			viewModel->UndoRemove();
 			toast.Hide();
@@ -374,7 +375,11 @@ void VaultPage::BuildDetail(const Rect& area)
 	double offset = rise(240);
 	TextStyle heading{ Font::SemiBold, 28, p.ink, -0.02 };
 	auto lines = ui.canvas.Wrap(detail.title, heading, width - 90);
-	double textHeight = lines.size() * 33.6 + 6 + 21, headHeight = std::max(72.0, textHeight);
+	WString edited;
+	if (!detail.history.empty()) edited = T(Id::Edited, DescribeTime(detail.history.front().time, NowMilliseconds()));
+	TextStyle subtitle{ Font::Regular, 14, p.sub };
+	double subtitleHeight = Current() == Language::English ? ui.canvas.Wrap(edited, subtitle, width - 90, true).size() * 21.0 : 21;
+	double textHeight = lines.size() * 33.6 + 6 + subtitleHeight, headHeight = std::max(72.0, textHeight);
 	Rect tile{ x, y + (headHeight - 72) / 2 + offset, 72, 72 };
 	AddStop("head", tile, 20);
 	DrawTile(ui, tile, 20, 32, detail.tile, detail.initial);
@@ -386,7 +391,8 @@ void VaultPage::BuildDetail(const Rect& area)
 	}
 	if (!detail.history.empty())
 	{
-		ui.Text(DescribeTime(detail.history.front().time, NowMilliseconds()) + L"修改", x + 90, line + 6, 21, { Font::Regular, 14, p.sub });
+		if (Current() == Language::English) ui.TextBlock(edited, x + 90, line + 6, width - 90, 21, subtitle);
+		else ui.Text(edited, x + 90, line + 6, 21, subtitle);
 	}
 
 	y += headHeight + 20;
@@ -440,7 +446,7 @@ double VaultPage::BuildCard(double x, double y, double width)
 	double left = x + 19, right = x + width - 11;
 
 	// 左边文字的宽度：两侧留白和按钮
-	auto usernames = ui.canvas.Wrap(detail.username == L"" ? WString(L"没有填写") : detail.username, value, right - 44 - left);
+	auto usernames = ui.canvas.Wrap(detail.username == L"" ? WString(T(Id::Missing)) : detail.username, value, right - 44 - left);
 	auto passwords = ui.canvas.Wrap(GetShownPassword(), { Font::Mono, 16, p.ink }, right - 88 - left);
 	double first = std::max(68.0, 19.5 + 24 * usernames.size()), second = std::max(68.0, 19.5 + 24 * passwords.size());
 	double height = 2 + first + 1 + second + (detail.totp ? 1 + 92 : 0);
@@ -449,28 +455,28 @@ double VaultPage::BuildCard(double x, double y, double width)
 	ui.Box(card, radius::Card, p.card, p.line);
 
 	double top = y + 1, text = top + (first - 19.5 - 24 * usernames.size()) / 2;
-	ui.Text(L"用户名", left, text, 19.5, label);
+	ui.Text(T(Id::Username), left, text, 19.5, label);
 	for (size_t i = 0; i < usernames.size(); i++) ui.Text(usernames[i], left, text + 19.5 + 24 * i, 24, value);
-	CopyButton("copy.username", right - 44, top + first / 2 - 22, detail.username, L"用户名");
+	CopyButton("copy.username", right - 44, top + first / 2 - 22, detail.username, T(Id::Username));
 	top += first;
 
 	ui.Box({ left, top, width - 20, 1 }, 0, p.line);
 	top += 1;
 	text = top + (second - 19.5 - 24 * passwords.size()) / 2;
-	ui.Text(L"密码", left, text, 19.5, label);
+	ui.Text(T(Id::Password), left, text, 19.5, label);
 	Secret(left, text + 19.5, right - 88 - left, passwords);
 	ui.IconButton("reveal", right - 88, top + second / 2 - 22, Icon::Eye, p.card, [this]
 	{
 		passwordShown = !passwordShown;
 		reveals++;
 	});
-	CopyButton("copy.password", right - 44, top + second / 2 - 22, detail.password, L"密码");
+	CopyButton("copy.password", right - 44, top + second / 2 - 22, detail.password, T(Id::Password));
 	top += second;
 	if (!detail.totp) return height;
 
 	ui.Box({ left, top, width - 20, 1 }, 0, p.line);
 	top += 1;
-	ui.Text(L"验证码", left, top + 16.25, 19.5, label);
+	ui.Text(T(Id::Code), left, top + 16.25, 19.5, label);
 	double seconds = std::fmod(NowMilliseconds() / 1000.0, TotpPeriod), remaining = TotpPeriod - seconds;
 	double urgent = ui.Animate("urgent", remaining <= 5, motion::Fade);
 	if (!ui.drawing) ui.WakeAfter(66);
@@ -495,7 +501,7 @@ double VaultPage::BuildCard(double x, double y, double width)
 	ring.Arc(center.x, center.y, 18, -Turn / 4, -Turn / 4 + Turn * remaining / TotpPeriod);
 	ui.canvas.Stroke(ring, Mix(p.accent, p.warn, urgent), 3.5);
 	ui.TextCenter(itow(static_cast<vint>(std::ceil(remaining))), center.x, center.y - 9.75, 19.5, { Font::Medium, 13, p.ink });
-	CopyButton("copy.code", right - 44, top + 24, detail.code, L"验证码");
+	CopyButton("copy.code", right - 44, top + 24, detail.code, T(Id::Code));
 	return height;
 }
 
@@ -516,7 +522,7 @@ double VaultPage::BuildReferences(double x, double y, double width)
 	AddStop("card2", card, radius::Card);
 	ui.Box(card, radius::Card, p.card, p.line);
 	double top = y + 15;
-	ui.Text(L"网址", left, top, 19.5, { Font::Regular, 13, p.sub });
+	ui.Text(T(Id::Site), left, top, 19.5, { Font::Regular, 13, p.sub });
 	top += 21.5;
 	for (auto& lines : texts)
 	{
@@ -535,7 +541,7 @@ double VaultPage::BuildHistory(double x, double y, double width)
 {
 	auto& p = *ui.palette;
 	double count = detail.history.size();
-	WString text = historyShown ? WString(L"收起修改历史") : L"修改历史（" + itow(static_cast<vint>(count)) + L"）";
+	WString text = historyShown ? WString(T(Id::HideHistory)) : T(Id::History, itow(static_cast<vint>(count)));
 	TextStyle style{ Font::Medium, 14, p.sub };
 	Rect button{ x + 4, y, 14 + 20 + 10 + ui.canvas.Measure(text, style) + 14, 44 };
 	ui.Hit("history", button, [this] { historyShown = !historyShown; });
@@ -546,7 +552,16 @@ double VaultPage::BuildHistory(double x, double y, double width)
 	ui.Text(text, button.x + 44, y, 44, style);
 	ui.FocusRing("history", button, radius::Button);
 
-	double height = ui.Animate("history.height", historyShown ? count * 40 : 0, motion::Selection);
+	TextStyle sub{ Font::Regular, 14, p.sub }, body{ Font::Regular, 14, p.ink };
+	const bool english = Current() == Language::English;
+	double total = count * 40;
+	if (english && historyShown)
+	{
+		total = 0;
+		for (auto& change : detail.history)
+			total += 32 + ui.canvas.Wrap(FromUtf8(change.text), body, width - 36, true).size() * 21;
+	}
+	double height = ui.Animate("history.height", historyShown ? total : 0, motion::Selection);
 	if (height > 0)
 	{
 		Rect rect{ x, y + 44, width, height };
@@ -554,10 +569,17 @@ double VaultPage::BuildHistory(double x, double y, double width)
 		double top = rect.y;
 		for (auto& change : detail.history)
 		{
-			WString device = change.local ? L"这台电脑" : L"其他设备";
-			TextStyle sub{ Font::Regular, 14, p.sub };
-			ui.Text(DescribeTime(change.time, NowMilliseconds()), x + 18, top, 40, sub, 90);
-			ui.Text(FromUtf8(change.text), x + 118, top, 40, { Font::Regular, 14, p.ink }, width - 118 - 18 - 16 - ui.canvas.Measure(device, sub));
+			WString device = change.local ? T(Id::ThisComputer) : T(Id::OtherDevice);
+			auto time = DescribeTime(change.time, NowMilliseconds());
+			if (english)
+			{
+				ui.Text(time, x + 18, top, 24, sub);
+				ui.TextRight(device, x + width - 18, top, 24, sub);
+				top += 32 + ui.TextBlock(FromUtf8(change.text), x + 18, top + 24, width - 36, 21, body);
+				continue;
+			}
+			ui.Text(time, x + 18, top, 40, sub, 90);
+			ui.Text(FromUtf8(change.text), x + 118, top, 40, body, width - 118 - 18 - 16 - ui.canvas.Measure(device, sub));
 			ui.TextRight(device, x + width - 18, top, 40, sub);
 			top += 40;
 		}

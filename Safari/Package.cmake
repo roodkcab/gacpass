@@ -30,6 +30,7 @@ string(JSON manifest SET "${manifest}" background
 file(CONFIGURE OUTPUT Safari/manifest.json CONTENT "${manifest}" @ONLY)
 configure_file(Safari/Info.plist.in Safari/Info.plist)
 
+file(GLOB locale_files CONFIGURE_DEPENDS ${chrome_dir}/_locales/*/messages.json)
 file(GLOB browser_icons ${chrome_dir}/*.png)
 set(resources ${browser_icons} ${chrome_dir}/main.html ${chrome_dir}/main.js ${chrome_dir}/background.js
     ${safari_dir}/native.js ${CMAKE_CURRENT_BINARY_DIR}/Safari/manifest.json)
@@ -38,13 +39,14 @@ set(info ${CMAKE_CURRENT_BINARY_DIR}/Safari/Info.plist)
 set(bridge "$<TARGET_FILE_DIR:GacPass>/gacpass-bridge")
 add_dependencies(GacPass gacpass-bridge GacPassSafari)
 set_property(TARGET GacPass APPEND PROPERTY LINK_DEPENDS
-    $<TARGET_FILE:gacpass-bridge> $<TARGET_FILE:GacPassSafari> ${sandbox} ${info} ${resources})
+    $<TARGET_FILE:gacpass-bridge> $<TARGET_FILE:GacPassSafari> ${sandbox} ${info} ${resources} ${locale_files})
 add_custom_command(TARGET GacPass POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory "${extension}/Contents/MacOS" "${extension}/Contents/Resources"
     COMMAND ${CMAKE_COMMAND} -E copy ${info} "${extension}/Contents/"
     COMMAND ${CMAKE_COMMAND} -E copy ${resources} "${extension}/Contents/Resources/"
     COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:GacPassSafari> "${extension}/Contents/MacOS/"
     COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:gacpass-bridge> "${bridge}"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${chrome_dir}/_locales" "${extension}/Contents/Resources/_locales"
     COMMAND codesign --force --sign "${GACPASS_SIGN_IDENTITY}" --entitlements ${sandbox} "${extension}"
     COMMAND codesign --force --sign "${GACPASS_SIGN_IDENTITY}" "${bridge}"
     COMMAND codesign --force --sign "${GACPASS_SIGN_IDENTITY}" $<TARGET_BUNDLE_DIR:GacPass>

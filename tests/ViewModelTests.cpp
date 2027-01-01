@@ -218,8 +218,10 @@ TEST(Idle_auto_lock)
 	settings->SetAutoLockMinutes(L"abc");
 	settings->SaveAutoLock();
 	CHECK_EQ(ToUtf8(settings->GetMessage()), "Auto lock should be between 1 and 1440 minutes.");
+	CHECK_EQ(settings->GetResult() == gacpass::SettingsResult::Failed, true);
 	settings->SetAutoLockMinutes(L"2");
 	settings->SaveAutoLock();
+	CHECK_EQ(settings->GetResult() == gacpass::SettingsResult::AutoLockSaved, true);
 	for (int i = 0; i < 2; i++)
 	{
 		now += 119;
@@ -247,8 +249,10 @@ TEST(Change_master_password)
 		return ToUtf8(settings->GetMessage());
 	};
 	CHECK_EQ(change(L"Master-9", L"Master-2", L"Master-2"), "Wrong password.");
+	CHECK_EQ(settings->GetResult() == gacpass::SettingsResult::Failed, true);
 	CHECK_EQ(change(L"Master-1", L"Master-2", L"Master-3"), "Confirm Password should be equal\nto Password.");
 	CHECK_EQ(change(L"Master-1", L"Master-2", L"Master-2"), "Password changed.");
+	CHECK_EQ(settings->GetResult() == gacpass::SettingsResult::PasswordChanged, true);
 	app.codeBook->Lock();
 	app.Login(L"Master-1");
 	CHECK_EQ(app.login->GetLoggedIn(), false);

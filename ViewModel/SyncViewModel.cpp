@@ -1,5 +1,8 @@
 #include "SyncViewModel.h"
 #include "Utf8.h"
+#include "Strings.h"
+
+using namespace i18n;
 
 using namespace vl;
 using namespace vl::reflection::description;
@@ -30,7 +33,13 @@ WString SyncDevice::GetAddress()
 
 WString SyncDevice::GetStatus()
 {
-	return FromUtf8(device.status);
+	return FromUtf8(device.Status());
+}
+
+WString SyncDevice::StatusText()
+{
+	if (device.connected) return T(Id::Online);
+	return device.reason.empty() ? T(Id::Offline) : T(Id::OfflineReason, ErrorText(FromUtf8(device.reason)));
 }
 
 /***********************************************************************
@@ -207,7 +216,43 @@ WString SyncViewModel::GetMessage()
 {
 	if (error != L"") return error;
 	auto& sync = session->GetSync();
-	return FromUtf8(sync.GetPairingMessage().empty() ? sync.GetSummary() : sync.GetPairingMessage());
+	return FromUtf8(sync.GetPairNotice() == SyncEngine::PairNotice::None ? sync.GetSummary() : sync.GetPairingMessage());
+}
+
+bool SyncViewModel::HasPaired()
+{
+	return error == L"" && session->GetSync().GetPairNotice() == SyncEngine::PairNotice::Paired;
+}
+
+WString SyncViewModel::IssueText()
+{
+	auto issue = session->GetSync().GetIssue();
+	if (issue.clockPeer) return T(Id::SyncWarning, FromUtf8(*issue.clockPeer), T(Id::ClockWarning));
+	if (issue.reason.empty()) return {};
+	auto reason = ErrorText(FromUtf8(issue.reason));
+	if (issue.listenPort) reason = T(Id::Listen, itow(issue.listenPort), reason);
+	return T(Id::SyncError, reason);
+}
+
+WString SyncViewModel::PairingText()
+{
+	if (error != L"") return ErrorText(error);
+	auto& sync = session->GetSync();
+	using Notice = SyncEngine::PairNotice;
+	switch (sync.GetPairNotice())
+	{
+	case Notice::Waiting: return T(Id::WaitPeer);
+	case Notice::Connecting: return T(Id::Connecting);
+	case Notice::Compare: return T(Id::Compare);
+	case Notice::Confirmed: return T(Id::WaitConfirm);
+	case Notice::Paired: return T(Id::Paired);
+	case Notice::Timeout: return T(Id::PairTimeout);
+	case Notice::Cancelled: return T(Id::PairCancel);
+	case Notice::Failed: return T(Id::PairFailed, ErrorText(FromUtf8(sync.GetPairDetail())));
+	case Notice::Retry: return T(Id::PairRetry, ErrorText(FromUtf8(sync.GetPairDetail())));
+	case Notice::None: return T(Id::PairHint);
+	}
+	return {};
 }
 
 #ifndef _WIN32

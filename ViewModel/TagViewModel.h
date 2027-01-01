@@ -14,7 +14,7 @@ private:
 		std::string id;						// 标签，解散时是分组
 		std::string target;					// 合并到的标签
 		std::vector<std::string> entries;	// 要加标签的条目
-		vl::WString message;
+		vl::WString label;
 		int64_t since;
 	};
 
@@ -34,7 +34,7 @@ private:
 	bool Commit();
 	// 先让之前的操作生效，再写库。标签和分组会重新读取，参数可能就引用着旧的内容，action 只能用事先复制好的
 	void Write(const std::function<void(Vault&)>& action);
-	void Defer(Pending::Kind kind, const vl::WString& id, const vl::WString& target, std::vector<std::string> entries, const vl::WString& message);
+	void Defer(Pending::Kind kind, const vl::WString& id, const vl::WString& target, std::vector<std::string> entries, const vl::WString& label);
 	void Merge(const vl::WString& id, const gacpass::Tag& target);
 	const std::set<std::string>& TagsOf(const std::string& entryId);
 	const gacpass::Tag* Find(const vl::WString& id);

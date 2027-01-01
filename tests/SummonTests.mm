@@ -18,6 +18,7 @@ TEST(Popup_summon)
 		return text;
 	};
 	js[@"scripts"] = @{ @"main": read(@"Chrome/main.js"), @"background": read(@"Chrome/background.js"),
+		@"zh_CN": read(@"Chrome/_locales/zh_CN/messages.json"), @"en": read(@"Chrome/_locales/en/messages.json"),
 		@"chrome": read(@"Chrome/bridge.js"), @"safari": read(@"Safari/native.js") };
 	[js evaluateScript:read(@"tests/Summon.js")];
 	CHECK_EQ(std::string(failure.UTF8String), "");

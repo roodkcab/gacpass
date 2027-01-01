@@ -1,8 +1,10 @@
+#include "Strings.h"
 #include "EntryTags.h"
 #include "Utf8.h"
 #include <algorithm>
 
 using namespace vl;
+using namespace i18n;
 using namespace vl::collections;
 using namespace view;
 
@@ -73,7 +75,7 @@ void EntryTags::ClearSelection()
 void EntryTags::Lift(const WString& id, const WString& title)
 {
 	dragged = IsSelected(id) ? selected : std::vector{ id };
-	auto text = dragged.size() == 1 ? title : itow(static_cast<vint>(dragged.size())) + L" 条";
+	auto text = dragged.size() == 1 ? title : Quantity(Id::OneEntry, Id::Entries, static_cast<vint>(dragged.size()));
 	ui.drag.Lift(DragKind, [this, text](const Point& mouse)
 	{
 		auto& p = *ui.palette;
@@ -181,13 +183,13 @@ double EntryTags::BuildBar(double x, double y, double width)
 	double bottom = y;
 	if (untagged || filterGroup != L"")
 	{
-		auto text = untagged ? WString(L"没有标签的") : L"「" + filterGroup + L"」里的任一标签";
+		auto text = untagged ? WString(T(Id::Untagged)) : T(Id::AnyIn, filterGroup);
 		Chip("filter.other", flow, text, p.hover, p.ink, [this] { tags->ShowAll(); });
 		bottom = flow.GetBottom();
 	}
 	for (size_t i = 0; i < filterTags.size(); i++)
 	{
-		if (i > 0) Label(flow, L"且");
+		if (i > 0) Label(flow, T(Id::And));
 		auto& tag = filterTags[i];
 		auto& colors = p.tiles[tag.color];
 		Chip("filter." + ToUtf8(tag.id), flow, tag.label, colors.bg, colors.fg, [this, id = tag.id] { tags->ShowTag(id, true); });
@@ -196,7 +198,7 @@ double EntryTags::BuildBar(double x, double y, double width)
 	if (!selected.empty())
 	{
 		if (bottom > y) flow = { x, x + width, x, bottom + ChipGap };
-		Label(flow, L"已选 " + itow(static_cast<vint>(selected.size())) + L" 条，拖到标签上，或");
+		Label(flow, T(Id::Selected, itow(static_cast<vint>(selected.size()))));
 		if (input.IsOpen(BatchInput))
 		{
 			auto place = flow.Place(TagInput::Width);
@@ -204,7 +206,7 @@ double EntryTags::BuildBar(double x, double y, double width)
 		}
 		else
 		{
-			AddButton("batch.add", flow, L"加标签", [this]
+			AddButton("batch.add", flow, T(Id::AddTag), [this]
 			{
 				input.erase = {};
 				input.Open(BatchInput, nullptr, [this](const WString& id)
@@ -216,11 +218,11 @@ double EntryTags::BuildBar(double x, double y, double width)
 			});
 		}
 		TextStyle style{ Font::Regular, 13, Mix(p.sub, p.ink, ui.Animate("batch.cancel", ui.IsHovered("batch.cancel"), motion::Hover)) };
-		double length = ui.canvas.Measure(L"取消", style);
+		double length = ui.canvas.Measure(T(Id::Cancel), style);
 		auto place = flow.Place(length);
 		Rect rect{ place.x, place.y, length, ChipHeight };
 		ui.Hit("batch.cancel", rect.Inset(-2), [this] { ClearSelection(); });
-		ui.Text(L"取消", rect.x, rect.y, rect.h, style);
+		ui.Text(T(Id::Cancel), rect.x, rect.y, rect.h, style);
 		ui.Box({ rect.x, rect.Bottom() - 6, rect.w, 1 }, 0, style.color);
 		ui.FocusRing("batch.cancel", rect, 5);
 		ui.OnEscape([this] { ClearSelection(); });
@@ -245,7 +247,7 @@ double EntryTags::BuildChips(Ptr<gacpass::ICode> code, const std::vector<gacpass
 	}
 	else
 	{
-		AddButton("chip.add", flow, L"+ 标签", [this, code, owner]
+		AddButton("chip.add", flow, T(Id::PlusTag), [this, code, owner]
 		{
 			input.erase = [this, code]
 			{

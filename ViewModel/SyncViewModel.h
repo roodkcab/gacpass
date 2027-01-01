@@ -14,6 +14,8 @@ public:
 	vl::WString GetName()override;
 	vl::WString GetAddress()override;
 	vl::WString GetStatus()override;
+	bool IsConnected()override { return device.connected; }
+	vl::WString StatusText()override;
 };
 
 // 只转述 SyncEngine 的状态和操作，不含同步逻辑
@@ -59,6 +61,10 @@ public:
 	bool GetPairing()override;
 	bool GetCanConfirm()override;
 	vl::WString GetPairingCode()override;
+	bool HasPaired()override;
+	vl::WString ActionError()override { return error; }
+	vl::WString IssueText()override;
+	vl::WString PairingText()override;
 	vl::WString GetMessage()override;
 
 #ifndef _WIN32

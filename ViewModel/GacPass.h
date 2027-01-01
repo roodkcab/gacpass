@@ -95,6 +95,8 @@ namespace gacpass
 		virtual vl::vint GetStrength(vl::vint length, vl::vint special) = 0;
 	};
 
+	enum class SettingsResult { Failed, PasswordChanged, AutoLockSaved };
+
 	class ISettingsViewModel : public Interface<ISettingsViewModel>
 	{
 	public:
@@ -110,6 +112,7 @@ namespace gacpass
 		virtual vl::WString GetAutoLockMinutes() = 0;
 		virtual void SetAutoLockMinutes(const vl::WString& value) = 0;
 		virtual vl::WString GetMessage() = 0;
+		virtual SettingsResult GetResult() = 0;
 		// 在后台派生密钥，结束时触发 MessageChanged
 		virtual void ChangePassword() = 0;
 		virtual void SaveAutoLock() = 0;
@@ -121,6 +124,8 @@ namespace gacpass
 		virtual vl::WString GetName() = 0;
 		virtual vl::WString GetAddress() = 0;
 		virtual vl::WString GetStatus() = 0;
+		virtual bool IsConnected() = 0;
+		virtual vl::WString StatusText() = 0;
 	};
 
 	class ISyncViewModel : public Interface<ISyncViewModel>
@@ -149,6 +154,10 @@ namespace gacpass
 		virtual bool GetPairing() = 0;
 		virtual bool GetCanConfirm() = 0;
 		virtual vl::WString GetPairingCode() = 0;
+		virtual bool HasPaired() = 0;
+		virtual vl::WString ActionError() = 0;
+		virtual vl::WString IssueText() = 0;
+		virtual vl::WString PairingText() = 0;
 		virtual vl::WString GetMessage() = 0;
 
 #ifndef _WIN32

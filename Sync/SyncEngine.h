@@ -15,7 +15,18 @@ public:
 		std::string id;
 		std::string name;
 		std::string address;		// 空表示等对方连过来
-		std::string status;
+		bool connected;
+		std::string reason;
+		bool clockWarning;
+		std::string Status() const;
+	};
+
+	enum class PairNotice { None, Waiting, Connecting, Compare, Confirmed, Paired, Timeout, Cancelled, Failed, Retry };
+	struct Issue
+	{
+		std::string reason;
+		int64_t listenPort = 0;
+		std::optional<std::string> clockPeer;
 	};
 
 	enum class PairingStage
@@ -50,6 +61,7 @@ public:
 	void RemoveDevice(const std::string& id);
 	// 一句话的总体状态，出问题时是问题本身
 	std::string GetSummary() const;
+	Issue GetIssue() const;
 
 	void WaitForPairing();
 	// address 形如 192.0.2.1:21847 或 [2001:db8::1]:21847
@@ -60,7 +72,9 @@ public:
 	PairingStage GetPairingStage() const { return pairing.stage; }
 	// 6 位短码，没有时为空
 	const std::string& GetPairingCode() const { return pairing.code; }
-	const std::string& GetPairingMessage() const { return pairing.message; }
+	std::string GetPairingMessage() const;
+	PairNotice GetPairNotice() const { return pairing.notice; }
+	const std::string& GetPairDetail() const { return pairing.detail; }
 
 	Changes Poll();
 
@@ -71,8 +85,8 @@ private:
 		std::string name;
 		std::string address;
 		bool connected = false;
-		std::string status = "Offline";
-		std::string warning;
+		std::string reason;
+		bool clockWarning = false;
 		int64_t nextDial = 0;
 	};
 
@@ -100,7 +114,8 @@ private:
 		PairExchange exchange;
 		std::optional<PairConfirm> remote;
 		std::string code;
-		std::string message;
+		PairNotice notice = PairNotice::None;
+		std::string detail;
 	};
 
 	void Start();
@@ -111,7 +126,7 @@ private:
 	void Step(Connection& connection, int64_t now);
 	void Drop(Connection& connection, const std::string& reason);
 	void SetOffline(const Channel& channel, const std::string& reason);
-	void SetStatus(const std::string& id, bool connected, const std::string& status);
+	void SetStatus(const std::string& id, bool connected, const std::string& reason = {});
 	void SavePeer(const std::string& id, const Peer* peer);
 
 	void HandleSync(Connection& connection, const Message& message);
@@ -119,7 +134,7 @@ private:
 	void SendChanges(Connection& connection);
 
 	void StartPairing(PairingStage stage, const std::string& address);
-	void EndPairing(const std::string& message);
+	void EndPairing(PairNotice notice = PairNotice::None, const std::string& detail = {});
 	void OpenPairing(Connection& connection);
 	void HandlePair(Connection& connection, const Message& message);
 	void CompletePairing();
@@ -132,6 +147,7 @@ private:
 	std::unique_ptr<TlsContext> context;	// 非空表示正在运行
 	SocketHandle listener = InvalidSocket;
 	int64_t nextListen = 0;
+	int64_t failedPort = 0;
 	std::string error;						// 无法启动或无法监听的原因
 	std::map<std::string, Peer> peers;		// 以证书指纹为键
 	std::list<Connection> connections;

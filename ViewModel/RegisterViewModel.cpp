@@ -1,5 +1,6 @@
 #include "RegisterViewModel.h"
 #include "Utf8.h"
+#include "Strings.h"
 
 using namespace vl;
 
@@ -18,11 +19,11 @@ WString PasswordRule::Check(const WString& password)
 {
 	if (password == L"")
 	{
-		return L"Password should not be empty.";
+		return i18n::Diagnostic(i18n::Id::MissingNew);
 	}
 	if (!lowerCase.Match(password) || !upperCase.Match(password) || !number.Match(password))
 	{
-		return L"Password should contains at least\none lower case letter, one upper\ncase letter and one digit.";
+		return i18n::Diagnostic(i18n::Id::Weak);
 	}
 	return L"";
 }
@@ -31,11 +32,11 @@ WString PasswordRule::CheckConfirm(const WString& password, const WString& confi
 {
 	if (confirmPassword == L"")
 	{
-		return L"Confirm Password should not be empty.";
+		return i18n::Diagnostic(i18n::Id::RepeatNew);
 	}
 	if (password != confirmPassword)
 	{
-		return L"Confirm Password should be equal\nto Password.";
+		return i18n::Diagnostic(i18n::Id::Different);
 	}
 	return L"";
 }

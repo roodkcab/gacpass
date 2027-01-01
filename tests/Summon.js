@@ -1,3 +1,4 @@
+const localized = (zh, en) => i18n.getUILanguage() === "en" ? en : zh;
 // Minimal WebExtension and DOM boundaries shared by the popup tests.
 function browser(scenario) {
   const listeners = {};
@@ -35,7 +36,7 @@ async function testPopup(adapter, platform, status) {
   const clearTimeout = () => {};
   const calls = [];
   const elements = {entries: {replaceChildren() {}}};
-  const document = {getElementById: id => elements[id] ||= {hidden: true}};
+  const document = {documentElement: {}, getElementById: id => elements[id] ||= {hidden: true}};
   const navigator = {platform};
   const localStorage = {profile: 'test'};
   const popup = {url: 'extension://own/main.html', id: 'own'};
@@ -43,7 +44,7 @@ async function testPopup(adapter, platform, status) {
     if (!condition) throw Error([adapter, platform, status, JSON.stringify(calls)].join(' '));
   };
   let receive;
-  const chrome = {tabs, scripting, runtime: {
+  const chrome = {i18n, tabs, scripting, runtime: {
     id: 'own',
     getURL: file => 'extension://own/' + file,
     onConnect: {addListener() {}},
@@ -65,11 +66,17 @@ async function testPopup(adapter, platform, status) {
   }
   check(calls.length === 0);
   await eval(scripts.main);
+  check(document.documentElement.lang === i18n.getUILanguage());
+  check(elements.confirm.textContent === localized('两边一致', 'Codes match'));
+  if (status === 'compare') {
+    check(elements['state-title'].textContent === localized('两个短码一样吗？', 'Do the codes match?'));
+    check(elements['state-text'].textContent === localized('请核对 GacPass“设备”页上的短码。', 'Compare this code with the one on the Devices page in GacPass.'));
+  }
   const expected = adapter === 'safari'
     ? ['com.github.roodkcab.gacpass', {cmd: 'summon'}] : ['com.unifs.gacpass', 'summon'];
   if (platform === 'MacIntel' && ['not_running', 'locked'].includes(status)) {
     check(JSON.stringify(calls) === JSON.stringify([expected]));
-    check(elements['state-title'].textContent === '请在 GacPass 里输入主密码');
+    check(elements['state-title'].textContent === localized('请在 GacPass 里输入主密码', 'Enter your master password in GacPass'));
     check(!elements.summon.hidden && elements.pair.hidden);
     elements.continue.onclick();
     await Promise.resolve();
@@ -78,8 +85,8 @@ async function testPopup(adapter, platform, status) {
     check(JSON.stringify(calls) === JSON.stringify([expected, expected]));
   } else {
     check(calls.length === 0 && elements.summon.hidden);
-    if (status === 'locked') check(elements['state-title'].textContent === 'GacPass 已锁定');
-    if (status === 'not_running') check(elements['state-title'].textContent === '请打开并解锁 GacPass');
+    if (status === 'locked') check(elements['state-title'].textContent === localized('GacPass 已锁定', 'GacPass is locked'));
+    if (status === 'not_running') check(elements['state-title'].textContent === localized('请打开并解锁 GacPass', 'Open and unlock GacPass'));
   }
 }
 async function testResume(scenario) {
@@ -95,7 +102,7 @@ async function testResume(scenario) {
   const node = () => ({hidden: true, classList: {add() {}}, querySelector: node,
     addEventListener(name, fn) { this[name] = fn; }});
   let rows = [];
-  const document = {getElementById: id => elements[id] ||= node(), querySelector: () => null,
+  const document = {documentElement: {}, getElementById: id => elements[id] ||= node(), querySelector: () => null,
     querySelectorAll: () => [field]};
   elements.entry = {content: {firstElementChild: {cloneNode: node}}};
   elements.entries = {replaceChildren(...items) { rows = items; }};
@@ -160,12 +167,12 @@ async function testResume(scenario) {
         scenario === 'many' ? [entry, {...entry, id: 'two'}] : [entry]};
     },
   };
-  const chrome = {runtime, tabs, scripting};
+  const chrome = {i18n, runtime, tabs, scripting};
   function loadBackground() { eval(scripts.safari + '\n' + scripts.background); }
   loadBackground();
   await eval(scripts.main);
   check(lists === 1 && opens === 1 && timers.size === 2, 'initial wait');
-  check(elements['state-text'].textContent === '保持弹窗打开，解锁后会自动接着填写。', 'wait text');
+  check(elements['state-text'].textContent === localized('保持弹窗打开，解锁后会自动接着填写。', 'Keep this popup open. Filling will resume when you unlock GacPass.'), 'wait text');
   const changes = {
     refresh() { self.documentId = 'next'; },
     navigate() { tab.url = 'https://example.com/next'; },
@@ -217,29 +224,38 @@ async function testResume(scenario) {
     const got = ['during get', 'closed during get', 'relocked'].includes(scenario);
     check(gets === (got ? 1 : 0), 'get count');
     if (scenario === 'many') check(rows.length === 2 && !elements.list.hidden && elements.state.hidden, 'choices');
-    else if (scenario === 'none') check(title === '没有匹配的条目', 'empty');
-    else if (scenario === 'unpaired') check(title === '浏览器尚未配对' && !elements.pair.hidden, 'pair');
-    else if (scenario === 'relocked') check(title === 'GacPass 已锁定', 'no second wait');
+    else if (scenario === 'none') check(title === localized('没有匹配的条目', 'No matching entries'), 'empty');
+    else if (scenario === 'unpaired') check(title === localized('浏览器尚未配对', 'Browser not paired') && !elements.pair.hidden, 'pair');
+    else if (scenario === 'relocked') check(title === localized('GacPass 已锁定', 'GacPass is locked'), 'no second wait');
     else {
       const expired = ['timeout', 'late'].includes(scenario);
-      check(title === (expired ? '等待解锁超时' : '页面已变化'), 'stopped');
-      check(elements['state-text'].textContent === '请重新打开插件。', 'reopen');
+      check(title === (expired ? localized('等待解锁超时', 'Unlock timed out') : localized('页面已变化', 'Page changed')), 'stopped');
+      check(elements['state-text'].textContent === localized('请重新打开插件。', 'Reopen the extension.'), 'reopen');
       if (changes[scenario] || scenario === 'timeout') check(lists === 1, 'no more lists');
     }
   }
 }
 
-async function test() {
+let i18n;
+async function test(locale) {
+  const entries = JSON.parse(scripts[locale]);
+  i18n = {
+    getUILanguage: () => locale,
+    getMessage(key) {
+      if (!entries[key]?.message) throw Error("Missing " + locale + "/" + key);
+      return entries[key].message;
+    },
+  };
   for (const scenario of ['one', 'many', 'none', 'unpaired', 'locked', 'refresh', 'navigate', 'switch',
     'origin', 'back', 'restore', 'loading', 'reselect', 'remove', 'close', 'during list', 'during get',
     'closed during get', 'relocked', 'timeout', 'late', 'retry']) await testResume(scenario);
   for (const adapter of ['safari', 'chrome']) {
     for (const status of ['locked', 'not_running', 'unpaired', 'ok', 'no_match', 'unsupported_page',
-      'no_bridge', 'error', 'paired', 'waiting', 'pair_failed']) {
+      'no_bridge', 'error', 'paired', 'waiting', 'pair_failed', 'connecting', 'compare', 'no_field', 'not_found']) {
       await testPopup(adapter, 'MacIntel', status);
     }
   }
   await testPopup('chrome', 'Linux x86_64', 'locked');
   await testPopup('chrome', 'Linux x86_64', 'not_running');
 }
-test().then(() => complete(''), error => complete(String(error)));
+test('zh_CN').then(() => test('en')).then(() => complete(''), error => complete(String(error)));

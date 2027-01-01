@@ -1,0 +1,155 @@
+#include "Test.h"
+#include "Strings.h"
+#include "Utf8.h"
+#include "View/Messages.h"
+#include <ctime>
+#include <fstream>
+
+using namespace i18n;
+
+TEST(Desktop_strings)
+{
+	for (auto folder : { "View", "ViewModel" })
+	{
+		for (auto& file : std::filesystem::recursive_directory_iterator(std::filesystem::path(SOURCE_DIR) / folder))
+		{
+			if (!file.is_regular_file()) continue;
+			std::ifstream stream(file.path());
+			CHECK_EQ(stream.good(), true);
+			std::string line;
+			bool block = false;
+			while (std::getline(stream, line))
+			{
+				auto text = FromUtf8(line);
+				wchar_t quote = 0;
+				for (vl::vint i = 0; i < text.Length(); ++i)
+				{
+					auto c = text[i], next = text.Buffer()[i + 1];
+					if (block)
+					{
+						if (c == '*' && next == '/') { block = false; ++i; }
+					}
+					else if (quote)
+					{
+						if (c == '\\') ++i;
+						else if (c == quote) quote = 0;
+						else if (c >= 0x3400 && c <= 0x9fff)
+							throw std::runtime_error(file.path().string() + ": " + line);
+					}
+					else if (c == '/' && next == '/') break;
+					else if (c == '/' && next == '*') { block = true; ++i; }
+					else if (c == '"' || c == '\'') quote = c;
+				}
+			}
+		}
+	}
+}
+
+TEST(Language_preference_and_lock_screen)
+{
+	for (auto name : { "zh", "zh-Hans", "zh-Hant", "zh_TW.UTF-8", "ZH-cn", "zh_CN:en" })
+		CHECK_EQ(FromLocale(name) == Language::Chinese, true);
+	for (auto name : { "en", "en_US", "ja", "ja-JP", "zhx", "C", "" })
+		CHECK_EQ(FromLocale(name) == Language::English, true);
+
+	TempDir dir;
+	LoadLanguage(dir);
+	CHECK_EQ(Preference() == Language::System, true);
+	CHECK_EQ(Current() == SystemLanguage(), true);
+	for (auto language : { Language::English, Language::Chinese, Language::System })
+	{
+		CHECK_EQ(SaveLanguage(dir, language), true);
+		auto actual = language == Language::System ? SystemLanguage() : language;
+		CHECK_EQ(Current() == actual, true);
+		auto other = actual == Language::Chinese ? Language::English : Language::Chinese;
+		TempDir another;
+		CHECK_EQ(SaveLanguage(another, other), true);
+		LoadLanguage(dir);
+		CHECK_EQ(Preference() == language, true);
+		CHECK_EQ(ToUtf8(T(Id::Master)), actual == Language::Chinese ? "主密码" : "Master password");
+	}
+	for (auto invalid : { "", "de", "en extra", "zh-CN\njunk", "\xFF", "zh-CN 01234567890123456789" })
+	{
+		std::ofstream(dir / "language") << invalid;
+		LoadLanguage(dir);
+		CHECK_EQ(Preference() == Language::System, true);
+		CHECK_EQ(Current() == SystemLanguage(), true);
+	}
+	CHECK_EQ(SaveLanguage(dir / "absent", Language::English), false);
+	CHECK_EQ(Preference() == Language::System, true);
+}
+
+TEST(Localized_messages)
+{
+	TempDir dir;
+	for (auto language : { Language::Chinese, Language::English })
+	{
+		CHECK_EQ(SaveLanguage(dir, language), true);
+		bool zh = language == Language::Chinese;
+		for (int i = 0; i < static_cast<int>(Id::Count); ++i)
+		{
+			auto id = static_cast<Id>(i);
+			auto value = ToUtf8(T(id, L"1", L"2"));
+			CHECK_EQ(value.empty(), false);
+			CHECK_EQ(value.find_first_of("{}") == std::string::npos, true);
+			if (!zh && id != Id::Chinese)
+				for (auto c : std::wstring(T(id).Buffer())) CHECK_EQ(c >= 0x3400 && c <= 0x9fff, false);
+		}
+		CHECK_EQ(ToUtf8(ErrorText(L"Wrong password.")), zh ? "主密码不对，再试一次。" : "Wrong master password. Try again.");
+		CHECK_EQ(ToUtf8(ErrorText(L"Password changed.")), zh ? "主密码已修改。" : "Master password changed.");
+		CHECK_EQ(ToUtf8(ErrorText(L"Auto lock saved.")), zh ? "已保存。" : "Saved.");
+		CHECK_EQ(ToUtf8(ErrorText(L"prefix Wrong password.")), "prefix Wrong password.");
+		CHECK_EQ(ToUtf8(T(Id::PairFailed, ErrorText(L"Disconnected."))), zh ? "配对失败：连接断开。" : "Pairing failed: Disconnected.");
+		CHECK_EQ(ToUtf8(T(Id::SyncWarning, L"Offline {1}", L"X")), zh ? "与「Offline {1}」同步：X" : "Sync with Offline {1}: X");
+		CHECK_EQ(ToUtf8(T(Id::Compare)), zh ? "两台电脑上的数字一样吗？" : "Do the codes on both computers match?");
+		CHECK_EQ(ToUtf8(T(Id::BrowserConfirmed)), zh ? "浏览器已确认。两个短码一样吗？" : "Browser confirmed. Do the codes match?");
+		CHECK_EQ(ToUtf8(T(Id::SyncHint)), zh ? "两台设备都解锁时才会同步。移除设备不会收回它已有的密码。"
+			: "Both devices must be unlocked to sync. Removing a device won’t revoke passwords it already has.");
+		CHECK_EQ(ToUtf8(T(Id::Requirement)), zh ? "至少要有一个小写字母、一个大写字母和一个数字。主密码忘了就找不回数据。"
+			: "Use a lowercase letter, an uppercase letter and a digit. If you forget your master password, you can’t recover your data.");
+	}
+}
+
+TEST(Time_and_counts)
+{
+	TempDir dir;
+	CHECK_EQ(SaveLanguage(dir, Language::English), true);
+	auto ago = [](int64_t ms) { return ToUtf8(view::DescribeTime(0, ms)); };
+	CHECK_EQ(ago(-60000), "just now");
+	CHECK_EQ(ago(59999), "just now");
+	CHECK_EQ(ago(60000), "1 minute ago");
+	CHECK_EQ(ago(3599999), "59 minutes ago");
+	CHECK_EQ(ago(3600000), "1 hour ago");
+	CHECK_EQ(ago(86399999), "23 hours ago");
+	CHECK_EQ(ago(86400000), "1 day ago");
+	CHECK_EQ(ago(604799999), "6 days ago");
+	CHECK_EQ(ago(604800000), "last week");
+	CHECK_EQ(ago(1209599999), "last week");
+	auto noon = [](int year, int month, int day)
+	{
+		tm t{};
+		t.tm_year = year - 1900;
+		t.tm_mon = month - 1;
+		t.tm_mday = day;
+		t.tm_hour = 12;
+		t.tm_isdst = -1;
+		return static_cast<int64_t>(std::mktime(&t)) * 1000;
+	};
+	auto date = [&](int y, int m, int d) { return ToUtf8(view::DescribeTime(noon(y, m, d), noon(2026, 1, 15))); };
+	CHECK_EQ(date(2026, 1, 1), "Jan 1");
+	CHECK_EQ(date(2025, 12, 31), "Dec 2025");
+	auto tagged = [](int count) { return ToUtf8(Quantity(Id::TaggedOne, Id::TaggedMany, count, L"Work")); };
+	CHECK_EQ(tagged(0), "Added “Work” to 0 entries");
+	CHECK_EQ(tagged(1), "Added “Work” to 1 entry");
+	CHECK_EQ(tagged(2), "Added “Work” to 2 entries");
+	CHECK_EQ(SaveLanguage(dir, Language::Chinese), true);
+	CHECK_EQ(ago(60000), "1 分钟前");
+	CHECK_EQ(date(2026, 1, 1), "1 月 1 日");
+	CHECK_EQ(date(2025, 12, 31), "2025 年 12 月");
+	CHECK_EQ(tagged(1), "已给 1 条加上「Work」");
+}
+
+int main(int argc, char** argv)
+{
+	return RunTest(argc, argv);
+}

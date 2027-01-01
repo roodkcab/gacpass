@@ -37,7 +37,7 @@ private:
 	void Listen();
 	void Accept(int64_t now);
 	bool Advance(Connection& connection, int64_t now);
-	void End(const std::string& message);
+	void End(i18n::Id message);
 
 	Vault& vault;
 	Clock clock;

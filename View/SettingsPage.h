@@ -1,5 +1,6 @@
 #pragma once
 #include "Ui.h"
+#include "Strings.h"
 #include "ViewModel/GacPass.h"
 
 namespace view
@@ -10,6 +11,7 @@ namespace view
 	public:
 		SettingsPage(Ui& _ui, vl::Ptr<gacpass::ICodeBookViewModel> _viewModel);
 
+		std::function<void(i18n::Language)> selectLanguage;
 		void Show(bool value);
 		void Clear();
 		bool IsShown() const { return shown; }

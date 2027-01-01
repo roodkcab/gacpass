@@ -54,7 +54,7 @@ BridgeServer::BridgeServer(Vault& _vault, Clock _clock, Handler _handler)
 	catch (const std::exception& error)
 	{
 		std::cerr << "The browser extension is unavailable: " << error.what() << "\n";
-		status.message = "无法启动浏览器连接，请检查本机端口和保险库。";
+		status.message = i18n::Id::BrowserStart;
 	}
 }
 
@@ -77,7 +77,7 @@ void BridgeServer::Listen()
 		if (fd >= 0) close(fd);
 		if (error != EADDRINUSE) throw std::system_error(error, std::generic_category(), "Browser listener");
 	}
-	status.message = "本机端口 21848–21851 均被占用。请释放一个端口后重新解锁。";
+	status.message = i18n::Id::PortsBusy;
 	std::cerr << "The browser extension is unavailable: all browser ports are in use.\n";
 }
 
@@ -91,11 +91,11 @@ void BridgeServer::Begin()
 	if (!status.listening || status.pairing) return;
 	deadline = clock() + BrowserPairTimeout;
 	status.pairing = true;
-	status.message = "请在浏览器插件里点“配对”。";
+	status.message = i18n::Id::BrowserBegin;
 	changed = true;
 }
 
-void BridgeServer::End(const std::string& message)
+void BridgeServer::End(i18n::Id message)
 {
 	status.pairing = status.confirmedByBrowser = false;
 	status.code.clear();
@@ -109,7 +109,7 @@ void BridgeServer::Cancel()
 {
 	if (!status.pairing) return;
 	std::erase_if(connections, [](auto& c) { return c.channel->GetPurpose() == Purpose::BrowserPair; });
-	End("配对已取消。");
+	End(i18n::Id::BrowserCancel);
 }
 
 void BridgeServer::Confirm()
@@ -118,7 +118,7 @@ void BridgeServer::Confirm()
 	if (clock() >= deadline)
 	{
 		Cancel();
-		status.message = "配对已超时。";
+		status.message = i18n::Id::BrowserTimeout;
 		return;
 	}
 	// 下一次 Poll 先检查对端是否已经断开，再保存。
@@ -136,12 +136,12 @@ void BridgeServer::Remove(const std::string& id)
 		peers.erase(peer);
 		std::erase(status.browsers, id);
 		if (status.pairing) Cancel();
-		status.message = "浏览器已移除。";
+		status.message = i18n::Id::BrowserRemoved;
 	}
 	catch (const std::exception& e)
 	{
 		std::cerr << "Cannot remove browser: " << e.what() << "\n";
-		status.message = "无法移除浏览器，请重试。";
+		status.message = i18n::Id::BrowserRemoveFailed;
 	}
 	changed = true;
 }
@@ -179,7 +179,7 @@ bool BridgeServer::Poll()
 	if (status.pairing && now >= deadline)
 	{
 		Cancel();
-		status.message = "配对已超时。";
+		status.message = i18n::Id::BrowserTimeout;
 	}
 	try
 	{
@@ -199,7 +199,7 @@ bool BridgeServer::Poll()
 		{
 			if (&connection == pairing) std::cerr << "Browser pairing failed: " << e.what() << "\n";
 		}
-		if (&connection == pairing) End("配对中断，请重试。");
+		if (&connection == pairing) End(i18n::Id::BrowserInterrupted);
 		return true;
 	});
 	return std::exchange(changed, false);
@@ -235,7 +235,7 @@ bool BridgeServer::Advance(Connection& c, int64_t now)
 		vault.SetLocalSettings(Scope, { { "peer:" + id, cert } });
 		if (peers.emplace(id, cert).second) status.browsers.push_back(id);
 		channel.Send(MessageType::PairConfirm, status.code);
-		End("浏览器配对完成。");
+		End(i18n::Id::BrowserPaired);
 		c.stage = Stage::Sending;
 		c.deadline = now + ConnectionTimeout;
 	}
@@ -255,7 +255,7 @@ bool BridgeServer::Advance(Connection& c, int64_t now)
 		{
 			c.stage = Stage::Confirm;
 			c.deadline = deadline;
-			status.message = "核对短码，先在插件里点“两边一致”。";
+			status.message = i18n::Id::BrowserCompare;
 			changed = true;
 		}
 	}
@@ -263,7 +263,7 @@ bool BridgeServer::Advance(Connection& c, int64_t now)
 	{
 		if (status.confirmedByBrowser || message->type != MessageType::PairConfirm || message->body != status.code) return false;
 		status.confirmedByBrowser = true;
-		status.message = "浏览器已确认。两个短码一样吗？";
+		status.message = i18n::Id::BrowserConfirmed;
 		changed = true;
 	}
 	return !channel.Flush() || c.stage != Stage::Sending;

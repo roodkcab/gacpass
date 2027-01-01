@@ -1,3 +1,4 @@
+#include "Strings.h"
 #include "TagInput.h"
 #include "Menu.h"
 #include "Utf8.h"
@@ -5,6 +6,7 @@
 #include <cmath>
 
 using namespace vl;
+using namespace i18n;
 using namespace view;
 
 namespace
@@ -100,7 +102,7 @@ void TagInput::Build(double x, double y)
 	Rect rect{ x, y, Width, Height };
 	if (!ui.drawing) box = rect;
 	InputStyle style;
-	style.placeholder = L"标签名";
+	style.placeholder = T(Id::TagName);
 	style.left = style.right = 10;
 	style.radius = 9;
 	style.focusRing = false;
@@ -117,7 +119,7 @@ void TagInput::BuildTop()
 
 	auto& p = *ui.palette;
 	TextStyle style{ Font::Regular, 14, p.ink }, note{ Font::Regular, 13, p.sub };
-	auto getText = [&](const Option& option) { return option.tag.id == L"" ? L"新建「" + field.GetText() + L"」" : option.tag.name; };
+	auto getText = [&](const Option& option) { return option.tag.id == L"" ? T(Id::CreateTag, field.GetText()) : option.tag.name; };
 	double width = MinWidth;
 	for (auto& option : options)
 	{

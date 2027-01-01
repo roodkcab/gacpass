@@ -1,6 +1,8 @@
+#include "Strings.h"
 #include "LockPage.h"
 
 using namespace vl;
+using namespace i18n;
 using namespace view;
 
 LockPage::LockPage(Ui& _ui)
@@ -89,12 +91,12 @@ void LockPage::Build(bool busy)
 	}
 
 	Rect rect{ (ui.window.w - width) / 2 + shake, ui.window.h / 2 + 4, width, 54 };
-	Pill("password", password, rect, registering ? L"设置主密码" : L"主密码", !registering, busy);
+	Pill("password", password, rect, registering ? T(Id::SetMaster) : T(Id::Master), !registering, busy);
 	if (!ui.drawing) pill = rect;
 	if (registering)
 	{
 		rect.y += 54 + 12;
-		Pill("confirm", confirm, rect, L"再输一次", true, busy);
+		Pill("confirm", confirm, rect, T(Id::Repeat), true, busy);
 		if (!ui.drawing && ui.IsFocused("confirm")) pill = rect;
 	}
 	double top = rect.Bottom() + 12;
@@ -104,6 +106,6 @@ void LockPage::Build(bool busy)
 	}
 	else if (registering)
 	{
-		ui.TextBlock(L"至少要有一个小写字母、一个大写字母和一个数字。主密码忘了就找不回数据。", rect.x, top, width, 21, { Font::Regular, 14, p.sub }, true);
+		ui.TextBlock(T(Id::Requirement), rect.x, top, width, 21, { Font::Regular, 14, p.sub }, true);
 	}
 }

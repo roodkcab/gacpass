@@ -1,23 +1,14 @@
-const messages = {
-  locked: ['GacPass 已锁定', '到 GacPass 里输入主密码，回来就能填。'],
-  not_running: ['请打开并解锁 GacPass', '解锁后请重新打开插件。'],
-  unpaired: ['浏览器尚未配对', '请打开并解锁 GacPass，在“设备”页点“配对浏览器”，再回到这里。'],
-  connecting: ['正在连接', '请保持弹窗打开。'],
-  compare: ['两个短码一样吗？', '请核对 GacPass“设备”页上的短码。'],
-  waiting: ['等待 GacPass 确认', '可以关闭弹窗。请在 GacPass 里核对短码并点“两边一致”。'],
-  pair_failed: ['配对未完成', '请打开并解锁 GacPass，在“设备”页重新点“配对浏览器”。'],
-  paired: ['配对完成', '现在可以填写登录信息。'],
-  no_bridge: ['无法启动桥接程序', '请运行 GacPass 自带的 install-native-host.sh。'],
-  not_found: ['页面已变化', '请重新打开本窗口。'],
-  relocked: ['GacPass 已锁定', '请重新打开插件。'],
-  changed: ['页面已变化', '请重新打开插件。'],
-  timeout: ['等待解锁超时', '请重新打开插件。'],
-  no_field: ['没有可填写的密码框', '当前页面没有显示密码框。'],
-  unsupported_page: ['当前页面不支持填写', '请在网站的登录页使用。'],
-  no_match: ['没有匹配的条目', '没有匹配当前网站的条目。'],
-  error: ['出错了', '请重试。'],
-};
 const $ = id => document.getElementById(id);
+
+const message = key => chrome.i18n.getMessage(key);
+document.documentElement.lang = chrome.i18n.getUILanguage();
+for (const id of ['note', 'summon', 'pair', 'cancel', 'confirm', 'continue']) {
+  $(id).textContent = message(id);
+}
+
+function stateText(status) {
+  return [message(status + '_title'), message(status + '_body')];
+}
 
 // 配置文件只保存公开的随机标识，私钥和服务端指纹由桥接程序管理。
 const profile = localStorage.profile ||= crypto.randomUUID().replaceAll('-', '');
@@ -130,7 +121,7 @@ let summoned = false;
 async function summon() {
   try {
     const reply = await chrome.runtime.sendMessage({cmd: 'summon'});
-    if (reply.status !== 'opened') console.error('未能打开 GacPass');
+    if (reply.status !== 'opened') console.error(message('open_failed'));
   } catch (error) {
     console.error(error);
   }
@@ -155,8 +146,7 @@ function showState(status) {
   $('continue').hidden = status !== 'paired';
   $('list').hidden = true;
   $('state').hidden = false;
-  [$('state-title').textContent, $('state-text').textContent] = canOpen
-    ? ['请在 GacPass 里输入主密码', '保持弹窗打开，解锁后会自动接着填写。'] : messages[status];
+  [$('state-title').textContent, $('state-text').textContent] = stateText(canOpen ? 'unlock' : status);
   if (canOpen && !deadline) {
     $('entries').replaceChildren();
     $('code').hidden = true;
@@ -205,6 +195,7 @@ function getTile(id) {
 
 function createRow(entry) {
   const row = $('entry').content.firstElementChild.cloneNode(true);
+  row.querySelector('.filled-label').textContent = message('filled');
   const tile = row.querySelector('.tile');
   tile.classList.add(`tile-${getTile(entry.id)}`);
   tile.textContent = [...entry.title.toUpperCase()][0] ?? '?';
@@ -222,7 +213,7 @@ async function showCode(code) {
     console.error(error);
     copied = false;
   }
-  $('code-label').textContent = copied ? '验证码已复制' : '验证码';
+  $('code-label').textContent = message(copied ? 'code_copied' : 'code');
   $('digits').textContent = `${code.slice(0, 3)} ${code.slice(3)}`;
   $('code').hidden = false;
 }
@@ -253,7 +244,7 @@ async function fill(id, row) {
   if (request.page && !original) return showState('changed');
   if (reply.status !== 'filled') {
     if (canSummon(reply.status) || reply.status === 'changed') return showState(reply.status);
-    $('note').textContent = messages[reply.status].join('，');
+    $('note').textContent = stateText(reply.status).join(message('join'));
     $('note').classList.add('failed');
     return;
   }

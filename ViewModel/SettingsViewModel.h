@@ -15,7 +15,8 @@ private:
 	bool busy = false;
 	std::shared_ptr<bool> alive = std::make_shared<bool>(true);
 
-	void SetMessage(const vl::WString& value);
+	gacpass::SettingsResult result = gacpass::SettingsResult::Failed;
+	void SetMessage(const vl::WString& value, gacpass::SettingsResult outcome = gacpass::SettingsResult::Failed);
 
 public:
 	SettingsViewModel(vl::Ptr<Session> _session);
@@ -29,6 +30,7 @@ public:
 	vl::WString GetAutoLockMinutes()override;
 	void SetAutoLockMinutes(const vl::WString& value)override;
 	vl::WString GetMessage()override;
+	gacpass::SettingsResult GetResult()override { return result; }
 	void ChangePassword()override;
 	void SaveAutoLock()override;
 };

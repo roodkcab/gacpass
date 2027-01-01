@@ -193,6 +193,8 @@ target_link_libraries(GacPassCore PUBLIC GacUI GacPassTransport PRIVATE sqlite3m
 
 # ---------------------------------------------------------------- 界面
 add_library(GacPassUI STATIC
+    Lib/Strings.cpp
+    View/Messages.cpp
     ViewModel/ClipboardGuard.cpp
     ViewModel/Code.cpp
     ViewModel/CodeBookViewModel.cpp
@@ -230,7 +232,6 @@ set(VIEW_SOURCES
     View/LockPage.cpp
     View/MainWindow.cpp
     View/Menu.cpp
-    View/Messages.cpp
     View/SettingsPage.cpp
     View/Sidebar.cpp
     View/Theme.cpp
@@ -284,6 +285,11 @@ if(APPLE)
     set(BRIDGE_INSTALLER ${CMAKE_SOURCE_DIR}/Bridge/install-native-host.sh)
     target_sources(GacPass PRIVATE ${BRIDGE_INSTALLER})
     set_source_files_properties(${BRIDGE_INSTALLER} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    foreach(locale en zh-Hans)
+        set(strings Packaging/${locale}.lproj/InfoPlist.strings)
+        target_sources(GacPass PRIVATE ${strings})
+        set_source_files_properties(${strings} PROPERTIES MACOSX_PACKAGE_LOCATION Resources/${locale}.lproj)
+    endforeach()
     include(Safari/Package.cmake)
     install(TARGETS GacPass BUNDLE DESTINATION .)
 else()
@@ -329,6 +335,24 @@ target_link_libraries(VaultTests PRIVATE GacPassCore)
 
 gacpass_add_tests(ViewModelTests tests/ViewModelTests.cpp)
 target_link_libraries(ViewModelTests PRIVATE GacPassUI)
+
+gacpass_add_tests(LanguageTests tests/LanguageTests.cpp)
+target_link_libraries(LanguageTests PRIVATE GacPassUI)
+target_compile_definitions(LanguageTests PRIVATE SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+add_test(NAME Extension.Locales COMMAND ${CMAKE_COMMAND} -DROOT=${CMAKE_SOURCE_DIR} -P ${CMAKE_SOURCE_DIR}/tests/Locales.cmake)
+if(APPLE)
+    add_test(NAME Packaging.Locales COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_BUNDLE_DIR:GacPass>
+        -DROOT=${CMAKE_SOURCE_DIR} -P ${CMAKE_SOURCE_DIR}/tests/PackageLocales.cmake)
+else()
+    find_program(NODE_EXECUTABLE node)
+    if(NODE_EXECUTABLE)
+        add_test(NAME Extension.Popup COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/Popup.cjs)
+    endif()
+    if(NOT WIN32)
+        add_test(NAME Packaging.Locales COMMAND ${CMAKE_COMMAND} -DBUILD=${CMAKE_BINARY_DIR}
+            -P ${CMAKE_SOURCE_DIR}/tests/PackageLocales.cmake)
+    endif()
+endif()
 
 gacpass_add_tests(SyncTests tests/SyncTests.cpp)
 target_link_libraries(SyncTests PRIVATE GacPassUI)

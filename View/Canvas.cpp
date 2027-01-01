@@ -81,21 +81,24 @@ Path Path::Circle(double cx, double cy, double r)
 	return path;
 }
 
-std::vector<WString> Canvas::Wrap(const WString& text, const TextStyle& style, double width)
+std::vector<WString> Canvas::Wrap(const WString& text, const TextStyle& style, double width, bool words)
 {
 	std::vector<WString> lines;
-	vint start = 0;
+	vint start = 0, space = -1;
 	double used = 0;
 	vl::vint previous = 0;
 	for (vint i = 0; i < text.Length();)
 	{
+		if (words && text[i] == L' ') space = i;
 		auto next = TextBoundary(text, i + 1);
 		double advance = Measure(text.Sub(i, next - i), style);
 		if (i > start && used + advance > width)
 		{
 			// 标点不放在行首，连同前一个字一起换行
-			if (previous > start && wcschr(L"，。、；：？！）」", text[i])) i = previous;
+			if (space > start) i = space;
+			else if (previous > start && wcschr(L"，。、；：？！）」", text[i])) i = previous;
 			lines.push_back(text.Sub(start, i - start));
+			if (i == space) i++;
 			start = i;
 			used = 0;
 			continue;

@@ -1,5 +1,6 @@
 #include "SettingsViewModel.h"
 #include "Utf8.h"
+#include "Strings.h"
 
 using namespace vl;
 
@@ -61,8 +62,9 @@ WString SettingsViewModel::GetMessage()
 	return message;
 }
 
-void SettingsViewModel::SetMessage(const WString& value)
+void SettingsViewModel::SetMessage(const WString& value, gacpass::SettingsResult outcome)
 {
+	result = outcome;
 	message = value;
 	MessageChanged();
 }
@@ -90,7 +92,7 @@ void SettingsViewModel::ChangePassword()
 		try
 		{
 			if (failure) std::rethrow_exception(failure);
-			SetMessage(L"Password changed.");
+			SetMessage(i18n::Diagnostic(i18n::Id::MasterChanged), gacpass::SettingsResult::PasswordChanged);
 		}
 		catch (const std::exception& e)
 		{
@@ -107,7 +109,7 @@ void SettingsViewModel::SaveAutoLock()
 		bool valid = false;
 		vint minutes = wtoi_test(autoLockMinutes, valid);
 		session->SetAutoLockMinutes(valid ? minutes : 0);
-		SetMessage(L"Auto lock saved.");
+		SetMessage(i18n::Diagnostic(i18n::Id::SavedSetting), gacpass::SettingsResult::AutoLockSaved);
 	}
 	catch (const std::exception& e)
 	{

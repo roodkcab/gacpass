@@ -1,8 +1,10 @@
+#include "Strings.h"
 #include "Toast.h"
 #include <cmath>
 #include <numbers>
 
 using namespace vl;
+using namespace i18n;
 using namespace view;
 
 int64_t Toast::Show(const WString& _text, double _duration, bool _timed, std::function<void()> _undo)
@@ -32,7 +34,6 @@ void Toast::Clear()
 
 void Toast::Build(const Rect& area)
 {
-	constexpr double Height = 52;
 	double elapsed = ui.now - start;
 	if (elapsed >= duration) visible = false;
 	double hidden = ui.Animate("toast", visible ? 0 : 1, motion::Toast);
@@ -41,16 +42,18 @@ void Toast::Build(const Rect& area)
 
 	auto& p = *ui.palette;
 	TextStyle style{ Font::Medium, 14, p.inverse }, button{ Font::SemiBold, 14, p.inverse };
-	double left = timed ? 50 : 16, right = undo ? 6 + ui.canvas.Measure(L"撤销", button) + 28 + 12 : 20;
+	double left = timed ? 50 : 16, right = undo ? 6 + ui.canvas.Measure(T(Id::Undo), button) + 28 + 12 : 20;
 	double room = std::min(area.w, area.w - 32) - left - right;
+	const bool wrap = Current() == Language::English && ui.canvas.Measure(text, style) > room;
+	double height = wrap ? 20 + ui.canvas.Wrap(text, style, room, true).size() * 21 : 52;
 	double width = left + std::min(room, ui.canvas.Measure(text, style)) + right;
-	Rect rect{ area.Center().x - width / 2, area.Bottom() - 16 - Height + 90 * hidden, width, Height };
+	Rect rect{ area.Center().x - width / 2, area.Bottom() - 16 - height + (height + 38) * hidden, width, height };
 	// 滑出面板的部分不画
 	Rect visibleRect = rect.Intersect(area);
 	ui.SetTopBounds({ std::floor(visibleRect.x) - 1, visibleRect.y, visibleRect.w + 3, visibleRect.h });
 
 	ui.PushClip(area);
-	ui.Box(rect, Height / 2, p.ink);
+	ui.Box(rect, height / 2, p.ink);
 	if (timed)
 	{
 		// 从顶上开始顺时针缩短
@@ -60,15 +63,16 @@ void Toast::Build(const Rect& area)
 		ring.Arc(rect.x + 27, rect.Center().y, 9, Turn * (-0.25), Turn * (-0.25 + 1 - done));
 		if (done < 1) ui.canvas.Stroke(ring, p.inverse, 2.4);
 	}
-	ui.Text(text, rect.x + left, rect.y, Height, style, room);
+	if (wrap) ui.TextBlock(text, rect.x + left, rect.y + 10, room, 21, style);
+	else ui.Text(text, rect.x + left, rect.y, height, style, room);
 	if (undo)
 	{
-		Rect target{ rect.Right() - right + 12, rect.y + 4, right - 18, 44 };
+		Rect target{ rect.Right() - right + 12, rect.Center().y - 22, right - 18, 44 };
 		ui.Hit("undo", target, undo);
-		ui.TextCenter(L"撤销", target.Center().x, rect.y, Height, button);
+		ui.TextCenter(T(Id::Undo), target.Center().x, rect.y, height, button);
 		if (ui.IsHovered("undo"))
 		{
-			double half = ui.canvas.Measure(L"撤销", button) / 2;
+			double half = ui.canvas.Measure(T(Id::Undo), button) / 2;
 			ui.Box({ target.Center().x - half, rect.Center().y + 9, half * 2, 1 }, 0, p.inverse);
 		}
 	}

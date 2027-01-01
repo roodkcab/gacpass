@@ -122,6 +122,7 @@ void SyncEngine::Start()
 				return peer != peers.end() && peer->second.certificate == channel.GetPeerCertificate()
 					&& (!channel.IsOutgoing() || id == channel.GetExpectedPeer());
 			} });
+		failedPort = 0;
 		error.clear();
 		nextListen = 0;
 		for (auto& [_, peer] : peers) peer.nextDial = 0;
@@ -135,16 +136,17 @@ void SyncEngine::Start()
 
 void SyncEngine::Stop()
 {
-	EndPairing("");
+	EndPairing();
 	connections.clear();
 	if (listener != InvalidSocket) net::Close(listener);
 	listener = InvalidSocket;
 	context.reset();
+	failedPort = 0;
 	error.clear();
 	for (auto& [id, peer] : peers)
 	{
-		peer.warning.clear();
-		SetStatus(id, false, "Offline");
+		peer.clockWarning = false;
+		SetStatus(id, false);
 	}
 }
 
@@ -169,7 +171,7 @@ std::vector<SyncEngine::Device> SyncEngine::GetDevices() const
 	std::vector<Device> devices;
 	for (auto& [id, peer] : peers)
 	{
-		devices.push_back({ id, peer.name, peer.address, peer.warning.empty() ? peer.status : peer.status + ". " + peer.warning });
+		devices.push_back({ id, peer.name, peer.address, peer.connected, peer.reason, peer.clockWarning });
 	}
 	return devices;
 }
@@ -185,18 +187,42 @@ void SyncEngine::RemoveDevice(const std::string& id)
 			&& (connection.channel->GetExpectedPeer() == id || Fingerprint(connection.channel->GetPeerCertificate()) == id);
 	});
 	// 不再显示已移除设备的配对结果
-	if (pairing.stage == PairingStage::Idle) pairing.message.clear();
+	if (pairing.stage == PairingStage::Idle) EndPairing();
 	changes.status = true;
+}
+
+namespace
+{
+	constexpr const char* ClockWarning = "Rejected changes dated more than 24 hours ahead. Check the clocks of your devices.";
+}
+
+std::string SyncEngine::Device::Status() const
+{
+	std::string text = connected ? "Connected" : reason.empty() ? "Offline" : "Offline: " + reason;
+	return clockWarning ? text + ". " + ClockWarning : text;
+}
+
+SyncEngine::Issue SyncEngine::GetIssue() const
+{
+	if (!enabled) return {};
+	if (!error.empty()) return { error, failedPort, {} };
+	for (auto& [_, peer] : peers)
+	{
+		if (peer.clockWarning) return { {}, 0, peer.name };
+	}
+	return {};
 }
 
 std::string SyncEngine::GetSummary() const
 {
 	if (!enabled) return "Sync is off";
-	if (!error.empty()) return "Sync error: " + error;
+	auto issue = GetIssue();
+	if (issue.listenPort) return "Sync error: cannot listen on port " + std::to_string(issue.listenPort) + " (" + issue.reason + ").";
+	if (!issue.reason.empty()) return "Sync error: " + issue.reason;
+	if (issue.clockPeer) return "Sync with " + *issue.clockPeer + ": " + ClockWarning;
 	size_t connected = 0;
 	for (auto& [_, peer] : peers)
 	{
-		if (!peer.warning.empty()) return "Sync with " + peer.name + ": " + peer.warning;
 		if (peer.connected) connected++;
 	}
 	return "Sync: " + std::to_string(connected) + " of " + std::to_string(peers.size()) + " devices connected";
@@ -211,12 +237,12 @@ void SyncEngine::SavePeer(const std::string& id, const Peer* peer)
 	});
 }
 
-void SyncEngine::SetStatus(const std::string& id, bool connected, const std::string& status)
+void SyncEngine::SetStatus(const std::string& id, bool connected, const std::string& reason)
 {
 	auto peer = peers.find(id);
-	if (peer == peers.end() || (peer->second.connected == connected && peer->second.status == status)) return;
+	if (peer == peers.end() || (peer->second.connected == connected && peer->second.reason == reason)) return;
 	peer->second.connected = connected;
-	peer->second.status = status;
+	peer->second.reason = reason;
 	changes.status = true;
 }
 
@@ -229,7 +255,7 @@ SyncEngine::Changes SyncEngine::Poll()
 	if (context)
 	{
 		int64_t now = clock();
-		if (pairing.stage != PairingStage::Idle && now >= pairing.deadline) EndPairing("Pairing timed out.");
+		if (pairing.stage != PairingStage::Idle && now >= pairing.deadline) EndPairing(PairNotice::Timeout);
 		Listen(now);
 		Accept(now);
 		Dial(now);
@@ -281,13 +307,15 @@ void SyncEngine::Listen(int64_t now)
 		{
 			listener = fd;
 			if (!error.empty()) changes.status = true;
+			failedPort = 0;
 			error.clear();
 			return;
 		}
 		int failure = net::LastError();
-		auto reason = "cannot listen on port " + std::to_string(port) + " (" + net::ErrorText(failure) + ").";
+		auto reason = net::ErrorText(failure);
 		net::Close(fd);
-		if (error != reason) changes.status = true;
+		if (failedPort != port || error != reason) changes.status = true;
+		failedPort = port;
 		error = reason;
 		// 端口被占用时不能退回 IPv4，否则两个程序会各占一半
 		if (net::AddressInUse(failure)) return;
@@ -338,7 +366,7 @@ void SyncEngine::Dial(int64_t now)
 		}
 		catch (const std::exception& e)
 		{
-			SetStatus(id, false, std::string("Offline: ") + e.what());
+			SetStatus(id, false, e.what());
 		}
 	}
 }
@@ -398,11 +426,12 @@ void SyncEngine::Drop(Connection& connection, const std::string& reason)
 			StartPairing(PairingStage::Waiting, "");
 			pairing.failures = failures;
 			pairing.deadline = deadline;
-			pairing.message = "Pairing failed: " + reason + " Waiting for another attempt.";
+			pairing.notice = PairNotice::Retry;
+			pairing.detail = reason;
 		}
 		else
 		{
-			EndPairing("Pairing failed: " + reason);
+			EndPairing(PairNotice::Failed, reason);
 		}
 	}
 	else if (channel->GetPurpose() == Purpose::Sync)
@@ -418,7 +447,7 @@ void SyncEngine::SetOffline(const Channel& channel, const std::string& reason)
 	{
 		return other.channel && other.greeted && Fingerprint(other.channel->GetPeerCertificate()) == id;
 	});
-	if (!connected) SetStatus(id, false, "Offline: " + reason);
+	if (!connected) SetStatus(id, false, reason);
 }
 
 /***********************************************************************
@@ -446,8 +475,8 @@ void SyncEngine::HandleSync(Connection& connection, const Message& message)
 			return;
 		}
 		connection.greeted = true;
-		peer.warning.clear();
-		SetStatus(id, true, "Connected");
+		peer.clockWarning = false;
+		SetStatus(id, true);
 	}
 	else if (message.type == MessageType::Versions && connection.greeted)
 	{
@@ -461,7 +490,7 @@ void SyncEngine::HandleSync(Connection& connection, const Message& message)
 		if (result.changed) changes.data = true;
 		if (result.rejected > 0)
 		{
-			peer.warning = "Rejected changes dated more than 24 hours ahead. Check the clocks of your devices.";
+			peer.clockWarning = true;
 			changes.status = true;
 		}
 	}
@@ -508,7 +537,7 @@ void SyncEngine::WaitForPairing()
 {
 	if (!context) throw VaultError(VaultError::Code::InvalidInput, "Please enable sync first.");
 	StartPairing(PairingStage::Waiting, "");
-	pairing.message = "Waiting for the other device.";
+	pairing.notice = PairNotice::Waiting;
 }
 
 void SyncEngine::PairWith(const std::string& text)
@@ -521,28 +550,47 @@ void SyncEngine::PairWith(const std::string& text)
 	StartPairing(PairingStage::Connecting, text);
 	connections.push_back(std::move(connection));
 	pairing.connection = &connections.back();
-	pairing.message = "Connecting.";
+	pairing.notice = PairNotice::Connecting;
 }
 
 void SyncEngine::StartPairing(PairingStage stage, const std::string& address)
 {
-	EndPairing("");
+	EndPairing();
 	pairing.stage = stage;
 	pairing.address = address;
 	pairing.deadline = clock() + PairingTimeout;
 }
 
-void SyncEngine::EndPairing(const std::string& message)
+std::string SyncEngine::GetPairingMessage() const
+{
+	switch (pairing.notice)
+	{
+	case PairNotice::Waiting: return "Waiting for the other device.";
+	case PairNotice::Connecting: return "Connecting.";
+	case PairNotice::Compare: return "Confirm only if both devices show the same code.";
+	case PairNotice::Confirmed: return "Waiting for the other device to confirm.";
+	case PairNotice::Timeout: return "Pairing timed out.";
+	case PairNotice::Cancelled: return "Pairing cancelled.";
+	case PairNotice::Failed: return "Pairing failed: " + pairing.detail;
+	case PairNotice::Retry: return "Pairing failed: " + pairing.detail + " Waiting for another attempt.";
+	case PairNotice::Paired: return "Paired with " + pairing.detail + ".";
+	case PairNotice::None: return {};
+	}
+	return {};
+}
+
+void SyncEngine::EndPairing(PairNotice notice, const std::string& detail)
 {
 	if (pairing.connection) pairing.connection->channel.reset();
 	pairing = {};
-	pairing.message = message;
+	pairing.notice = notice;
+	pairing.detail = detail;
 	changes.status = true;
 }
 
 void SyncEngine::CancelPairing()
 {
-	if (pairing.stage != PairingStage::Idle) EndPairing("Pairing cancelled.");
+	if (pairing.stage != PairingStage::Idle) EndPairing(PairNotice::Cancelled);
 }
 
 void SyncEngine::OpenPairing(Connection& connection)
@@ -567,7 +615,7 @@ void SyncEngine::HandlePair(Connection& connection, const Message& message)
 		pairing.code = pairing.exchange.Handle(*connection.channel, certificate, message);
 		if (pairing.code.empty()) return;
 		pairing.stage = PairingStage::Comparing;
-		pairing.message = "Confirm only if both devices show the same code.";
+		pairing.notice = PairNotice::Compare;
 		changes.status = true;
 		return;
 	}
@@ -582,7 +630,7 @@ void SyncEngine::ConfirmPairing()
 	if (pairing.stage != PairingStage::Comparing) return;
 	pairing.connection->channel->Send(MessageType::PairConfirm, EncodePairConfirm({ vault.GetDeviceId(), DeviceName() }));
 	pairing.stage = PairingStage::Confirmed;
-	pairing.message = "Waiting for the other device to confirm.";
+	pairing.notice = PairNotice::Confirmed;
 	changes.status = true;
 	if (pairing.remote) CompletePairing();
 }
@@ -598,7 +646,6 @@ void SyncEngine::CompletePairing()
 	// 监听方不知道对方的监听地址，重新配对时保留原来的
 	peer.address = !pairing.address.empty() || existing == peers.end() ? pairing.address : existing->second.address;
 	SavePeer(id, &peer);
-	auto message = "Paired with " + peer.name + ".";
 	if (existing == peers.end())
 	{
 		peers[id] = std::move(peer);
@@ -613,5 +660,5 @@ void SyncEngine::CompletePairing()
 	connection.finishing = true;
 	connection.deadline = clock() + OpenTimeout;
 	pairing.connection = nullptr;
-	EndPairing(message);
+	EndPairing(PairNotice::Paired, peers.at(id).name);
 }

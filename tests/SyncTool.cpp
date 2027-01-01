@@ -53,7 +53,7 @@ namespace
 		else if (command == "status")
 		{
 			std::string text = sync.GetSummary();
-			for (auto& device : sync.GetDevices()) text += " | " + device.name + ": " + device.status;
+			for (auto& device : sync.GetDevices()) text += " | " + device.name + ": " + device.Status();
 			return text;
 		}
 		else if (command == "wait") sync.WaitForPairing();

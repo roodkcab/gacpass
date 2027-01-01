@@ -1,3 +1,4 @@
+#include "Strings.h"
 #include "Test.h"
 #include "Utf8.h"
 #include "ViewModel/ViewModel.h"
@@ -154,7 +155,7 @@ namespace
 		std::string Status()
 		{
 			std::string result;
-			for (auto& device : Sync().GetDevices()) result += device.status + ";";
+			for (auto& device : Sync().GetDevices()) result += device.Status() + ";";
 			return result;
 		}
 		Identity GetIdentity()
@@ -1296,6 +1297,14 @@ TEST(Port_in_use_is_reported)
 
 TEST(Sync_view_model)
 {
+	TempDir languageDir;
+	auto localized = [&](auto get, const char* zh, const char* en)
+	{
+		CHECK_EQ(i18n::SaveLanguage(languageDir, i18n::Language::Chinese), true);
+		CHECK_EQ(ToUtf8(get()), zh);
+		CHECK_EQ(i18n::SaveLanguage(languageDir, i18n::Language::English), true);
+		CHECK_EQ(ToUtf8(get()), en);
+	};
 	Node a, b;
 	auto main = Ptr(new ViewModel(a.session));
 	auto codeBook = main->GetCodeBookViewModel();
@@ -1307,11 +1316,15 @@ TEST(Sync_view_model)
 	CHECK_EQ(sync->GetEnabled(), false);
 	sync->WaitForPairing();
 	CHECK_EQ(ToUtf8(sync->GetMessage()), "Please enable sync first.");
+	auto pairing = [&] { return sync->PairingText(); };
+	localized(pairing, "先打开同步。", "Turn on sync first.");
 	sync->SetPort(L"80");
 	sync->SavePort();
 	CHECK_EQ(ToUtf8(sync->GetMessage()), "The port should be between 1024 and 65535.");
+	CHECK_EQ(ToUtf8(sync->ActionError()), "The port should be between 1024 and 65535.");
 	sync->SetPort(itow(a.port));
 	sync->SavePort();
+	CHECK_EQ(ToUtf8(sync->ActionError()), "");
 	sync->SetEnabled(true);
 	CHECK_EQ(a.Sync().IsEnabled(), true);
 	sync->SetPeerAddress(L"example.com:1");
@@ -1326,13 +1339,20 @@ TEST(Sync_view_model)
 	CHECK_EQ(sync->GetCanConfirm(), false);
 	PUMP_UNTIL(sync->GetCanConfirm() && b.Sync().GetPairingStage() == Stage::Comparing, &a, &b);
 	CHECK_EQ(ToUtf8(sync->GetPairingCode()), b.Sync().GetPairingCode());
+	localized(pairing, "两台电脑上的数字一样吗？", "Do the codes on both computers match?");
+	CHECK_EQ(sync->HasPaired(), false);
 	sync->ConfirmPairing();
+	localized(pairing, "等另一台设备确认。", "Waiting for confirmation on the other device.");
 	b.Sync().ConfirmPairing();
 	PUMP_UNTIL(sync->GetDevices()->GetCount() == 1 && ToUtf8(codeBook->GetSyncStatus()) == "Sync: 1 of 1 devices connected", &a, &b);
 	CHECK_EQ(sync->GetPairing(), false);
 	auto device = GetLazyList<Ptr<gacpass::ISyncDevice>>(sync->GetDevices()).First();
 	CHECK_EQ(ToUtf8(device->GetAddress()), LocalAddress(b.port));
 	CHECK_EQ(ToUtf8(device->GetStatus()), "Connected");
+	CHECK_EQ(sync->HasPaired(), true);
+	localized(pairing, "配对完成，正在同步", "Paired. Syncing…");
+	CHECK_EQ(device->IsConnected(), true);
+	localized([&] { return device->StatusText(); }, "在线", "Connected");
 
 	// 收到的改动直接出现在列表里
 	auto titles = [&]
@@ -1362,6 +1382,7 @@ TEST(Sync_view_model)
 
 	sync->SetSelectedDevice(device);
 	sync->RemoveDevice();
+	CHECK_EQ(sync->HasPaired(), false);
 	CHECK_EQ(sync->GetDevices()->GetCount(), 0);
 	CHECK_EQ(ToUtf8(sync->GetMessage()), "Sync: 0 of 0 devices connected");
 	PUMP_UNTIL(b.Status() == "Offline: Disconnected.;", &a, &b);

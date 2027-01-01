@@ -22,6 +22,8 @@
 	<string>${PROJECT_VERSION}</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>${CMAKE_OSX_DEPLOYMENT_TARGET}</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>GacPass uses the local network to pair and sync with your other devices.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 </dict>

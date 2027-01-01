@@ -123,7 +123,7 @@ namespace view
 		// 超过 maxWidth 时末尾用省略号
 		void Text(const vl::WString& text, double x, double baseline, const TextStyle& style, double maxWidth = 1e6);
 		// 任意字符之间都可以换行
-		std::vector<vl::WString> Wrap(const vl::WString& text, const TextStyle& style, double width);
+		std::vector<vl::WString> Wrap(const vl::WString& text, const TextStyle& style, double width, bool words = false);
 
 	private:
 		struct Impl;

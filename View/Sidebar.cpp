@@ -1,3 +1,4 @@
+#include "Strings.h"
 #include "Sidebar.h"
 #include "Utf8.h"
 #include "VaultPage.h"
@@ -6,6 +7,7 @@
 #include <numbers>
 
 using namespace vl;
+using namespace i18n;
 using namespace view;
 
 namespace
@@ -16,7 +18,6 @@ namespace
 	constexpr double MoreSize = 24, TileSize = 30;
 	constexpr double EditHeight = 26;
 	const std::string TagDrag = "tag", EditId = "side.edit";
-	constexpr const wchar_t* NameTaken = L"已经有同名的标签。";
 
 	std::string GetId(const WString& id) { return "side." + ToUtf8(id); }
 }
@@ -88,7 +89,7 @@ void Sidebar::Commit()
 	case Editing::Kind::None:
 		break;
 	case Editing::Kind::NewTag:
-		if (tags->HasTag(text, id)) toast.Show(NameTaken, 2400, false);
+		if (tags->HasTag(text, id)) toast.Show(T(Id::NameTaken), 2400, false);
 		else tags->AddTag(text, id);
 		break;
 	case Editing::Kind::NewGroup:
@@ -124,13 +125,13 @@ void Sidebar::OpenTagMenu(const WString& id, const std::string& owner, const Rec
 	if (tag == rows.end()) return;
 	using Kind = MenuItem::Kind;
 	std::vector<MenuItem> items;
-	items.push_back({ .text = L"改名", .click = [this, id, name = tag->name] { Edit(Editing::Kind::RenameTag, id, name); } });
-	items.push_back({ .kind = Kind::Caption, .text = L"颜色" });
+	items.push_back({ .text = T(Id::Rename), .click = [this, id, name = tag->name] { Edit(Editing::Kind::RenameTag, id, name); } });
+	items.push_back({ .kind = Kind::Caption, .text = T(Id::Color) });
 	std::vector<Color> colors;
 	for (auto& tile : ui.palette->tiles) colors.push_back(tile.fg);
 	items.push_back({ .kind = Kind::Colors, .colors = colors, .current = static_cast<size_t>(tag->color), .pick = [this, id](size_t color) { tags->SetTagColor(id, color); } });
 	items.push_back({ .kind = Kind::Line });
-	items.push_back({ .kind = Kind::Caption, .text = L"分组" });
+	items.push_back({ .kind = Kind::Caption, .text = T(Id::Group) });
 	auto move = [&](const WString& group, const WString& name)
 	{
 		bool current = tag->group == group;
@@ -141,11 +142,11 @@ void Sidebar::OpenTagMenu(const WString& id, const std::string& owner, const Rec
 			undo.Offer();
 		}, .checked = current });
 	};
-	move(L"", L"不分组");
+	move(L"", T(Id::Ungrouped));
 	for (auto& group : groups) move(group.id, group.name);
-	items.push_back({ .text = L"新建分组…", .click = [this, id] { Edit(Editing::Kind::NewGroup, id); } });
+	items.push_back({ .text = T(Id::CreateGroup), .click = [this, id] { Edit(Editing::Kind::NewGroup, id); } });
 	items.push_back({ .kind = Kind::Line });
-	items.push_back({ .text = L"删除标签", .click = [this, id]
+	items.push_back({ .text = T(Id::DeleteTag), .click = [this, id]
 	{
 		tags->RemoveTag(id);
 		undo.Offer();
@@ -158,16 +159,16 @@ void Sidebar::OpenGroupMenu(const WString& id, const std::string& owner, const R
 	auto group = std::ranges::find(groups, id, &gacpass::TagGroup::id);
 	if (group == groups.end()) return;
 	std::vector<MenuItem> items;
-	items.push_back({ .text = L"在这里新建标签", .click = [this, id, collapsed = group->collapsed]
+	items.push_back({ .text = T(Id::CreateHere), .click = [this, id, collapsed = group->collapsed]
 	{
 		if (collapsed) tags->SetCollapsed(id, false);
 		Edit(Editing::Kind::NewTag, id);
 	} });
-	items.push_back({ .text = L"改名", .click = [this, id, name = group->name] { Edit(Editing::Kind::RenameGroup, id, name); } });
-	items.push_back({ .text = L"上移", .click = [this, id] { tags->MoveGroup(id, true); } });
-	items.push_back({ .text = L"下移", .click = [this, id] { tags->MoveGroup(id, false); } });
+	items.push_back({ .text = T(Id::Rename), .click = [this, id, name = group->name] { Edit(Editing::Kind::RenameGroup, id, name); } });
+	items.push_back({ .text = T(Id::MoveUp), .click = [this, id] { tags->MoveGroup(id, true); } });
+	items.push_back({ .text = T(Id::MoveDown), .click = [this, id] { tags->MoveGroup(id, false); } });
 	items.push_back({ .kind = MenuItem::Kind::Line });
-	items.push_back({ .text = L"解散分组，保留标签", .click = [this, id]
+	items.push_back({ .text = T(Id::Dissolve), .click = [this, id]
 	{
 		tags->RemoveGroup(id);
 		undo.Offer();
@@ -178,8 +179,8 @@ void Sidebar::OpenGroupMenu(const WString& id, const std::string& owner, const R
 void Sidebar::OpenNewMenu(const Rect& rect)
 {
 	std::vector<MenuItem> items;
-	items.push_back({ .text = L"新建标签", .click = [this] { Edit(Editing::Kind::NewTag, L""); } });
-	items.push_back({ .text = L"新建分组", .click = [this] { Edit(Editing::Kind::NewGroup, L""); } });
+	items.push_back({ .text = T(Id::NewTag), .click = [this] { Edit(Editing::Kind::NewTag, L""); } });
+	items.push_back({ .text = T(Id::NewGroup), .click = [this] { Edit(Editing::Kind::NewGroup, L""); } });
 	menu.Open({ rect.x, rect.Bottom() + 4 }, "side.new", std::move(items));
 }
 
@@ -191,7 +192,7 @@ void Sidebar::Build(bool devicesShown, vint deviceCount)
 {
 	bool wide = IsWide();
 	if (!ui.drawing) hint = L"";
-	if (wide) ui.Text(L"GacPass", 62, 16, 44, { Font::SemiBold, 16, ui.palette->ink, -0.02 });
+	if (wide) ui.Text(T(Id::App), 62, 16, 44, { Font::SemiBold, 16, ui.palette->ink, -0.02 });
 	double bottom = ui.window.h - (wide ? 116 : 212);
 	// 四周留出焦点框的位置
 	BuildTree({ 4, 72, (wide ? WideWidth : RailWidth) + 16, bottom - 72 });
@@ -220,7 +221,7 @@ void Sidebar::BuildTree(const Rect& viewport)
 	bool all = filter.tags.empty() && filter.group == L"" && !filter.untagged;
 	auto rect = Next("side.all", height);
 	if (all) selected = rect;
-	PlainRow("side.all", rect, L"全部", total, all, [this, all] { Show(all, [this] { tags->ShowAll(); }); });
+	PlainRow("side.all", rect, T(Id::All), total, all, [this, all] { Show(all, [this] { tags->ShowAll(); }); });
 	DropTag("side.all", rect, L"", L"");
 
 	auto add = [&](const WString& group)
@@ -246,7 +247,7 @@ void Sidebar::BuildTree(const Rect& viewport)
 		if (group.collapsed || add(group.id)) continue;
 		auto id = GetId(group.id) + ".add";
 		rect = Next(id, height);
-		AddRow(id, rect, L"新建标签", [this, group = group.id] { Edit(Editing::Kind::NewTag, group); });
+		AddRow(id, rect, T(Id::NewTag), [this, group = group.id] { Edit(Editing::Kind::NewTag, group); });
 		DropTag(id, rect, group.id, L"");
 	}
 	if (editing.kind == Editing::Kind::NewGroup) EditRow(Next(EditId, height, GroupGap));
@@ -257,10 +258,10 @@ void Sidebar::BuildTree(const Rect& viewport)
 		rect = Next("side.none", height, GroupGap);
 		bool on = filter.untagged;
 		if (on) selected = rect;
-		PlainRow("side.none", rect, L"没有标签的", untagged, on, [this, on] { Show(on, [this] { tags->ShowUntagged(); }); }, true);
+		PlainRow("side.none", rect, T(Id::Untagged), untagged, on, [this, on] { Show(on, [this] { tags->ShowUntagged(); }); }, true);
 	}
 	rect = Next("side.new", height, none ? 0 : GroupGap);
-	AddRow("side.new", rect, L"新建", [this, rect] { OpenNewMenu(rect); });
+	AddRow("side.new", rect, T(Id::NewItem), [this, rect] { OpenNewMenu(rect); });
 	ui.EndScroll(top + offset + 8);
 }
 
@@ -271,7 +272,7 @@ void Sidebar::BuildFooter(bool devicesShown, vint deviceCount)
 	double bottom = ui.window.h, height = wide ? 36 : 44;
 	Rect devices{ Left, bottom - (wide ? 104 : 200), wide ? WideWidth : RailWidth, height };
 	ui.Box({ devices.x, devices.y - 8, devices.w, 1 }, 0, p.line);
-	PlainRow("side.devices", devices, L"设备", deviceCount, devicesShown, openDevices);
+	PlainRow("side.devices", devices, T(Id::Devices), deviceCount, devicesShown, openDevices);
 
 	// 宽的时候排成一行，窄的时候排成一列
 	auto place = [&](int i) { return wide ? Point{ Left + i * 46, bottom - 60 } : Point{ Left, bottom - 60 - (2 - i) * 46 }; };
@@ -509,7 +510,7 @@ void Sidebar::EditRow(const Rect& rect)
 void Sidebar::EditBox(const Rect& box)
 {
 	InputStyle style;
-	style.placeholder = editing.kind == Editing::Kind::NewGroup || editing.kind == Editing::Kind::RenameGroup ? L"分组名" : L"标签名";
+	style.placeholder = editing.kind == Editing::Kind::NewGroup || editing.kind == Editing::Kind::RenameGroup ? T(Id::GroupName) : T(Id::TagName);
 	style.left = style.right = 9;
 	style.radius = 7;
 	style.focusRing = false;

@@ -1,9 +1,11 @@
+#include "Strings.h"
 #include "TagViewModel.h"
 #include "Utf8.h"
 #include <algorithm>
 #include <iostream>
 
 using namespace vl;
+using namespace i18n;
 
 namespace
 {
@@ -310,9 +312,9 @@ void TagViewModel::Write(const std::function<void(Vault&)>& action)
 	if (Commit()) Update(action);
 }
 
-void TagViewModel::Defer(Pending::Kind kind, const WString& id, const WString& target, std::vector<std::string> entries, const WString& message)
+void TagViewModel::Defer(Pending::Kind kind, const WString& id, const WString& target, std::vector<std::string> entries, const WString& label)
 {
-	Pending next{ kind, ToUtf8(id), ToUtf8(target), std::move(entries), message, session->Now() };
+	Pending next{ kind, ToUtf8(id), ToUtf8(target), std::move(entries), label, session->Now() };
 	// 锁定时 Write 报错，不会留下等待的操作
 	Write([&](Vault&) { pending = std::move(next); });
 }
@@ -325,7 +327,15 @@ void TagViewModel::CheckTime()
 
 WString TagViewModel::GetUndoMessage()
 {
-	return pending ? pending->message : WString(L"");
+	if (!pending) return {};
+	switch (pending->kind)
+	{
+	case Pending::Kind::RemoveTag: return T(Id::RemovedTag, pending->label);
+	case Pending::Kind::MergeTag: return T(Id::Merged, pending->label);
+	case Pending::Kind::RemoveGroup: return T(Id::RemovedGroup);
+	case Pending::Kind::TagCodes: return Quantity(Id::TaggedOne, Id::TaggedMany, static_cast<vint>(pending->entries.size()), pending->label);
+	}
+	return {};
 }
 
 void TagViewModel::Undo()
@@ -379,7 +389,7 @@ WString TagViewModel::AddTag(const WString& value, const WString& group)
 
 void TagViewModel::Merge(const WString& id, const gacpass::Tag& target)
 {
-	Defer(Pending::Kind::MergeTag, id, target.id, {}, L"已合并到「" + target.label + L"」");
+	Defer(Pending::Kind::MergeTag, id, target.id, {}, target.label);
 }
 
 void TagViewModel::RenameTag(const WString& id, const WString& value)
@@ -410,7 +420,7 @@ void TagViewModel::MoveTag(const WString& id, const WString& group, const WStrin
 
 void TagViewModel::RemoveTag(const WString& id)
 {
-	if (auto tag = Find(id)) Defer(Pending::Kind::RemoveTag, id, L"", {}, L"已删除标签「" + tag->label + L"」，条目都还在");
+	if (auto tag = Find(id)) Defer(Pending::Kind::RemoveTag, id, L"", {}, tag->label);
 }
 
 void TagViewModel::SetTagged(Ptr<gacpass::ICode> code, const WString& id, bool tagged)
@@ -424,7 +434,7 @@ void TagViewModel::TagCodes(const std::vector<Ptr<gacpass::ICode>>& codes, const
 	if (!tag) return;
 	std::vector<std::string> entries;
 	for (auto& code : codes) entries.push_back(ToUtf8(code->GetId()));
-	Defer(Pending::Kind::TagCodes, id, L"", entries, L"已给 " + itow(static_cast<vint>(codes.size())) + L" 条加上「" + tag->label + L"」");
+	Defer(Pending::Kind::TagCodes, id, L"", std::move(entries), tag->label);
 }
 
 /***********************************************************************
@@ -466,5 +476,5 @@ void TagViewModel::SetCollapsed(const WString& id, bool collapsed)
 
 void TagViewModel::RemoveGroup(const WString& id)
 {
-	Defer(Pending::Kind::RemoveGroup, id, L"", {}, L"已解散分组，标签都还在");
+	Defer(Pending::Kind::RemoveGroup, id, L"", {}, L"");
 }

@@ -1,4 +1,5 @@
 #include "Ui.h"
+#include "Strings.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -164,7 +165,7 @@ void Field::Place(const Rect& visible, const Rect& bounds)
 	if (!box->GetPasswordChar() && std::ranges::any_of(std::wstring_view(box->GetText().Buffer()), [](wchar_t c) { return c >= 0x2E80; }))
 	{
 		TextStyle style{ font, size };
-		rise = ui.canvas.Ascent(L"中", style) - ui.canvas.Ascent(L"a", style);
+		rise = ui.canvas.Ascent(WString::FromChar(0x4E2D), style) - ui.canvas.Ascent(L"a", style);
 	}
 	Rect inner{ bounds.x - visible.x, bounds.Center().y - height / 2 - rise - visible.y, bounds.w, height };
 	// 文本框的文字四周固定留 2 像素
@@ -824,7 +825,7 @@ void Ui::TextRight(const WString& text, double right, double top, double line, c
 double Ui::TextBlock(const WString& text, double x, double top, double width, double line, const TextStyle& style, bool center)
 {
 	double y = top;
-	for (auto& row : canvas.Wrap(text, style, width))
+	for (auto& row : canvas.Wrap(text, style, width, i18n::Current() == i18n::Language::English))
 	{
 		if (center) TextCenter(row, x + width / 2, y, line, style); else Text(row, x, y, line, style);
 		y += line;

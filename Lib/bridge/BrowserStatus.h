@@ -1,4 +1,6 @@
 #pragma once
+#include "Strings.h"
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -8,6 +10,6 @@ struct BrowserStatus
 	bool pairing = false;
 	bool confirmedByBrowser = false;
 	std::string code;
-	std::string message;
+	std::optional<i18n::Id> message;
 	std::vector<std::string> browsers;
 };

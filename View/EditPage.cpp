@@ -1,3 +1,4 @@
+#include "Strings.h"
 #include "EditPage.h"
 #include "VaultPage.h"
 #include <algorithm>
@@ -5,12 +6,16 @@
 #include <cwctype>
 
 using namespace vl;
+using namespace i18n;
 using namespace vl::collections;
 using namespace view;
 
 namespace
 {
-	constexpr double GeneratorHeight = 208;
+	double GeneratorHeight(double width)
+	{
+		return Current() == Language::English && width < 310 ? 242 : 208;
+	}
 
 	WString Filter(const WString& text, bool everywhere)
 	{
@@ -120,7 +125,7 @@ void EditPage::Save()
 	// 出错时留在页面上，错误由主窗口提示
 	if (viewModel->GetError() != L"") return;
 	Close();
-	toast.Show(L"已保存", 2400, false);
+	toast.Show(T(Id::Saved), 2400, false);
 }
 
 void EditPage::Roll()
@@ -155,25 +160,25 @@ void EditPage::Build(const Rect& area)
 	double x = page.Center().x - width / 2;
 	double y = ui.BeginScroll("edit", page) + 12;
 
-	ui.Text(isNew ? L"新增密码" : L"编辑", x, y, 44, { Font::SemiBold, 22, p.ink, -0.02 });
-	double save = ui.Button("edit.save", x + width, y, L"保存", true, [this] { Save(); }, true);
-	ui.Button("edit.cancel", x + width - save - 8, y, L"取消", false, [this] { Close(); }, true);
+	ui.Text(isNew ? T(Id::NewPassword) : T(Id::Edit), x, y, 44, { Font::SemiBold, 22, p.ink, -0.02 });
+	double save = ui.Button("edit.save", x + width, y, T(Id::Save), true, [this] { Save(); }, true);
+	ui.Button("edit.cancel", x + width - save - 8, y, T(Id::Cancel), false, [this] { Close(); }, true);
 	y += 44 + 24;
 
 	InputStyle style;
 	style.error = titleMissing;
-	y += BuildInput("edit.title", L"名称", title, x, y, width, style);
+	y += BuildInput("edit.title", T(Id::Name), title, x, y, width, style);
 	if (titleMissing)
 	{
-		ui.Text(L"写个名称，之后才找得到它。", x, y + 8, 19.5, { Font::Regular, 13, p.warn });
+		ui.Text(T(Id::NeedName), x, y + 8, 19.5, { Font::Regular, 13, p.warn });
 		y += 27.5;
 	}
 	y += 16;
-	y += BuildInput("edit.username", L"用户名", username, x, y, width) + 16;
+	y += BuildInput("edit.username", T(Id::Username), username, x, y, width) + 16;
 
-	double button = ui.canvas.Measure(L"生成密码", { Font::Medium, 14 }) + 34;
-	double height = BuildInput("edit.password", L"密码", password, x, y, width - button - 8);
-	ui.Button("edit.generate", x + width - button, y + height - 46, L"生成密码", false, [this]
+	double button = ui.canvas.Measure(T(Id::Generate), { Font::Medium, 14 }) + 34;
+	double height = BuildInput("edit.password", T(Id::Password), password, x, y, width - button - 8);
+	ui.Button("edit.generate", x + width - button, y + height - 46, T(Id::Generate), false, [this]
 	{
 		generating = !generating;
 		if (generating) Roll();
@@ -183,15 +188,15 @@ void EditPage::Build(const Rect& area)
 	double shown = ui.Animate("edit.generator", generating, motion::Expand);
 	if (shown > 0)
 	{
-		ui.PushClip({ page.x, y, page.w, GeneratorHeight * shown });
+		ui.PushClip({ page.x, y, page.w, GeneratorHeight(width) * shown });
 		BuildGenerator(x, y, width);
 		ui.PopClip();
-		y += (GeneratorHeight + 16) * shown;
+		y += (GeneratorHeight(width) + 16) * shown;
 	}
 
 	style = {};
-	style.placeholder = L"没有就留空";
-	y += BuildInput("edit.key", L"验证码密钥", key, x, y, width, style) + 16;
+	style.placeholder = T(Id::Optional);
+	y += BuildInput("edit.key", T(Id::CodeKey), key, x, y, width, style) + 16;
 	y += BuildReferences(x, y, width);
 	ui.EndScroll(y + 28);
 	ui.PopClip();
@@ -208,13 +213,13 @@ double EditPage::BuildReferences(double x, double y, double width)
 {
 	auto& p = *ui.palette;
 	double top = y;
-	ui.Text(L"网址", x, y, 19.5, { Font::Regular, 13, p.sub });
+	ui.Text(T(Id::Site), x, y, 19.5, { Font::Regular, 13, p.sub });
 	y += 25.5;
 	for (size_t i = 0; i < references.size(); i++)
 	{
 		auto id = "edit.reference" + std::to_string(i);
 		InputStyle style;
-		style.placeholder = L"example.com";
+		style.placeholder = T(Id::Example);
 		ui.Input(id, references[i].input->field, { x, y, width - 52, 46 }, style);
 		ui.IconButton(id + ".remove", x + width - 44, y + 1, Icon::Minus, p.panel, [this, i]
 		{
@@ -224,7 +229,7 @@ double EditPage::BuildReferences(double x, double y, double width)
 		});
 		y += 54;
 	}
-	ui.Button("edit.add", x, y, L"添加网址", false, [this]
+	ui.Button("edit.add", x, y, T(Id::AddSite), false, [this]
 	{
 		auto code = edit->GetCode();
 		code->AddReference();
@@ -239,7 +244,8 @@ double EditPage::BuildReferences(double x, double y, double width)
 void EditPage::BuildGenerator(double x, double y, double width)
 {
 	auto& p = *ui.palette;
-	ui.Box({ x, y, width, GeneratorHeight }, radius::Card, p.card, p.line);
+	double height = GeneratorHeight(width);
+	ui.Box({ x, y, width, height }, radius::Card, p.card, p.line);
 	x += 19;
 	y += 19;
 	width -= 38;
@@ -262,17 +268,17 @@ void EditPage::BuildGenerator(double x, double y, double width)
 	// 放得下时两个滑块并排
 	bool wide = width >= 180 * 2 + 28;
 	double slider = wide ? (width - 28) / 2 : width;
-	Slider("edit.length", L"长度 ", { x, y + 70, slider, 32 }, gacpass::IEditCodeViewModel::MinLength, gacpass::IEditCodeViewModel::MaxLength, length);
-	Slider("edit.special", L"符号 ", { wide ? x + slider + 28 : x, wide ? y + 70 : y + 98, slider, 32 }, 0, gacpass::IEditCodeViewModel::MaxSpecial, special);
+	Slider("edit.length", T(Id::Length), { x, y + 70, slider, 32 }, gacpass::IEditCodeViewModel::MinLength, gacpass::IEditCodeViewModel::MaxLength, length);
+	Slider("edit.special", T(Id::Symbols), { wide ? x + slider + 28 : x, wide ? y + 70 : y + 98, slider, 32 }, 0, gacpass::IEditCodeViewModel::MaxSpecial, special);
 
-	y += GeneratorHeight - 38 - 44;
-	ui.Text(L"强度 " + itow(edit->GetStrength(length, special)) + L" 位", x, y, 44, { Font::Regular, 14, p.sub });
-	double use = ui.Button("edit.use", x + width, y, L"使用", true, [this]
+	y += height - 38 - 44;
+	ui.Text(T(Id::Strength, itow(edit->GetStrength(length, special))), x, height > 208 ? y - 34 : y, 44, { Font::Regular, 14, p.sub });
+	double use = ui.Button("edit.use", x + width, y, T(Id::Use), true, [this]
 	{
 		password.field.SetText(generated);
 		generating = false;
 	}, true);
-	ui.Button("edit.again", x + width - use - 8, y, L"换一个", false, [this] { Roll(); }, true);
+	ui.Button("edit.again", x + width - use - 8, y, T(Id::Again), false, [this] { Roll(); }, true);
 }
 
 void EditPage::Slider(const std::string& id, const WString& label, const Rect& rect, vint minimum, vint maximum, vint& value)

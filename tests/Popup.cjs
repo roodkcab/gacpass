@@ -1,0 +1,13 @@
+const {readFileSync} = require('node:fs');
+const read = path => readFileSync(__dirname + '/../' + path, 'utf8');
+const scripts = {
+  chrome: read('Chrome/bridge.js'), safari: read('Safari/native.js'),
+  background: read('Chrome/background.js'), main: read('Chrome/main.js'),
+  zh_CN: read('Chrome/_locales/zh_CN/messages.json'), en: read('Chrome/_locales/en/messages.json'),
+};
+process.exitCode = 1;
+function complete(error) {
+  if (error) throw Error(error);
+  process.exitCode = 0;
+}
+eval(read('tests/Summon.js'));

@@ -475,7 +475,7 @@ TEST(Loopback_only_and_ports_busy)
 	app.session->Unlock("Master-1");
 	auto& status = app.session->GetBrowser().GetStatus();
 	CHECK_EQ(status.listening, false);
-	CHECK_EQ(status.message, "本机端口 21848–21851 均被占用。请释放一个端口后重新解锁。");
+	CHECK_EQ(ToUtf8(i18n::T(status.message.value())), "本机端口 21848–21851 均被占用。请释放一个端口后重新解锁。");
 	CHECK_EQ(app.session->GetVault().List().size(), 2u);
 }
 
@@ -533,7 +533,7 @@ TEST(Browser_pairing_ends)
 	a.Compare(server);
 	now += 120;
 	server.Poll();
-	CHECK_EQ(server.GetStatus().message, "配对已超时。");
+	CHECK_EQ(ToUtf8(i18n::T(server.GetStatus().message.value())), "配对已超时。");
 	a.ExpectClosed(server);
 	a.Compare(server);
 	app.session->Lock();

@@ -5,7 +5,8 @@
   "version": "2.0",
   "manifest_version": 3,
   "minimum_chrome_version": "106",
-  "description": "Fill passwords from GacPass.",
+  "default_locale": "en",
+  "description": "__MSG_description__",
   "action": {
     "default_icon": {
       "16": "toolbar-16.png",
