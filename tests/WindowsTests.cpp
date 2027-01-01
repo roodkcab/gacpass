@@ -2,7 +2,9 @@
 #include "Platform.h"
 #include "Bridge/BrowserWindows.h"
 #include "bridge/BrowserClient.h"
+#include <chrono>
 #include <fstream>
+#include <future>
 #include "Utf8.h"
 #include "View/MainWindow.h"
 #include "ViewModel/ViewModel.h"
@@ -368,6 +370,36 @@ TEST(Browser_identity_permissions)
 	try { ReadBrowserIdentity(file); }
 	catch (const std::runtime_error& error) { refused = std::string(error.what()) == "Invalid browser identity permissions."; }
 	CHECK_EQ(refused, true);
+}
+
+TEST(Browser_locked_request_returns_quickly)
+{
+	using namespace std::chrono;
+	TempDir dir;
+	auto file = dir / "browser-0123456789abcdef0123456789abcdef";
+	Vault::Create(dir, "Fixture-1");
+	auto session = Ptr(new Session(dir, MonotonicSeconds));
+	session->Unlock("Fixture-1");
+	auto& server = session->GetBrowser();
+	server.Begin();
+	auto paired = std::async(std::launch::async, [&]
+	{
+		return browser::Pair(file, [](const std::string&) { return browser::Decision::Confirm; });
+	});
+	while (paired.wait_for(milliseconds(5)) != std::future_status::ready)
+	{
+		server.Poll();
+		if (server.GetStatus().confirmedByBrowser) server.Confirm();
+	}
+	CHECK_EQ(paired.get(), true);
+	session->Lock();
+
+	auto start = steady_clock::now();
+	auto reply = browser::Request(file, R"({"cmd":"list","host":"example.test"})");
+	auto elapsed = duration_cast<milliseconds>(steady_clock::now() - start).count();
+	std::cout << "Locked browser request: " << elapsed << " ms\n";
+	CHECK_EQ(reply, R"({"status":"not_running"})");
+	CHECK_EQ(elapsed < 1000, true);
 }
 
 struct BridgeTestAccess

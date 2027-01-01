@@ -17,6 +17,7 @@ namespace net
 	std::string ErrorText(int error);
 	bool AddressInUse(int error, bool exclusive = false);
 	bool NonBlocking(SocketHandle fd);
+	void DisableSynRetransmissions(SocketHandle fd);
 	bool PrepareListener(SocketHandle fd, int family, bool exclusive = false);
 	bool AcceptPending(int error);
 	bool ConnectPending(int error);

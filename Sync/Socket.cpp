@@ -1,6 +1,7 @@
 #include "Socket.h"
 #ifdef _WIN32
 #include <iphlpapi.h>
+#include <mstcpip.h>
 #else
 #include <cerrno>
 #include <csignal>
@@ -64,8 +65,17 @@ namespace net
 		WSASetLastError(GetLastError());
 		return false;
 	}
+
+	void DisableSynRetransmissions(SocketHandle fd)
+	{
+		// Windows retries even refused loopback connections. Keep the defaults if unsupported.
+		TCP_INITIAL_RTO_PARAMETERS options{ TCP_INITIAL_RTO_UNSPECIFIED_RTT, TCP_INITIAL_RTO_NO_SYN_RETRANSMISSIONS };
+		DWORD bytes;
+		WSAIoctl(fd, SIO_TCP_INITIAL_RTO, &options, sizeof(options), nullptr, 0, &bytes, nullptr, nullptr);
+	}
 #else
 	void Initialize() { signal(SIGPIPE, SIG_IGN); }
+	void DisableSynRetransmissions(SocketHandle) {}
 	int LastError() { return errno; }
 	bool AddressInUse(int error, bool exclusive) { return error == EADDRINUSE; }
 	bool AcceptPending(int error) { return error == EAGAIN || error == EWOULDBLOCK || error == EINTR; }

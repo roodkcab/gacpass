@@ -223,6 +223,7 @@ std::unique_ptr<Channel> Channel::Connect(TlsContext& context, const sockaddr* a
 	auto protocol = Protocol(purpose);
 	// 这个函数成功时返回 0
 	Check(SSL_set_alpn_protos(channel->ssl, Bytes(protocol), static_cast<unsigned>(protocol.size())) == 0, "ALPN");
+	if (purpose == Purpose::Browser || purpose == Purpose::BrowserPair) net::DisableSynRetransmissions(fd);
 	if (connect(fd, address, length) == -1)
 	{
 		int error = net::LastError();
