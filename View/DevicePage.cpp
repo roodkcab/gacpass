@@ -84,11 +84,13 @@ double DevicePage::BuildDevices(double x, double y, double width)
 {
 	auto& p = *ui.palette;
 	bool enabled = sync->GetEnabled();
-	ui.Text(T(Id::Devices), x, y, 44, { Font::SemiBold, 22, p.ink, -0.02 });
+	TextStyle heading{ Font::SemiBold, 22, p.ink, -0.02 };
+	ui.Text(T(Id::Devices), x, y, 44, heading);
 
 	// 同步开关
 	TextStyle body{ Font::Regular, 14, p.ink }, note{ Font::Regular, 14, p.sub };
 	double label = ui.canvas.Measure(T(Id::Sync), body);
+	if (ui.canvas.Measure(T(Id::Devices), heading) + 8 + label + 56 > width) y += 44;
 	Rect toggle{ x + width - 46 - 10 - label, y, label + 10 + 46, 44 };
 	ui.Hit("sync", toggle, [this] { sync->SetEnabled(!sync->GetEnabled()); });
 	ui.Text(T(Id::Sync), toggle.x, y, 44, body);

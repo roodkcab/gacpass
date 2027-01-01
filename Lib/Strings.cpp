@@ -45,7 +45,8 @@ namespace
 		}
 		return mask;
 	}
-constexpr bool Complete(const Translation& row)
+
+	constexpr bool Complete(const Translation& row)
 	{
 		int expected = Arguments(row.text[0]);
 		for (auto text : row.text)
@@ -70,11 +71,11 @@ constexpr bool Complete(const Translation& row)
 Language i18n::FromLocale(std::string_view locale)
 {
 	auto primary = locale.substr(0, locale.find_first_of("-_.@:"));
-	if (primary.size() == 2)
+	if (primary.size() >= 2)
 	{
 		for (auto& item : locales)
 		{
-			if (item.language == Language::System) continue;
+			if (item.language == Language::System || (primary.size() != 2 && item.language != Language::Chinese)) continue;
 			if (std::tolower(static_cast<unsigned char>(primary[0])) == item.code[0] &&
 				std::tolower(static_cast<unsigned char>(primary[1])) == item.code[1]) return item.language;
 		}

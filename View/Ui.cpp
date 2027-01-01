@@ -934,6 +934,12 @@ void Ui::Input(const std::string& id, Field& field, const Rect& rect, const Inpu
 	}
 	else if (style.placeholder != L"" && text == L"")
 	{
-		Text(style.placeholder, inner.x, rect.y, rect.h, { field.font, field.size, palette->sub }, inner.w);
+		TextStyle hint{ field.font, field.size, palette->sub };
+		if (i18n::Current() != i18n::Language::Chinese)
+		{
+			double needed = canvas.Measure(style.placeholder, hint);
+			if (needed > inner.w) hint.size *= (inner.w - 1) / needed;
+		}
+		Text(style.placeholder, inner.x, rect.y, rect.h, hint, inner.w);
 	}
 }

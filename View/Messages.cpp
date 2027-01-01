@@ -21,6 +21,6 @@ WString view::DescribeTime(int64_t time, int64_t now)
 	if (!localtime_r(&seconds, &then) || !localtime_r(&current, &today)) return L"";
 #endif
 	auto month = T(static_cast<Id>(static_cast<int>(Id::January) + then.tm_mon));
-	if (then.tm_year == today.tm_year) return T(Id::MonthDay, month, itow(then.tm_mday));
+	if (then.tm_year == today.tm_year) return T(Id::MonthDay, month, then.tm_mday == 1 ? T(Id::FirstDay) : itow(then.tm_mday));
 	return T(Id::YearMonth, itow(then.tm_year + 1900), month);
 }

@@ -47,9 +47,9 @@ TEST(Desktop_strings)
 
 TEST(Language_preference_and_lock_screen)
 {
-	for (auto name : { "zh", "zh-Hans", "zh-Hant", "zh_TW.UTF-8", "ZH-cn", "zh_CN:en" })
+	for (auto name : { "zh", "zh-Hans", "zh-Hant", "zh_TW.UTF-8", "ZH-cn", "zh_CN:en", "zhx" })
 		CHECK_EQ(FromLocale(name) == Language::Chinese, true);
-	for (auto name : { "en", "en_US", "ar", "ko", "zhx", "C", "" })
+	for (auto name : { "en", "en_US", "ar", "ko", "C", "" })
 		CHECK_EQ(FromLocale(name) == Language::English, true);
 
 	CHECK_EQ(FromLocale("ja-JP") == Language::Japanese, true);
@@ -107,7 +107,18 @@ TEST(Localized_messages)
 			if (!zh && language != Language::Japanese)
 				for (auto c : std::wstring(T(id).Buffer())) CHECK_EQ(c >= 0x3400 && c <= 0x9fff, false);
 		}
-		if (!zh && language != Language::English) continue;
+		if (!zh && language != Language::English)
+		{
+			auto index = static_cast<size_t>(language) - static_cast<size_t>(Language::Japanese);
+			const char* errors[] = {
+				"マスターパスワードが違います。もう一度お試しください。", "Mot de passe principal incorrect. Réessayez.",
+				"Falsches Hauptpasswort. Versuchen Sie es erneut.", "Contraseña principal incorrecta. Vuelva a intentarlo."
+			};
+			const char* saved[] = { "保存しました。", "Enregistré.", "Gespeichert.", "Guardado." };
+			CHECK_EQ(ToUtf8(ErrorText(L"Wrong password.")), errors[index]);
+			CHECK_EQ(ToUtf8(ErrorText(L"Auto lock saved.")), saved[index]);
+			continue;
+		}
 		CHECK_EQ(ToUtf8(ErrorText(L"Wrong password.")), zh ? "主密码不对，再试一次。" : "Wrong master password. Try again.");
 		CHECK_EQ(ToUtf8(ErrorText(L"Password changed.")), zh ? "主密码已修改。" : "Master password changed.");
 		CHECK_EQ(ToUtf8(ErrorText(L"Auto lock saved.")), zh ? "已保存。" : "Saved.");
@@ -168,7 +179,7 @@ TEST(Time_and_counts)
 	};
 	for (auto sample : {
 		Sample{ Language::Japanese, "1 分前", "2 分前", "1月1日", "2025年12月", "0 件に「Work」を付けました", "2 件に「Work」を付けました" },
-		Sample{ Language::French, "il y a 1 minute", "il y a 2 minutes", "1 janv.", "déc. 2025", "« Work » ajoutée à 0 entrée", "« Work » ajoutée à 2 entrées" },
+		Sample{ Language::French, "il y a 1 minute", "il y a 2 minutes", "1er janv.", "déc. 2025", "« Work » ajoutée à 0 entrée", "« Work » ajoutée à 2 entrées" },
 		Sample{ Language::German, "vor 1 Minute", "vor 2 Minuten", "1. Jan.", "Dez. 2025", "„Work“ zu 0 Einträgen hinzugefügt", "„Work“ zu 2 Einträgen hinzugefügt" },
 		Sample{ Language::Spanish, "hace 1 minuto", "hace 2 minutos", "1 ene", "dic 2025", "Se añadió «Work» a 0 entradas", "Se añadió «Work» a 2 entradas" } })
 	{

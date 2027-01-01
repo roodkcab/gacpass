@@ -12,7 +12,7 @@ foreach(state locked not_running unpaired connecting compare waiting pair_failed
               relocked changed timeout no_field unsupported_page no_match error unlock)
     list(APPEND keys ${state}_title ${state}_body)
 endforeach()
-foreach(locale en zh_CN zh_TW)
+foreach(locale en zh_CN zh_TW ja fr de es)
     file(READ "${ROOT}/Chrome/_locales/${locale}/messages.json" messages)
     foreach(key IN LISTS keys)
         string(JSON text GET "${messages}" ${key} message)

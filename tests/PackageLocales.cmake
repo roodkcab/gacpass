@@ -1,12 +1,12 @@
 if(APPLE)
     set(resources "${APP}/Contents/Resources")
-    foreach(locale en zh-Hans)
+    foreach(locale en zh-Hans ja fr de es)
         file(READ "${resources}/${locale}.lproj/InfoPlist.strings" strings)
         if(NOT strings MATCHES "NSLocalNetworkUsageDescription")
             message(FATAL_ERROR "Missing local network description for ${locale}")
         endif()
     endforeach()
-    foreach(locale en zh_CN zh_TW)
+    foreach(locale en zh_CN zh_TW ja fr de es)
         set(path "_locales/${locale}/messages.json")
         execute_process(COMMAND ${CMAKE_COMMAND} -E compare_files "${ROOT}/Chrome/${path}"
             "${APP}/Contents/PlugIns/GacPassSafari.appex/Contents/Resources/${path}"
@@ -16,7 +16,8 @@ else()
     execute_process(COMMAND ${CMAKE_COMMAND} --install "${BUILD}" --prefix "${BUILD}/test-install"
         COMMAND_ERROR_IS_FATAL ANY)
     file(READ "${BUILD}/test-install/share/applications/GacPass.desktop" desktop)
-    foreach(line "Comment=Password manager" "Comment[zh_CN]=密码管理工具")
+    foreach(line "Comment=Password manager" "Comment[zh_CN]=密码管理工具"
+            "Comment[ja]=パスワード管理" "Comment[fr]=Gestionnaire de mots de passe" "Comment[de]=Passwortmanager" "Comment[es]=Gestor de contraseñas")
         string(FIND "${desktop}" "${line}" index)
         if(index EQUAL -1)
             message(FATAL_ERROR "Missing ${line}")
