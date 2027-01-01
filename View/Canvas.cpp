@@ -91,7 +91,7 @@ std::vector<WString> Canvas::Wrap(const WString& text, const TextStyle& style, d
 	vl::vint previous = 0;
 	for (vint i = 0; i < text.Length();)
 	{
-		if (words && text[i] == L' ') space = i;
+		if ((words || joined) && text[i] == L' ') space = i;
 		auto next = TextBoundary(text, i + 1);
 		double total = joined ? Measure(text.Sub(start, next - start), style) : used + Measure(text.Sub(i, next - i), style);
 		if (i > start && total > width)

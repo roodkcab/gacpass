@@ -824,7 +824,24 @@ double Ui::Baseline(double top, double line, double size)
 
 void Ui::Text(const WString& text, double x, double top, double line, const TextStyle& style, double maxWidth)
 {
-	canvas.Text(text, x, Baseline(top, line, style.size), style, maxWidth);
+	double baseline = Baseline(top, line, style.size);
+	if (style.RightToLeft(text) && canvas.Measure(text, style) > maxWidth)
+	{
+		// A native trimming sign can follow an embedded Latin run into the middle
+		// of the line. Shape the logical prefix with an RTL mark before the ellipsis.
+		const WString ending = L"\u200f…";
+		if (canvas.Measure(ending, style) > maxWidth) return;
+		vint low = 0, high = text.Length();
+		while (low + 1 < high)
+		{
+			auto middle = TextBoundary(text, (low + high) / 2);
+			if (middle == high) break;
+			if (canvas.Measure(text.Left(middle) + ending, style) <= maxWidth) low = middle;
+			else high = middle;
+		}
+		canvas.Text(text.Left(low) + ending, x, baseline, style);
+	}
+	else canvas.Text(text, x, baseline, style, maxWidth);
 }
 
 void Ui::TextCenter(const WString& text, double center, double top, double line, const TextStyle& style, double maxWidth)
