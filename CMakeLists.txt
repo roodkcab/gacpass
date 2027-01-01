@@ -265,9 +265,11 @@ if(WIN32)
     configure_file(Packaging/Windows.rc.in Windows.rc @ONLY)
     add_executable(GacPass WIN32 Main.cpp Cli.cpp Bridge/Main.cpp ${CMAKE_CURRENT_BINARY_DIR}/Windows.rc)
     target_include_directories(GacPass PRIVATE Packaging)
-    target_link_libraries(GacPass PRIVATE GacPassViews)
-    # Static imports are resolved before wWinMain can call SetDefaultDllDirectories.
-    target_link_options(GacPass PRIVATE /DEPENDENTLOADFLAG:0x800)
+    target_link_libraries(GacPass PRIVATE GacPassViews delayimp)
+    # Restrict direct imports to System32. Defer D3D11 and MSVFW32 so their dependencies
+    # (DXGI and WINMM) load after wWinMain calls SetDefaultDllDirectories.
+    target_link_options(GacPass PRIVATE /DEPENDENTLOADFLAG:0x800
+        /DELAYLOAD:d3d11.dll /DELAYLOAD:msvfw32.dll)
     set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT GacPass)
 else()
     # SecureDelete 没有被直接引用，放在可执行文件里才不会被链接器丢掉
