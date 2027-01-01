@@ -18,7 +18,7 @@ GP_TEXT(EnterMaster, L"先输入主密码。", L"Enter your master password.", L
 GP_TEXT(Current, L"现在的主密码", L"Current master password", L"現在のマスターパスワード", L"Mot de passe principal actuel", L"Aktuelles Hauptpasswort", L"Contraseña principal actual")
 GP_TEXT(NextPassword, L"新的主密码", L"New master password", L"新しいマスターパスワード", L"Nouveau mot de passe principal", L"Neues Hauptpasswort", L"Nueva contraseña principal")
 GP_TEXT(Changing, L"正在修改…", L"Changing…", L"変更中…", L"Modification…", L"Wird geändert…", L"Cambiando…")
-GP_TEXT(ChangeMaster, L"修改主密码", L"Change master password", L"マスターパスワードを変更", L"Modifier le mot de passe principal", L"Hauptpasswort ändern", L"Cambiar contraseña principal")
+GP_TEXT(ChangeMaster, L"修改主密码", L"Change master password", L"マスターパスワードを変更", L"Modifier le mot de passe", L"Hauptpasswort ändern", L"Cambiar contraseña principal")
 GP_TEXT(AutoLock, L"空闲锁定", L"Auto-lock", L"自動ロック", L"Verrouillage automatique", L"Automatisch sperren", L"Bloqueo automático")
 GP_TEXT(Minutes, L"没有操作多少分钟后锁定", L"Minutes of inactivity before locking", L"ロックまでの無操作時間（分）", L"Minutes d’inactivité avant verrouillage", L"Sperren nach Inaktivität (Minuten)", L"Inactividad antes del bloqueo (min)")
 GP_TEXT(Port, L"同步端口", L"Sync port", L"同期ポート", L"Port de synchronisation", L"Sync-Port", L"Puerto de sincronización")
