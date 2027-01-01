@@ -1,6 +1,6 @@
 #include "SettingsViewModel.h"
 #include "Utf8.h"
-#include "Strings.h"
+#include "LocalizedText.h"
 
 using namespace vl;
 
@@ -76,7 +76,7 @@ void SettingsViewModel::ChangePassword()
 	if (error == L"") error = rule.CheckConfirm(newPassword, confirmPassword);
 	if (error != L"")
 	{
-		SetMessage(error);
+		SetMessage(error, gacpass::SettingsResult::PasswordFailed);
 		return;
 	}
 	busy = true;
@@ -96,7 +96,7 @@ void SettingsViewModel::ChangePassword()
 		}
 		catch (const std::exception& e)
 		{
-			SetMessage(FromUtf8(e.what()));
+			SetMessage(FromUtf8(e.what()), gacpass::SettingsResult::PasswordFailed);
 		}
 	});
 }
@@ -113,6 +113,6 @@ void SettingsViewModel::SaveAutoLock()
 	}
 	catch (const std::exception& e)
 	{
-		SetMessage(FromUtf8(e.what()));
+		SetMessage(FromUtf8(e.what()), gacpass::SettingsResult::AutoLockFailed);
 	}
 }

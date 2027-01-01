@@ -1,4 +1,4 @@
-#include "Strings.h"
+#include "LocalizedText.h"
 #include "TagInput.h"
 #include "Menu.h"
 #include "Utf8.h"

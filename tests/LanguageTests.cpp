@@ -1,5 +1,5 @@
 #include "Test.h"
-#include "Strings.h"
+#include "LocalizedText.h"
 #include "Utf8.h"
 #include "View/Messages.h"
 #include <ctime>
@@ -89,6 +89,8 @@ TEST(Localized_messages)
 		for (int i = 0; i < static_cast<int>(Id::Count); ++i)
 		{
 			auto id = static_cast<Id>(i);
+			auto raw = Diagnostic(id);
+			if (raw != L"" && ToUtf8(raw).find("{0}") == std::string::npos) CHECK_EQ(ToUtf8(ErrorText(raw)), ToUtf8(T(id)));
 			auto value = ToUtf8(T(id, L"1", L"2"));
 			CHECK_EQ(value.empty(), false);
 			CHECK_EQ(value.find_first_of("{}") == std::string::npos, true);
@@ -98,6 +100,7 @@ TEST(Localized_messages)
 		CHECK_EQ(ToUtf8(ErrorText(L"Wrong password.")), zh ? "主密码不对，再试一次。" : "Wrong master password. Try again.");
 		CHECK_EQ(ToUtf8(ErrorText(L"Password changed.")), zh ? "主密码已修改。" : "Master password changed.");
 		CHECK_EQ(ToUtf8(ErrorText(L"Auto lock saved.")), zh ? "已保存。" : "Saved.");
+		CHECK_EQ(ToUtf8(ErrorText(L"There is no vault in Offline.")), zh ? "在 Offline 中没有找到保险库。" : "No vault found in Offline.");
 		CHECK_EQ(ToUtf8(ErrorText(L"prefix Wrong password.")), "prefix Wrong password.");
 		CHECK_EQ(ToUtf8(T(Id::PairFailed, ErrorText(L"Disconnected."))), zh ? "配对失败：连接断开。" : "Pairing failed: Disconnected.");
 		CHECK_EQ(ToUtf8(T(Id::SyncWarning, L"Offline {1}", L"X")), zh ? "与「Offline {1}」同步：X" : "Sync with Offline {1}: X");

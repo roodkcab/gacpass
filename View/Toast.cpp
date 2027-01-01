@@ -1,4 +1,4 @@
-#include "Strings.h"
+#include "LocalizedText.h"
 #include "Toast.h"
 #include <cmath>
 #include <numbers>
@@ -7,9 +7,9 @@ using namespace vl;
 using namespace i18n;
 using namespace view;
 
-int64_t Toast::Show(const WString& _text, double _duration, bool _timed, std::function<void()> _undo)
+int64_t Toast::Show(std::function<WString()> _message, double _duration, bool _timed, std::function<void()> _undo)
 {
-	text = _text;
+	message = std::move(_message);
 	duration = _duration;
 	timed = _timed;
 	undo = std::move(_undo);
@@ -28,7 +28,7 @@ void Toast::Hide()
 void Toast::Clear()
 {
 	Hide();
-	text = L"";
+	message = {};
 	undo = {};
 }
 
@@ -37,7 +37,8 @@ void Toast::Build(const Rect& area)
 	double elapsed = ui.now - start;
 	if (elapsed >= duration) visible = false;
 	double hidden = ui.Animate("toast", visible ? 0 : 1, motion::Toast);
-	if (hidden >= 1) return;
+	if (hidden >= 1 || !message) return;
+	auto text = message();
 	if (visible) ui.WakeAfter(std::min(duration - elapsed, timed ? 50.0 : duration));
 
 	auto& p = *ui.palette;
@@ -53,7 +54,7 @@ void Toast::Build(const Rect& area)
 	ui.SetTopBounds({ std::floor(visibleRect.x) - 1, visibleRect.y, visibleRect.w + 3, visibleRect.h });
 
 	ui.PushClip(area);
-	ui.Box(rect, height / 2, p.ink);
+	ui.Box(rect, 26, p.ink);
 	if (timed)
 	{
 		// 从顶上开始顺时针缩短

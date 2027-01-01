@@ -10,7 +10,7 @@ namespace view
 		Toast(Ui& _ui) : ui(_ui) {}
 
 		// 返回这条提示的编号
-		int64_t Show(const vl::WString& _text, double _duration, bool _timed, std::function<void()> _undo = {});
+		int64_t Show(std::function<vl::WString()> _message, double _duration, bool _timed, std::function<void()> _undo = {});
 		void Hide();
 		// 立即丢掉内容，锁定时用
 		void Clear();
@@ -21,7 +21,7 @@ namespace view
 
 	private:
 		Ui& ui;
-		vl::WString text;
+		std::function<vl::WString()> message;
 		std::function<void()> undo;
 		double start = 0, duration = 0;
 		bool visible = false, timed = false;

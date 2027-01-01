@@ -99,20 +99,40 @@ double DevicePage::BuildDevices(double x, double y, double width)
 	ui.FocusRing("sync", track, 14);
 	y += 44 + 14;
 
-	struct Row { WString name, note; bool online; Ptr<gacpass::ISyncDevice> device; };
+	struct Row
+	{
+		WString name, note;
+		bool online;
+		Ptr<gacpass::ISyncDevice> device;
+		double height = 65;
+	};
 	std::vector<Row> rows{ { T(Id::ThisComputer), T(Id::InUse), true, nullptr } };
 	for (auto device : GetLazyList<Ptr<gacpass::ISyncDevice>>(sync->GetDevices()))
 	{
-		rows.push_back({ device->GetName(), enabled ? device->StatusText() : WString(T(Id::SyncOff)), enabled && device->IsConnected(), device });
+		rows.push_back({ device->GetName(), enabled ? device->StatusText() : T(Id::SyncOff), enabled && device->IsConnected(), device });
 	}
-	ui.Box({ x, y, width, rows.size() * 65.0 + 1 }, radius::Card, p.card, p.line);
+	TextStyle statusStyle{ Font::Regular, 13, p.sub };
+	double cardHeight = 1;
+	for (auto& row : rows)
+	{
+		if (Current() == Language::English && row.device)
+		{
+			double buttons = 82 + ui.canvas.Measure(T(Id::ConfirmRemove), { Font::SemiBold, 14 })
+				+ ui.canvas.Measure(T(Id::Cancel), { Font::Medium, 14 });
+			if (std::max(ui.canvas.Measure(row.note, statusStyle), ui.canvas.Measure(row.name, { Font::Medium, 15 })) + buttons > width - 61)
+				row.height += 48 + (ui.canvas.Wrap(row.note, statusStyle, width - 61, true).size() - 1) * 19.5;
+		}
+		cardHeight += row.height;
+	}
+	ui.Box({ x, y, width, cardHeight }, radius::Card, p.card, p.line);
 	y += 1;
 	for (size_t i = 0; i < rows.size(); i++)
 	{
 		auto& row = rows[i];
 		if (i > 0) ui.Box({ x + 1, y - 1, width - 2, 1 }, 0, p.line);
 		auto id = "device" + std::to_string(i);
-		Rect rect{ x + 1, y, width - 2, 64 };
+		Rect rect{ x + 1, y, width - 2, row.height - 1 };
+		double actions = row.height > 65 ? rect.Bottom() - 50 : y + 10;
 		double right = rect.Right() - 17;
 		if (row.device)
 		{
@@ -121,26 +141,28 @@ double DevicePage::BuildDevices(double x, double y, double width)
 			auto remove = id + ".remove", cancel = id + ".cancel";
 			if (confirming)
 			{
-				right -= ui.Button(remove, right + 7, y + 10, T(Id::ConfirmRemove), true, [this]
+				right -= ui.Button(remove, right + 7, actions, T(Id::ConfirmRemove), true, [this]
 				{
 					sync->SetSelectedDevice(removing);
 					sync->RemoveDevice();
 					removing = nullptr;
 				}, true) + 8 - 7;
-				right -= ui.Button(cancel, right, y + 10, T(Id::Cancel), false, [this] { removing = nullptr; }, true) + 8;
+				right -= ui.Button(cancel, right, actions, T(Id::Cancel), false, [this] { removing = nullptr; }, true) + 8;
 			}
 			else if (ui.IsMouseIn(rect) || ui.IsFocused(remove) || ui.IsTabbing())
 			{
-				right -= ui.Button(remove, right + 7, y + 10, T(Id::Remove), false, [this, device = row.device] { removing = device; }, true) + 8 - 7;
+				right -= ui.Button(remove, right + 7, actions, T(Id::Remove), false, [this, device = row.device] { removing = device; }, true) + 8 - 7;
 			}
 		}
 		Point dot{ x + 1 + 18 + 5, y + 32 };
 		if (row.online) ui.canvas.Fill(Path::Circle(dot.x, dot.y, 5), p.accent);
 		else ui.canvas.Stroke(Path::Circle(dot.x, dot.y, 4), p.sub, 2);
 		double text = dot.x + 5 + 14;
+		if (row.height > 65) right = rect.Right() - 17;
 		ui.Text(row.name, text, y + 11, 22.5, { Font::Medium, 15, p.ink }, right - text);
-		ui.Text(row.note, text, y + 33.5, 19.5, { Font::Regular, 13, p.sub }, right - text);
-		y += 65;
+		if (row.height > 65) ui.TextBlock(row.note, text, y + 33.5, right - text, 19.5, statusStyle);
+		else ui.Text(row.note, text, y + 33.5, 19.5, statusStyle, right - text);
+		y += row.height;
 	}
 	y += 14;
 
@@ -201,24 +223,27 @@ double DevicePage::BuildBrowsers(double x, double y, double width)
 	for (auto& id : status.browsers)
 	{
 		auto key = "browser." + id;
-		ui.Box({ x, y, width, 60 }, radius::Card, p.card, p.line);
+		bool wrap = Current() == Language::English && removingBrowser == id && width < 330;
+		double actions = wrap ? y + 54 : y + 8;
+		ui.Box({ x, y, width, wrap ? 106.0 : 60.0 }, radius::Card, p.card, p.line);
 		double right = x + width - 8;
 		if (removingBrowser == id)
 		{
-			right -= ui.Button(key + ".yes", right, y + 8, T(Id::ConfirmRemove), true, [this, id]
+			right -= ui.Button(key + ".yes", right, actions, T(Id::ConfirmRemove), true, [this, id]
 			{
 				sync->RemoveBrowser(id);
 				removingBrowser.clear();
 			}, true);
-			right -= ui.Button(key + ".no", right, y + 8, T(Id::Cancel), false, [this] { removingBrowser.clear(); }, true);
+			right -= ui.Button(key + ".no", right, actions, T(Id::Cancel), false, [this] { removingBrowser.clear(); }, true);
 		}
 		else if (!status.pairing)
 		{
-			right -= ui.Button(key + ".remove", right, y + 8, T(Id::Remove), false, [this, id] { removingBrowser = id; }, true);
+			right -= ui.Button(key + ".remove", right, actions, T(Id::Remove), false, [this, id] { removingBrowser = id; }, true);
 		}
+		if (wrap) right = x + width - 8;
 		ui.Text(T(Id::PairedBrowser), x + 14, y + 8, 23, { Font::Medium, 15, p.ink }, right - x - 18);
 		ui.Text(FromUtf8(id.substr(0, 12)), x + 14, y + 31, 20, { Font::Mono, 13, p.sub }, right - x - 18);
-		y += 68;
+		y += wrap ? 114 : 68;
 	}
 	return y;
 }

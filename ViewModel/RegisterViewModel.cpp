@@ -1,6 +1,6 @@
 #include "RegisterViewModel.h"
 #include "Utf8.h"
-#include "Strings.h"
+#include "LocalizedText.h"
 
 using namespace vl;
 

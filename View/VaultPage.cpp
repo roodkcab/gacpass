@@ -74,7 +74,7 @@ VaultPage::VaultPage(Ui& _ui, Toast& _toast, EntryTags& _entryTags, Ptr<gacpass:
 	};
 	search.enter = [this]
 	{
-		if (detail.id != L"") Copy("copy.password", detail.password, T(Id::Password));
+		if (detail.id != L"") Copy("copy.password", detail.password, Id::Password);
 	};
 	viewModel->SearchChanged.Add([this]
 	{
@@ -160,17 +160,17 @@ void VaultPage::Select(const WString& id)
 	}
 }
 
-void VaultPage::Copy(const std::string& id, const WString& text, const WString& name)
+void VaultPage::Copy(const std::string& id, const WString& text, Id name)
 {
 	if (!viewModel->Copy(text))
 	{
-		toast.Show(T(Id::ClipboardFailure), 2400, false);
+		toast.Show([] { return T(Id::ClipboardFailure); }, 2400, false);
 		return;
 	}
 	copied = id;
 	copies++;
 	copiedAt = ui.now;
-	toast.Show(T(Id::Copied, name), 30000, true);
+	toast.Show([name] { return T(Id::Copied, T(name)); }, 30000, true);
 }
 
 /***********************************************************************
@@ -298,7 +298,7 @@ void VaultPage::BuildList(const Rect& area, double cover)
 		});
 		region.doubleClick = [this]
 		{
-			if (detail.id != L"" && !ui.IsCombining()) Copy("copy.password", detail.password, T(Id::Password));
+			if (detail.id != L"" && !ui.IsCombining()) Copy("copy.password", detail.password, Id::Password);
 		};
 		region.lift = [this, id = row.id, title = row.title] { entryTags.Lift(id, title); };
 		if (entryTags.IsSelected(row.id)) ui.canvas.Stroke(Path::Round(rect.Inset(0.75), radius::Row - 0.75), p.accent, 1.5);
@@ -364,7 +364,7 @@ void VaultPage::BuildDetail(const Rect& area)
 		auto title = detail.title;
 		viewModel->RemoveCode(viewModel->GetSelectedCode());
 		ShowDetail(false);
-		toast.Show(T(Id::Deleted, title), 6000, true, [this]
+		toast.Show([title] { return T(Id::Deleted, title); }, 6000, true, [this]
 		{
 			viewModel->UndoRemove();
 			toast.Hide();
@@ -446,7 +446,7 @@ double VaultPage::BuildCard(double x, double y, double width)
 	double left = x + 19, right = x + width - 11;
 
 	// 左边文字的宽度：两侧留白和按钮
-	auto usernames = ui.canvas.Wrap(detail.username == L"" ? WString(T(Id::Missing)) : detail.username, value, right - 44 - left);
+	auto usernames = ui.canvas.Wrap(detail.username == L"" ? T(Id::Missing) : detail.username, value, right - 44 - left);
 	auto passwords = ui.canvas.Wrap(GetShownPassword(), { Font::Mono, 16, p.ink }, right - 88 - left);
 	double first = std::max(68.0, 19.5 + 24 * usernames.size()), second = std::max(68.0, 19.5 + 24 * passwords.size());
 	double height = 2 + first + 1 + second + (detail.totp ? 1 + 92 : 0);
@@ -457,7 +457,7 @@ double VaultPage::BuildCard(double x, double y, double width)
 	double top = y + 1, text = top + (first - 19.5 - 24 * usernames.size()) / 2;
 	ui.Text(T(Id::Username), left, text, 19.5, label);
 	for (size_t i = 0; i < usernames.size(); i++) ui.Text(usernames[i], left, text + 19.5 + 24 * i, 24, value);
-	CopyButton("copy.username", right - 44, top + first / 2 - 22, detail.username, T(Id::Username));
+	CopyButton("copy.username", right - 44, top + first / 2 - 22, detail.username, Id::Username);
 	top += first;
 
 	ui.Box({ left, top, width - 20, 1 }, 0, p.line);
@@ -470,7 +470,7 @@ double VaultPage::BuildCard(double x, double y, double width)
 		passwordShown = !passwordShown;
 		reveals++;
 	});
-	CopyButton("copy.password", right - 44, top + second / 2 - 22, detail.password, T(Id::Password));
+	CopyButton("copy.password", right - 44, top + second / 2 - 22, detail.password, Id::Password);
 	top += second;
 	if (!detail.totp) return height;
 
@@ -501,7 +501,7 @@ double VaultPage::BuildCard(double x, double y, double width)
 	ring.Arc(center.x, center.y, 18, -Turn / 4, -Turn / 4 + Turn * remaining / TotpPeriod);
 	ui.canvas.Stroke(ring, Mix(p.accent, p.warn, urgent), 3.5);
 	ui.TextCenter(itow(static_cast<vint>(std::ceil(remaining))), center.x, center.y - 9.75, 19.5, { Font::Medium, 13, p.ink });
-	CopyButton("copy.code", right - 44, top + 24, detail.code, T(Id::Code));
+	CopyButton("copy.code", right - 44, top + 24, detail.code, Id::Code);
 	return height;
 }
 
@@ -541,7 +541,7 @@ double VaultPage::BuildHistory(double x, double y, double width)
 {
 	auto& p = *ui.palette;
 	double count = detail.history.size();
-	WString text = historyShown ? WString(T(Id::HideHistory)) : T(Id::History, itow(static_cast<vint>(count)));
+	WString text = historyShown ? T(Id::HideHistory) : T(Id::History, itow(static_cast<vint>(count)));
 	TextStyle style{ Font::Medium, 14, p.sub };
 	Rect button{ x + 4, y, 14 + 20 + 10 + ui.canvas.Measure(text, style) + 14, 44 };
 	ui.Hit("history", button, [this] { historyShown = !historyShown; });
@@ -588,7 +588,7 @@ double VaultPage::BuildHistory(double x, double y, double width)
 	return 44 + height;
 }
 
-void VaultPage::CopyButton(const std::string& id, double x, double y, const WString& text, const WString& name)
+void VaultPage::CopyButton(const std::string& id, double x, double y, const WString& text, Id name)
 {
 	auto copy = [=, this] { Copy(id, text, name); };
 	double elapsed = ui.now - copiedAt;

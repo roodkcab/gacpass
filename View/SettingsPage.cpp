@@ -33,10 +33,12 @@ void SettingsPage::Show(bool value)
 		settings->MessageChanged.Add([this]
 		{
 			message = settings->GetMessage();
+			using Result = gacpass::SettingsResult;
 			auto result = settings->GetResult();
-			failed = result == gacpass::SettingsResult::Failed;
-			busy = false;
-			if (result == gacpass::SettingsResult::PasswordChanged)
+			failed = result == Result::PasswordFailed || result == Result::AutoLockFailed;
+			section = result == Result::PasswordChanged || result == Result::PasswordFailed ? Section::Password : Section::AutoLock;
+			if (section == Section::Password) busy = false;
+			if (result == Result::PasswordChanged)
 			{
 				for (auto field : { &current, &next, &confirm }) field->SetText(L"");
 			}
@@ -69,15 +71,12 @@ void SettingsPage::ChangePassword()
 
 void SettingsPage::SaveAutoLock()
 {
-	if (busy) return;
-	section = Section::AutoLock;
 	settings->SetAutoLockMinutes(minutes.GetText());
 	settings->SaveAutoLock();
 }
 
 void SettingsPage::SavePort()
 {
-	if (busy) return;
 	section = Section::Port;
 	sync->SetPort(port.GetText());
 	sync->SavePort();
@@ -140,7 +139,7 @@ void SettingsPage::Build(const Rect& area)
 	input("settings.confirm", T(Id::Repeat), confirm, width);
 	y += 71.5;
 	y += BuildMessage(Section::Password, x, y, width) + 16;
-	ui.Button("settings.password", x, y, busy ? T(Id::Changing) : T(Id::ChangeMaster), true, [this] { if (!busy) ChangePassword(); });
+	ui.Button("settings.password", x, y, busy ? T(Id::Changing) : T(Id::ChangeMaster), true, [this] { ChangePassword(); });
 	y += 44;
 
 	double small = std::min(200.0, width - 90);

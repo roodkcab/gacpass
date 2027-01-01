@@ -1,4 +1,4 @@
-#include "Strings.h"
+#include "LocalizedText.h"
 #include "Sidebar.h"
 #include "Utf8.h"
 #include "VaultPage.h"
@@ -89,7 +89,7 @@ void Sidebar::Commit()
 	case Editing::Kind::None:
 		break;
 	case Editing::Kind::NewTag:
-		if (tags->HasTag(text, id)) toast.Show(T(Id::NameTaken), 2400, false);
+		if (tags->HasTag(text, id)) toast.Show([] { return T(Id::NameTaken); }, 2400, false);
 		else tags->AddTag(text, id);
 		break;
 	case Editing::Kind::NewGroup:

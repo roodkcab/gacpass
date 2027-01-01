@@ -15,8 +15,8 @@ private:
 	bool busy = false;
 	std::shared_ptr<bool> alive = std::make_shared<bool>(true);
 
-	gacpass::SettingsResult result = gacpass::SettingsResult::Failed;
-	void SetMessage(const vl::WString& value, gacpass::SettingsResult outcome = gacpass::SettingsResult::Failed);
+	gacpass::SettingsResult result = gacpass::SettingsResult::PasswordFailed;
+	void SetMessage(const vl::WString& value, gacpass::SettingsResult outcome);
 
 public:
 	SettingsViewModel(vl::Ptr<Session> _session);

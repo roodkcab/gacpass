@@ -1,5 +1,6 @@
 #pragma once
 #include "EntryTags.h"
+#include "LocalizedText.h"
 #include "Silk.h"
 
 namespace view
@@ -59,8 +60,8 @@ namespace view
 		double BuildHistory(double x, double y, double width);
 		void Part(const std::string& name);
 		void AddStop(const std::string& part, const Rect& rect, double radius);
-		void CopyButton(const std::string& id, double x, double y, const vl::WString& text, const vl::WString& name);
-		void Copy(const std::string& id, const vl::WString& text, const vl::WString& name);
+		void CopyButton(const std::string& id, double x, double y, const vl::WString& text, i18n::Id name);
+		void Copy(const std::string& id, const vl::WString& text, i18n::Id name);
 		void Secret(double x, double y, double width, const std::vector<vl::WString>& lines);
 		vl::WString GetShownPassword();
 		void Select(const vl::WString& id);

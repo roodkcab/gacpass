@@ -1,4 +1,4 @@
-#include "Strings.h"
+#include "LocalizedText.h"
 #include "EntryTags.h"
 #include "Utf8.h"
 #include <algorithm>
@@ -75,7 +75,7 @@ void EntryTags::ClearSelection()
 void EntryTags::Lift(const WString& id, const WString& title)
 {
 	dragged = IsSelected(id) ? selected : std::vector{ id };
-	auto text = dragged.size() == 1 ? title : Quantity(Id::OneEntry, Id::Entries, static_cast<vint>(dragged.size()));
+	auto text = dragged.size() == 1 ? title : T(Id::Entries, itow(static_cast<vint>(dragged.size())));
 	ui.drag.Lift(DragKind, [this, text](const Point& mouse)
 	{
 		auto& p = *ui.palette;
@@ -183,7 +183,7 @@ double EntryTags::BuildBar(double x, double y, double width)
 	double bottom = y;
 	if (untagged || filterGroup != L"")
 	{
-		auto text = untagged ? WString(T(Id::Untagged)) : T(Id::AnyIn, filterGroup);
+		auto text = untagged ? T(Id::Untagged) : T(Id::AnyIn, filterGroup);
 		Chip("filter.other", flow, text, p.hover, p.ink, [this] { tags->ShowAll(); });
 		bottom = flow.GetBottom();
 	}

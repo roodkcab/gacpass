@@ -1,4 +1,4 @@
-#include "Strings.h"
+#include "LocalizedText.h"
 #include "LockPage.h"
 
 using namespace vl;

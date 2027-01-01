@@ -1,4 +1,4 @@
-#include "Strings.h"
+#include "LocalizedText.h"
 #include "EditPage.h"
 #include "VaultPage.h"
 #include <algorithm>
@@ -125,7 +125,7 @@ void EditPage::Save()
 	// 出错时留在页面上，错误由主窗口提示
 	if (viewModel->GetError() != L"") return;
 	Close();
-	toast.Show(T(Id::Saved), 2400, false);
+	toast.Show([] { return T(Id::Saved); }, 2400, false);
 }
 
 void EditPage::Roll()

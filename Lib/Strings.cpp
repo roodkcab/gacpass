@@ -1,4 +1,4 @@
-#include "Strings.h"
+#include "LocalizedText.h"
 #include <cstdlib>
 #include <fstream>
 #include <string>
@@ -25,10 +25,29 @@ namespace
 #include "Strings.inc"
 #undef GP_TEXT
 	};
-	static_assert([] {
-		for (auto& row : strings) if (!*row.zh || !*row.en) return false;
-		return true;
-	}());
+
+	// A missing translation or argument is a build error, including reordered dates.
+	constexpr int Arguments(std::wstring_view text)
+	{
+		int mask = 0;
+		if (text.empty()) return -1;
+		while (!text.empty())
+		{
+			if (text.starts_with(L"{0}")) mask |= 1;
+			else if (text.starts_with(L"{1}")) mask |= 2;
+			else if (text.front() == L'{' || text.front() == L'}') return -1;
+			else
+			{
+				text.remove_prefix(1);
+				continue;
+			}
+			text.remove_prefix(3);
+		}
+		return mask;
+	}
+#define GP_TEXT(id, zh, en, ...) static_assert(Arguments(zh) >= 0 && Arguments(zh) == Arguments(en), #id);
+#include "Strings.inc"
+#undef GP_TEXT
 
 	// The single desktop window owns language changes on the UI thread.
 	Language preference = Language::System;
@@ -81,8 +100,8 @@ void i18n::LoadLanguage(const std::filesystem::path& dir)
 	std::ifstream file(dir / "language", std::ios::binary);
 	file.read(data, sizeof(data));
 	std::string_view value(data, file.gcount());
-	if (value.ends_with('\n')) value.remove_suffix(1);
-	if (value.ends_with('\r')) value.remove_suffix(1);
+	if (value.ends_with("\r\n")) value.remove_suffix(2);
+	else if (value.ends_with('\n')) value.remove_suffix(1);
 	Select(value == "zh-CN" ? Language::Chinese : value == "en" ? Language::English : Language::System);
 }
 
@@ -126,15 +145,27 @@ WString i18n::Quantity(Id one, Id many, vint count, const WString& name)
 
 WString i18n::Diagnostic(Id id)
 {
-	return strings[static_cast<size_t>(id)].diagnostic;
+	auto diagnostic = strings[static_cast<size_t>(id)].diagnostic;
+	return diagnostic ? diagnostic : L"";
 }
 
 WString i18n::ErrorText(const WString& diagnostic)
 {
-	for (auto& row : strings)
+	std::wstring_view input(diagnostic.Buffer(), diagnostic.Length());
+	for (size_t i = 0; i < std::size(strings); ++i)
 	{
-		if (row.diagnostic && diagnostic == row.diagnostic)
-			return current == Language::Chinese ? row.zh : row.en;
+		if (!strings[i].diagnostic) continue;
+		auto id = static_cast<Id>(i);
+		std::wstring_view pattern(strings[i].diagnostic);
+		auto slot = pattern.find(L"{0}");
+		if (slot == pattern.npos)
+		{
+			if (input == pattern) return T(id);
+			continue;
+		}
+		auto suffix = pattern.substr(slot + 3);
+		if (input.size() > slot + suffix.size() && input.starts_with(pattern.substr(0, slot)) && input.ends_with(suffix))
+			return T(id, diagnostic.Sub(slot, input.size() - slot - suffix.size()));
 	}
 	// Keep unknown OS and library diagnostics intact.
 	return diagnostic;

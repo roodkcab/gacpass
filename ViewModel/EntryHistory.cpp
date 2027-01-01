@@ -1,4 +1,4 @@
-#include "Strings.h"
+#include "LocalizedText.h"
 #include "Utf8.h"
 #include "EntryHistory.h"
 #include <algorithm>

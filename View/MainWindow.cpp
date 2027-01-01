@@ -100,12 +100,8 @@ MainWindow::MainWindow(Ptr<gacpass::IViewModel> viewModel, const std::filesystem
 	LoadLanguage(dataDir);
 	settings.selectLanguage = [this](Language language)
 	{
-		if (SaveLanguage(dataDir, language))
-		{
-			changed = true;
-			toast.Clear();
-		}
-		else toast.Show(T(Id::LanguageFailure), 6000, false);
+		if (SaveLanguage(dataDir, language)) changed = true;
+		else toast.Show([] { return T(Id::LanguageFailure); }, 6000, false);
 		ui.Invalidate();
 	};
 	SetText(T(Id::App));
@@ -180,11 +176,11 @@ MainWindow::MainWindow(Ptr<gacpass::IViewModel> viewModel, const std::filesystem
 	});
 	tags->ErrorChanged.Add([this]
 	{
-		if (tags->GetError() != L"") toast.Show(ErrorText(tags->GetError()), 6000, false);
+		if (tags->GetError() != L"") toast.Show([error = tags->GetError()] { return ErrorText(error); }, 6000, false);
 	});
 	codeBook->ErrorChanged.Add([this]
 	{
-		if (codeBook->GetError() != L"") toast.Show(ErrorText(codeBook->GetError()), 6000, false);
+		if (codeBook->GetError() != L"") toast.Show([error = codeBook->GetError()] { return ErrorText(error); }, 6000, false);
 	});
 
 	// Dock 里的缩略图是最小化那一刻的画面，锁定后不会更新
@@ -461,6 +457,6 @@ void MainWindow::ToggleTheme()
 	}
 	catch (const std::exception&)
 	{
-		toast.Show(T(Id::ThemeFailure), 6000, false);
+		toast.Show([] { return T(Id::ThemeFailure); }, 6000, false);
 	}
 }

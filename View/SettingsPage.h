@@ -1,6 +1,6 @@
 #pragma once
 #include "Ui.h"
-#include "Strings.h"
+#include "LocalizedText.h"
 #include "ViewModel/GacPass.h"
 
 namespace view

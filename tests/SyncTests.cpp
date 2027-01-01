@@ -1,4 +1,4 @@
-#include "Strings.h"
+#include "LocalizedText.h"
 #include "Test.h"
 #include "Utf8.h"
 #include "ViewModel/ViewModel.h"

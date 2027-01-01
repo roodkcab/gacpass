@@ -1,5 +1,5 @@
 #include "Ui.h"
-#include "Strings.h"
+#include "LocalizedText.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>

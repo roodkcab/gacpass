@@ -1,5 +1,5 @@
 #pragma once
-#include "Strings.h"
+#include "LocalizedText.h"
 #include <cstdint>
 
 namespace view

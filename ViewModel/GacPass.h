@@ -95,7 +95,7 @@ namespace gacpass
 		virtual vl::vint GetStrength(vl::vint length, vl::vint special) = 0;
 	};
 
-	enum class SettingsResult { Failed, PasswordChanged, AutoLockSaved };
+	enum class SettingsResult { PasswordFailed, PasswordChanged, AutoLockFailed, AutoLockSaved };
 
 	class ISettingsViewModel : public Interface<ISettingsViewModel>
 	{

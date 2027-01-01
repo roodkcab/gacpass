@@ -1,10 +1,9 @@
 #include "SyncViewModel.h"
 #include "Utf8.h"
-#include "Strings.h"
-
-using namespace i18n;
+#include "LocalizedText.h"
 
 using namespace vl;
+using namespace i18n;
 using namespace vl::reflection::description;
 
 /***********************************************************************
