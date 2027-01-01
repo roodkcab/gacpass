@@ -27,7 +27,7 @@ No account, no server. Devices sync directly with each other, encrypted.
 
 ## Features
 
-| | |
+| Feature | What it does |
 |---|---|
 | 🔒 **Fully encrypted vault** | The whole database file is encrypted with AES-256. Argon2id protects the key with your master password. Neither the password nor its hash is stored. |
 | 🔄 **Direct device sync** | Compare a 6-digit code once and two devices sync directly, without any server. Connections use a post-quantum hybrid key exchange. |
