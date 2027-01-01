@@ -4,6 +4,8 @@ DEVELOPER: Zihan Chen(vczh)
 ***********************************************************************/
 #include "GacUI.Windows.h"
 
+extern IDWriteFontCollection* GetApplicationFonts();
+
 /***********************************************************************
 .\PLATFORMPROVIDERS\WINDOWS\WINNATIVEDPIAWARENESS.CPP
 ***********************************************************************/
@@ -2750,6 +2752,7 @@ WindowListener 1.1
 						}
 
 						d2dDeviceContext = CreateDeviceContext(dxgiDevice.Obj());
+						CHECK_ERROR(d2dDeviceContext, L"Unable to create the Direct2D device context.");
 						IWindowsForm* form = GetWindowsForm(window);
 						{
 							UINT dpiX = 0;
@@ -2764,6 +2767,22 @@ WindowListener 1.1
 					{
 						previousSize = size;
 						d2dDeviceContext->SetTarget(nullptr);
+						// GacPass: a non-interactive window station has no DXGI presentation
+						// surface. Render the same window into an offscreen bitmap there.
+						if (!dxgiSwapChain)
+						{
+							USEROBJECTFLAGS flags{};
+							CHECK_ERROR(GetUserObjectInformationW(GetProcessWindowStation(), UOI_FLAGS, &flags, sizeof(flags), nullptr)
+								&& !(flags.dwFlags & WSF_VISIBLE), L"Unable to create the window swap chain.");
+							auto props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET,
+								D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE));
+							ID2D1Bitmap1* bitmap = nullptr;
+							CHECK_ERROR(SUCCEEDED(d2dDeviceContext->CreateBitmap(D2D1::SizeU((UINT)size.x.value, (UINT)size.y.value),
+								nullptr, 0, &props, &bitmap)), L"Unable to create the offscreen bitmap.");
+							d2dDeviceContext->SetTarget(bitmap);
+							bitmap->Release();
+							return;
+						}
 						HRESULT hr = dxgiSwapChain->ResizeBuffers(
 							0,
 							(UINT)size.x.value,
@@ -2811,6 +2830,7 @@ WindowListener 1.1
 							HRESULT hr = dxgiSwapChain->Present1(1, 0, &parameters);
 							return hr == S_OK || hr == DXGI_STATUS_OCCLUDED;
 						}
+						return true; // offscreen
 					}
 					return false;
 				}
@@ -3767,7 +3787,6 @@ WindowsDirect2DParagraph (Formatting)
 					range.startPosition=(int)start;
 					range.length=(int)length;
 					// GacPass: use the same private font collection as the canvas.
-					extern IDWriteFontCollection* GetApplicationFonts();
 					if (auto fonts = GetApplicationFonts(); fonts && (value == L"Geist" || value == L"Geist Mono"))
 					{
 						if (FAILED(textLayout->SetFontCollection(fonts, range))) return false;

@@ -76,12 +76,9 @@ namespace
 	}
 }
 
-namespace vl::presentation::elements_windows_d2d
+IDWriteFontCollection* GetApplicationFonts()
 {
-	IDWriteFontCollection* GetApplicationFonts()
-	{
-		return fonts.collection.Get();
-	}
+	return fonts.collection.Get();
 }
 
 bool Canvas::LoadFonts(const std::filesystem::path&)

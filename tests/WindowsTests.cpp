@@ -71,7 +71,7 @@ namespace
 		dc->GetTarget(&saved);
 		float x, y;
 		dc->GetDpi(&x, &y);
-		auto size = D2D1::SizeU(1120 * scale, 720 * scale);
+		auto size = D2D1::SizeU(1000 * scale, 680 * scale);
 		auto properties = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET,
 			D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), 96 * scale, 96 * scale);
 		Com<ID2D1Bitmap1> frame, readable;
@@ -115,11 +115,13 @@ namespace view
 		void Run()
 		{
 			window.ShowDeactivated();
-			window.SetClientSize({ 1120, 720 });
+			window.SetClientSize({ 1000, 680 });
 			window.ForceCalculateSizeImmediately();
 			auto& ui = window.ui;
 			ui.paste = [this] { return clipboard->Read(); };
 			Settle();
+			CHECK_EQ(ui.window.w, 1000);
+			CHECK_EQ(ui.window.h, 680);
 			CHECK_EQ(ui.IsFocused("password"), true);
 			CHECK_EQ(ImmGetContext(hwnd) == nullptr, true);
 			clipboard->text = L"Example-1";
@@ -147,6 +149,9 @@ namespace view
 			Key(hwnd, VK_BACK);
 			CHECK_EQ(ToUtf8(book->GetSearch()), "中b");
 			Key(hwnd, 'A', true);
+			Key(hwnd, 'C', true);
+			CHECK_EQ(ToUtf8(clipboard->text), "中b");
+			CHECK_EQ(ToUtf8(book->GetSearch()), "中b");
 			Key(hwnd, 'X', true);
 			CHECK_EQ(ToUtf8(clipboard->text), "中b");
 			CHECK_EQ(ToUtf8(book->GetSearch()), "");
@@ -161,25 +166,28 @@ namespace view
 			CHECK_EQ(ImmGetContext(hwnd) == nullptr, true);
 			auto visible = Render(window, 1);
 			// Only the central mark/form may differ from the dark background.
-			auto privateFrame = [](const std::vector<DWORD>& pixels)
+			auto privateFrame = [](const std::vector<DWORD>& pixels, bool locked = false)
 			{
-				for (int y = 0; y < 720; ++y)
-					for (int x = 0; x < 1120; ++x)
-						if (x < 350 || x >= 770 || y < 170 || y >= 500)
-							if ((pixels[y * 1120 + x] & 0xffffff) != 0x090a0c) return false;
+				for (int y = 0; y < 680; ++y)
+					for (int x = 0; x < 1000; ++x)
+					{
+						if (x >= 440 && x < 560 && y >= 188 && y < 308) continue;
+						if (locked && x >= 320 && x < 680 && y >= 324 && y < 418) continue;
+						if ((pixels[y * 1000 + x] & 0xffffff) != 0x090a0c) return false;
+					}
 				return true;
 			};
 			CHECK_EQ(privateFrame(visible), false);
 			SendMessageW(hwnd, WM_SIZE, SIZE_MINIMIZED, 0);
 			CHECK_EQ(privateFrame(Render(window, 1)), true);
-			SendMessageW(hwnd, WM_SIZE, SIZE_RESTORED, MAKELPARAM(1120, 720));
+			SendMessageW(hwnd, WM_SIZE, SIZE_RESTORED, MAKELPARAM(1000, 680));
 			Settle();
 			CHECK_EQ(privateFrame(Render(window, 1)), false);
 			now += 600;
 			session->NotifyActivity(); // first input after sleep
 			CHECK_EQ(session->IsUnlocked(), false);
 			Settle();
-			CHECK_EQ(privateFrame(Render(window, 1)), true);
+			CHECK_EQ(privateFrame(Render(window, 1), true), true);
 			CHECK_EQ(ToUtf8(clipboard->text), "");
 		}
 	};
