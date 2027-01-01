@@ -296,9 +296,9 @@ void VaultPage::BuildList(const Rect& area, double cover)
 			Select(id);
 			ShowDetail(true);
 		});
-		region.doubleClick = [this]
+		region.doubleClick = [this, id = row.id]
 		{
-			if (detail.id != L"" && !ui.IsCombining()) Copy("copy.password", detail.password, Id::Password);
+			if (detail.id == id && !ui.IsCombining()) Copy("copy.password", detail.password, Id::Password);
 		};
 		region.lift = [this, id = row.id, title = row.title] { entryTags.Lift(id, title); };
 		if (entryTags.IsSelected(row.id)) ui.canvas.Stroke(Path::Round(rect.Inset(0.75), radius::Row - 0.75), p.accent, 1.5);

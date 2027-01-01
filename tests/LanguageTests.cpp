@@ -100,6 +100,12 @@ TEST(Localized_messages)
 		if (language == Language::System) continue;
 		CHECK_EQ(SaveLanguage(dir, language), true);
 		bool zh = language == Language::Chinese;
+		const char* incomplete[] = { "", "收到不完整的消息。", "Incomplete message.", "受信したメッセージが不完全です。",
+			"Message incomplet.", "Unvollständige Nachricht.", "Mensaje incompleto.", "وصلت رسالة غير مكتملة." };
+		const char* key[] = { "", "密钥不完整", "Incomplete key", "鍵が不完全です", "Clé incomplète",
+			"Schlüssel unvollständig", "Clave incompleta", "المفتاح غير مكتمل" };
+		CHECK_EQ(ToUtf8(ErrorText(L"Received an incomplete message.")), incomplete[static_cast<size_t>(language)]);
+		CHECK_EQ(ToUtf8(T(Id::IncompleteKey)), key[static_cast<size_t>(language)]);
 		for (int i = 0; i < static_cast<int>(Id::Count); ++i)
 		{
 			auto id = static_cast<Id>(i);

@@ -33,7 +33,7 @@ namespace view
 			vl::Ptr<gacpass::IReference> source;
 			Input* input;
 		};
-		struct Backup
+		struct Password
 		{
 			vl::WString value;
 			i18n::Id label = i18n::Id::RestoreSaved;
@@ -44,6 +44,8 @@ namespace view
 		void Changed();
 		void Discard();
 		void Save();
+		enum class Replacement { Typing, Roll, Restore };
+		void Remember(Replacement reason);
 		void Roll();
 		bool Copy(const vl::WString& value);
 		void Restore();
@@ -72,9 +74,10 @@ namespace view
 		std::vector<std::unique_ptr<Input>> contents;
 		std::vector<Reference> references;
 		bool options = false, keyBlurred = false;
-		vl::vint length = 20, special = 3, bits = 0;
-		vl::WString generated;
-		Backup backup;
+		vl::vint length = 20, special = 3;
+		Password current;
+		std::vector<Password> backups;
+		bool typing = false;
 		int64_t rolls = 0;
 	};
 }

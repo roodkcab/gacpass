@@ -56,15 +56,13 @@ EditPage::EditPage(Ui& _ui, Toast& _toast, Ptr<gacpass::ICodeBookViewModel> _vie
 	key.field.changed = [this] { keyBlurred = false; Changed(); };
 	key.field.blur = [this] { keyBlurred = true; ui.Invalidate(); };
 	password.field.copySelection = [this](const WString& value) { return Copy(value); };
+	password.field.blur = [this] { typing = false; };
 	password.field.changed = [this]
 	{
-		if (backup.value == L"")
-		{
-			if (!isNew && password.original != L"") backup = { password.original };
-			else if (bits) backup = { generated, Id::RestoreGenerated, bits };
-		}
-		bits = 0;
-		generated = L"";
+		if (!typing) Remember(Replacement::Typing);
+		typing = true;
+		auto value = password.field.GetText();
+		current = { value, value == password.original ? Id::RestoreSaved : Id::RestoreTyped };
 		Changed();
 	};
 }
@@ -78,6 +76,7 @@ void EditPage::Open(Ptr<gacpass::ICode> code)
 	title.Load(target->GetTitle());
 	username.Load(target->GetUsername());
 	password.Load(target->GetPassword());
+	current = { password.original };
 	key.Load(target->GetGoogleKey());
 	originalTags = draft.own = tags->GetCodeTags(target);
 	for (auto reference : GetLazyList<Ptr<gacpass::IReference>>(target->GetReferences())) AddReference(reference);
@@ -120,9 +119,9 @@ void EditPage::Clear()
 	references.clear();
 	originalTags.clear();
 	draft.own.clear();
-	backup = {};
-	generated = L"";
-	bits = 0;
+	backups.clear();
+	current = {};
+	typing = false;
 	asking = dirty = titleMissing = options = keyBlurred = false;
 	for (auto input : { &title, &username, &password, &key }) input->Load(L"");
 	for (auto& input : contents) input->Load(L"");
@@ -223,14 +222,23 @@ void EditPage::Save()
 	toast.Show([] { return T(Id::Saved); }, 2400, false);
 }
 
+void EditPage::Remember(Replacement reason)
+{
+	if (current.value == L"") return;
+	// An uncopied generated password is only a fallback when typing over it.
+	if (current.label == Id::RestoreGenerated && (reason != Replacement::Typing || !backups.empty())) return;
+	std::erase_if(backups, [this](const Password& item) { return item.value == current.value; });
+	// Restore from the back. Cycle the outgoing password behind every other choice.
+	if (reason == Replacement::Restore) backups.insert(backups.begin(), current);
+	else backups.push_back(current);
+}
+
 void EditPage::Roll()
 {
-	auto old = password.field.GetText();
-	if (!bits && old != L"")
-		backup = { old, !isNew && old == password.original ? Id::RestoreSaved : Id::RestoreTyped };
-	generated = edit->GeneratePassword(length, special);
-	bits = edit->GetStrength(length, special);
-	password.field.SetText(generated);
+	Remember(Replacement::Roll);
+	current = { edit->GeneratePassword(length, special), Id::RestoreGenerated, edit->GetStrength(length, special) };
+	typing = false;
+	password.field.SetText(current.value);
 	rolls++;
 	if (!isNew || dirty) Changed();
 }
@@ -243,27 +251,27 @@ bool EditPage::Copy(const WString& value)
 		toast.Show([] { return T(Id::ClipboardFailure); }, 2400, false);
 		return false;
 	}
-	if (bits)
-	{
-		backup = { generated, Id::RestoreCopied, bits };
-		Changed();
-	}
+	current.label = Id::RestoreCopied;
+	typing = false;
+	if (current.bits) Changed();
 	toast.Show([] { return T(Id::Copied, T(Id::Password)); }, 30000, true);
 	return true;
 }
 
 void EditPage::Restore()
 {
-	password.field.SetText(backup.value);
-	bits = backup.bits;
-	generated = bits ? backup.value : WString();
-	backup = {};
+	if (backups.empty()) return; // A second click can arrive before the next layout.
+	Remember(Replacement::Restore);
+	current = std::move(backups.back());
+	backups.pop_back();
+	typing = false;
+	password.field.SetText(current.value);
 	Changed();
 }
 
 int EditPage::Strength()
 {
-	if (bits) return bits >= 90 ? 4 : bits >= 65 ? 3 : bits >= 45 ? 2 : 1;
+	if (current.bits) return current.bits >= 90 ? 4 : current.bits >= 65 ? 3 : current.bits >= 45 ? 2 : 1;
 	auto value = password.field.GetText();
 	if (!value.Length()) return 0;
 	std::wstring lower = wlower(value).Buffer();
@@ -317,8 +325,8 @@ void EditPage::DrawPassword(const Rect& rect, bool mask)
 	if (mask) text = std::wstring(12, L'\x2022').c_str();
 	constexpr std::wstring_view Noise = L"!@#$%^&*0123456789abcdefXYZ";
 	vint count = text.Length();
-	double elapsed = bits ? ui.Elapsed("roll.password", rolls, (count / 3 + 1) * motion::SettleStep) : 0;
-	vint settled = bits ? static_cast<vint>(std::floor(elapsed / motion::SettleStep) * 3) : count;
+	double elapsed = current.bits ? ui.Elapsed("roll.password", rolls, (count / 3 + 1) * motion::SettleStep) : 0;
+	vint settled = current.bits ? static_cast<vint>(std::floor(elapsed / motion::SettleStep) * 3) : count;
 	TextStyle style{ Font::Mono, 16 };
 	bool fade = count * ui.canvas.Measure(L"0", style) > rect.w;
 	double left = rect.x;
@@ -347,7 +355,7 @@ void EditPage::Row(const std::string& id, Id label, Input& input, Rect rect, con
 	ui.Hit(id + ".label", rect, [this, id] { ui.Focus(id); }).focusable = false;
 	ui.Input(id, input.field, value, { .placeholder = hint, .left = 0, .right = 0, .focusRing = false,
 		.leftToRight = true, .frameless = true, .preview = preview });
-	if (preview) DrawPassword(value, !isNew && !bits && !password.IsChanged());
+	if (preview) DrawPassword(value, !isNew && !current.bits && !password.IsChanged());
 	if (focused) ui.canvas.Stroke(Path::Round(rect.Inset(1), 10), p.accent, 2);
 }
 
@@ -400,14 +408,16 @@ void EditPage::Build(const Rect& area)
 
 	auto value = password.field.GetText();
 	bool changed = !isNew && password.IsChanged();
-	bool restore = backup.value != L"" && backup.value != value;
-	bool strength = isNew || changed || bits || restore || value == L"";
+	auto next = std::find_if(backups.rbegin(), backups.rend(), [&](const Password& item) { return item.value != value; });
+	bool restore = next != backups.rend();
+	bool strength = isNew || changed || current.bits || restore || value == L"";
 	int level = strength ? Strength() : 0;
 	auto message = StrengthMessage(level);
 	double inner = width - 2 * Layout::Inset;
 	TextStyle note{ Font::Regular, 13, level <= 1 ? p.warn : p.sub }, link{ Font::Medium, 13, p.accent };
 	double messageWidth = ui.canvas.Measure(message, note);
-	double restoreWidth = ui.canvas.Measure(T(backup.label), link);
+	auto restoreText = restore ? T(next->label) : WString();
+	double restoreWidth = ui.canvas.Measure(restoreText, link);
 	bool wrap = messageWidth + 107 > inner;
 	double noteHeight = wrap ? 22 + ui.canvas.Wrap(message, note, inner, Current() != Language::Chinese).size() * 20 : 24;
 	bool below = restore && (wrap || messageWidth + restoreWidth + 127 > inner);
@@ -419,7 +429,7 @@ void EditPage::Build(const Rect& area)
 	auto now = std::time(nullptr);
 	auto code = PreviewCode(now);
 	bool incomplete = code == L"" && keyBlurred && !ui.IsFocused("edit.key") && Trim(key.field.GetText()) != L"";
-	double previewWidth = code != L"" ? 136 : incomplete ? ui.canvas.Measure(T(Id::Incomplete), note) + 12 : 0;
+	double previewWidth = code != L"" ? 136 : incomplete ? ui.canvas.Measure(T(Id::IncompleteKey), note) + 12 : 0;
 	bool keyBelow = previewWidth && inner - previewWidth < std::max(120.0, ui.canvas.Measure(T(Id::CodeKey), note));
 	double height = 2 + Layout::Row * 3 + 2 + extra + controls + tools + (keyBelow ? 38 : 0);
 	ui.Box({ x, y, width, height }, radius::Card, p.field, p.line);
@@ -454,7 +464,7 @@ void EditPage::Build(const Rect& area)
 		{
 			Rect button{ below ? left : left + messageWidth + 127, below ? y + noteHeight + 4 : y, restoreWidth, 24 };
 			ui.Hit("edit.restore", button, [this] { Restore(); });
-			ui.Text(T(backup.label), button.x, button.y, 24, link);
+			ui.Text(restoreText, button.x, button.y, 24, link);
 			ui.FocusRing("edit.restore", button, 5);
 		}
 		y += extra;
@@ -469,7 +479,7 @@ void EditPage::Build(const Rect& area)
 		DrawCountdown(ui, { right - 33, center }, 12, remaining, remaining <= 5);
 		ui.WakeAfter(200);
 	}
-	else if (incomplete) ui.TextRight(T(Id::Incomplete), right - Layout::Inset, center - 10, 20, { Font::Regular, 13, p.warn });
+	else if (incomplete) ui.TextRight(T(Id::IncompleteKey), right - Layout::Inset, center - 10, 20, { Font::Regular, 13, p.warn });
 	y += Layout::Row + 1 + (keyBelow ? 38 : 0) + Layout::Gap;
 	y = BuildReferences(x, y, width);
 	ui.EndScroll(y);

@@ -360,6 +360,108 @@ namespace view
 			Settle();
 		}
 
+		void PasswordRecovery(const WString& original)
+		{
+			using i18n::Id;
+			auto& editor = window.edit;
+			auto restore = [&](Id label, const WString& expected)
+			{
+				CHECK_EQ(editor.backups.empty(), false);
+				CHECK_EQ(editor.backups.back().label == label, true);
+				Click("edit.restore");
+				CHECK_EQ(editor.password.field.GetText() == expected, true);
+			};
+			auto discard = [&]
+			{
+				Click("edit.cancel");
+				Click("edit.discard");
+				CHECK_EQ(editor.backups.empty(), true);
+			};
+
+			Click("plus");
+			Click("edit.copy");
+			auto copied = clipboard->text;
+			Click("edit.again");
+			restore(Id::RestoreCopied, copied);
+			Click("edit.again");
+			restore(Id::RestoreCopied, copied);
+			Click("edit.options");
+			Control("edit.length").step(1);
+			restore(Id::RestoreCopied, copied);
+			Type("edit.password", L"Typed-A");
+			Click("edit.again");
+			restore(Id::RestoreTyped, L"Typed-A");
+			restore(Id::RestoreCopied, copied);
+			discard();
+
+			Click("plus");
+			auto generated = editor.password.field.GetText();
+			Type("edit.password", L"Typed");
+			for (auto c : std::wstring(L"-B")) SendMessageW(hwnd, WM_CHAR, c, 1);
+			CHECK_EQ(editor.backups.size(), 1u);
+			restore(Id::RestoreGenerated, generated);
+			restore(Id::RestoreTyped, L"Typed-B");
+			Click("edit.again");
+			restore(Id::RestoreTyped, L"Typed-B");
+			Click("edit.again");
+			restore(Id::RestoreTyped, L"Typed-B");
+			discard();
+
+			Click("edit");
+			Click("edit.again");
+			Click("edit.copy");
+			copied = clipboard->text;
+			Click("edit.again");
+			restore(Id::RestoreCopied, copied);
+			Type("edit.password", L"Typed-C");
+			restore(Id::RestoreCopied, copied);
+			restore(Id::RestoreSaved, original);
+			restore(Id::RestoreTyped, L"Typed-C");
+			Click("edit.again");
+			CHECK_EQ(editor.backups.size(), 3u);
+			restore(Id::RestoreTyped, L"Typed-C");
+			restore(Id::RestoreCopied, copied);
+			restore(Id::RestoreSaved, original);
+			restore(Id::RestoreTyped, L"Typed-C");
+			Type("edit.password", original);
+			Click("edit.again");
+			CHECK_EQ(editor.backups.size(), 3u);
+			restore(Id::RestoreSaved, original);
+			discard();
+		}
+
+		void DoubleClickPassword()
+		{
+			auto add = [&](const wchar_t* title, const wchar_t* secret)
+			{
+				Click("plus");
+				Type("edit.title", title);
+				Type("edit.password", secret);
+				Click("edit.save");
+				CHECK_EQ(window.edit.backups.empty(), true);
+				return "row." + ToUtf8(window.codeBook->GetSelectedCode()->GetId());
+			};
+			auto alpha = add(L"Alpha", L"Alpha-Password");
+			auto beta = add(L"Beta", L"Beta-Password");
+			auto doubleClick = [&](bool open, bool dirty)
+			{
+				Click(alpha);
+				if (open) Click("edit");
+				if (dirty) Type("edit.username", L"changed");
+				clipboard->text = L"untouched";
+				auto copies = window.vault.copies;
+				Click(beta);
+				Control(beta).doubleClick();
+				CHECK_EQ(window.edit.asking, dirty);
+				CHECK_EQ(clipboard->text == (dirty ? L"untouched" : L"Beta-Password"), true);
+				CHECK_EQ(window.vault.copies, copies + (dirty ? 0 : 1));
+				if (dirty) Click("edit.discard");
+			};
+			doubleClick(false, false);
+			doubleClick(true, false);
+			doubleClick(true, true);
+		}
+
 		void Editor()
 		{
 			StartEditor();
@@ -371,8 +473,8 @@ namespace view
 			auto cleared = [&]
 			{
 				CHECK_EQ(editor.IsOpen(), false);
-				CHECK_EQ(editor.generated.Length(), 0);
-				CHECK_EQ(editor.backup.value.Length(), 0);
+				CHECK_EQ(editor.current.value.Length(), 0);
+				CHECK_EQ(editor.backups.empty(), true);
 				CHECK_EQ(editor.password.field.GetText().Length(), 0);
 				CHECK_EQ(editor.password.original.Length(), 0);
 				CHECK_EQ(editor.key.field.GetText().Length(), 0);
@@ -408,12 +510,13 @@ namespace view
 			CHECK_EQ(book->GetSelectedCode()->GetPassword() == initial, true);
 			CHECK_EQ(window.vault.detail.tile, tile);
 			auto firstId = ToUtf8(book->GetSelectedCode()->GetId());
+			PasswordRecovery(initial);
 
 			Click("edit");
 			Click("edit.again");
 			CHECK_EQ(editor.password.IsChanged(), true);
 			CHECK_EQ(ToUtf8(editor.StrengthMessage(editor.Strength())), "Strong. Change it on the site too.");
-			CHECK_EQ(editor.backup.label == i18n::Id::RestoreSaved, true);
+			CHECK_EQ(editor.backups.back().label == i18n::Id::RestoreSaved, true);
 			Click("edit.again");
 			Click("edit.restore");
 			CHECK_EQ(editor.password.field.GetText() == initial, true);
@@ -577,6 +680,7 @@ namespace view
 			Click("edit.discard");
 			cleared();
 			CHECK_EQ(ToUtf8(book->GetSelectedCode()->GetId()), firstId);
+			DoubleClickPassword();
 
 			Click("plus");
 			for (auto next : { "chip.add", "edit.username", "edit.password", "edit.again", "edit.options", "edit.copy", "edit.key", "edit.reference0", "edit.add", "edit.cancel", "edit.save" })
@@ -594,6 +698,7 @@ namespace view
 			}
 			Type("edit.password", L"Sample-3");
 			Click("edit.again");
+			CHECK_EQ(editor.backups.size(), 2u);
 			Click("lock");
 			cleared();
 		}
@@ -657,6 +762,9 @@ namespace view
 			CHECK_EQ(ToUtf8(clipboard->text), "attacker.دفع/بنك.example");
 			ui.Focus("edit.password");
 			CHECK_EQ(ImmGetContext(hwnd) == nullptr, true);
+			Click("edit.again");
+			CHECK_EQ(window.edit.backups.size(), 1u);
+			ui.Focus("edit.password");
 			auto visible = Render(window, 1);
 			// Only the central mark/form may differ from the dark background.
 			auto privateFrame = [](const std::vector<DWORD>& pixels, bool locked = false)
@@ -683,8 +791,8 @@ namespace view
 			CHECK_EQ(privateFrame(Render(window, 1), true), true);
 			CHECK_EQ(window.edit.IsOpen(), false);
 			CHECK_EQ(window.edit.password.field.GetText().Length(), 0);
-			CHECK_EQ(window.edit.backup.value.Length(), 0);
-			CHECK_EQ(window.edit.generated.Length(), 0);
+			CHECK_EQ(window.edit.backups.empty(), true);
+			CHECK_EQ(window.edit.current.value.Length(), 0);
 			ui.ReleaseFocus();
 			ShowWindow(hwnd, SW_MINIMIZE);
 			CHECK_EQ(IsIconic(hwnd), TRUE);
