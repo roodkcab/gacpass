@@ -357,9 +357,11 @@ TEST(Bridge_end_to_end)
 	App app;
 	setenv("GACPASS_HOME", static_cast<const fs::path&>(app.dir).c_str(), 1);
 	auto request = Frame(R"({"cmd":"list","host":"other.test"})");
+	auto status = Frame(R"({"cmd":"status"})");
 	int exitCode;
 	CHECK_EQ(Native(request, exitCode), Frame(R"({"status":"unpaired"})"));
 	CHECK_EQ(exitCode, 0);
+	CHECK_EQ(Native(status, exitCode), Frame(R"({"status":"unpaired"})"));
 
 	// 第一个端口被其他服务占用，客户端要继续寻找。
 	Listener busy(BrowserPorts[0]);
@@ -397,6 +399,12 @@ TEST(Bridge_end_to_end)
 	app.session->Unlock("Master-1");
 	CHECK_EQ(app.session->GetBrowser().GetStatus().browsers.size(), 1u);
 	CHECK_EQ(Native(request, exitCode, poll), expected);
+	CHECK_EQ(Native(status, exitCode, poll), Frame(R"({"status":"ok"})"));
+	auto& reopened = app.session->GetBrowser();
+	auto id = reopened.GetStatus().browsers.begin()->first;
+	reopened.Remove(id);
+	CHECK_EQ(Native(status, exitCode, poll), Frame(R"({"status":"unpaired"})"));
+	CHECK_EQ(Native(request, exitCode, poll), Frame(R"({"status":"unpaired"})"));
 }
 
 #ifdef SAFARI_CLIENT

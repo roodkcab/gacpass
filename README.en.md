@@ -60,7 +60,7 @@ Get the latest version from [GitHub Releases](https://github.com/roodkcab/gacpas
 1. **Set a master password.** Open GacPass, choose a master password and unlock the vault.
 2. **Add an entry.** Click <kbd>+</kbd> and enter the website, user name and password. GacPass can generate the password.
 3. **Copy a password.** Double-click an entry, or select it in the search box and press Enter.
-4. **Connect a browser or another device.** On Devices, select Add browser or Add device. Confirm only if both sides show the same 6-digit code.
+4. **Connect a browser or another device.** On Devices, select Add browser or Add device. Confirm only if both sides show the same 6-digit code. To pair a browser, follow the setup steps, then click the GacPass toolbar icon on any page and select “Pair”. Confirm in the extension first, then in GacPass.
 
 > [!IMPORTANT]
 > Your data **cannot be recovered** without the master password. Always back up `gacpass.db` and `vault.json` together; here is [where to find them](docs/guide.en.md#data-and-backup).

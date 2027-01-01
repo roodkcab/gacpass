@@ -108,7 +108,7 @@ NSDictionary* SafariRequest(NSDictionary* message)
 			attributes:@{ NSFilePosixPermissions: @0700 } error:&error]) return Status(@"error");
 		auto identity = std::filesystem::path(dir.fileSystemRepresentation) / "identity";
 		NSString* cmd = message[@"cmd"];
-		if ([cmd isEqual:@"list"] || [cmd isEqual:@"get"])
+		if ([cmd isEqual:@"status"] || [cmd isEqual:@"list"] || [cmd isEqual:@"get"])
 		{
 			NSData* data = [NSJSONSerialization dataWithJSONObject:message options:0 error:&error];
 			if (!data || data.length > MaxBridgeRequest) return Status(@"error");

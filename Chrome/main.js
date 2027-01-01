@@ -138,17 +138,21 @@ function canSummon(status) {
   return (status === 'locked' || status === 'not_running') && supportsSummon;
 }
 
-function showState(status) {
+function showState(status, canFill = false) {
   const canOpen = canSummon(status);
   if (canOpen && !original) return showState('changed');
   if (canOpen && resumed) return showState('relocked');
   $('summon').hidden = !canOpen;
   $('pair').hidden = canOpen || !['unpaired', 'not_running', 'pair_failed', 'error'].includes(status);
   $('compare').hidden = status !== 'compare';
-  $('continue').hidden = status !== 'paired';
+  $('continue').hidden = status !== 'paired' || !canFill;
   $('list').hidden = true;
   $('state').hidden = false;
   [$('state-title').textContent, $('state-text').textContent] = stateText(canOpen ? 'unlock' : status);
+  if (status === 'paired' && !canFill) {
+    const shortcut = navigator.platform.startsWith('Mac') ? '⌘Y' : 'Ctrl+Y';
+    $('state-text').textContent = chrome.i18n.getMessage('paired_login', shortcut);
+  }
   if (canOpen && !deadline) {
     $('entries').replaceChildren();
     $('code').hidden = true;
@@ -169,6 +173,7 @@ $('pair').onclick = () => {
   port.onMessage.addListener(reply => {
     if (reply.status === 'compare') $('short-code').textContent = reply.code;
     else finished = true;
+    if (reply.status === 'paired') return start(true);
     showState(reply.status);
   });
   port.onDisconnect.addListener(() => {
@@ -258,7 +263,7 @@ async function fill(id, row) {
 
 async function showResult(reply) {
   $('state').hidden = true;
-  if (reply.status !== 'ok') return showState(reply.status);
+  if (reply.status !== 'ok') return showState(reply.status, reply.canFill);
   if (reply.entries.length === 0) return showState('no_match');
   $('host').textContent = reply.host;
   const rows = reply.entries.map(createRow);
@@ -267,7 +272,7 @@ async function showResult(reply) {
   if (rows.length === 1) await fill(reply.entries[0].id, rows[0]);
 }
 
-async function start() {
+async function start(afterPair = false) {
   if (deadline) return;
   if (supportsSummon && original === undefined) {
     try {
@@ -277,7 +282,7 @@ async function start() {
       pageChanged();
     }
   }
-  return showResult(await chrome.runtime.sendMessage({cmd: 'list', profile}));
+  return showResult(await chrome.runtime.sendMessage({cmd: 'list', profile, afterPair}));
 }
 
 start();

@@ -22,7 +22,7 @@ function browser(scenario) {
 // JavaScriptCore does not supply these Web APIs.
 class URL {
   constructor(url) {
-    const [, protocol, hostname] = /^(https?:)[/][/]([^/]+)/.exec(url);
+    const [, protocol, hostname] = /^([^:]+:)(?:[/][/]([^/]+))?/.exec(url);
     Object.assign(this, {protocol, hostname, origin: protocol + '//' + hostname});
   }
 }
@@ -253,14 +253,92 @@ async function testResume(scenario, platform) {
   }
 }
 
+async function testPairPage(adapter, url, hasField, hasMatch) {
+  const {tabs, scripting, tab, frame: self, field, window} = browser();
+  tab.url = self.location.href = url;
+  const top = self, location = self.location;
+  const navigator = {platform: adapter === 'safari' ? 'MacIntel' : 'Win32'};
+  const elements = {};
+  const document = {documentElement: {}, getElementById: id => elements[id] ||= {hidden: true},
+    querySelectorAll: () => hasField ? [field] : []};
+  const localStorage = {profile: 'test'};
+  const popup = {id: 'own', url: 'extension://own/main.html'};
+  const calls = [];
+  let receive, portReply, status = 'unpaired';
+  function check(ok, label) {
+    if (!ok) throw Error([adapter, url, status, label, calls].join(' '));
+  }
+  function native(request) {
+    calls.push(request.cmd);
+    if (request.cmd === 'result') return {status: 'paired'};
+    return {status, entries: hasMatch ? [{id: 'one'}] : []};
+  }
+  const runtime = {
+    id: 'own', getURL: file => 'extension://own/' + file,
+    onConnect: {addListener() {}},
+    onMessage: {addListener(fn) { receive = fn; }},
+    sendMessage: request => new Promise(resolve => receive(request, popup, resolve)),
+    connect() {
+      calls.push('pair');
+      return {onMessage: {addListener(fn) { portReply = fn; }}, onDisconnect: {addListener() {}}};
+    },
+    sendNativeMessage: async (_, request) => native(request),
+    connectNative() {
+      let reply;
+      return {onMessage: {addListener(fn) { reply = fn; }}, onDisconnect: {addListener() {}},
+        disconnect() {}, postMessage(request) { if (reply) reply(native(request)); }};
+    },
+  };
+  const chrome = {i18n, runtime, tabs, scripting};
+  eval(scripts[adapter] + '\n' + scripts.background);
+  const open = () => eval(scripts.main);
+  const title = () => elements['state-title'].textContent;
+  const internal = !url?.startsWith('https:');
+  const command = internal ? 'status' : 'list';
+  for (const reason of ['new', 'removed']) {
+    status = 'unpaired';
+    calls.length = 0;
+    await open();
+    check(title() === i18n.getMessage('unpaired_title') && !elements.pair.hidden &&
+      elements.list.hidden && elements.continue.hidden && elements.summon.hidden &&
+      elements.compare.hidden && calls.join() === command, reason);
+    elements.pair.onclick();
+    check(calls.join() === command + ',pair', 'manual pair');
+    status = 'ok';
+    await portReply({status: 'paired'});
+    check(title() === i18n.getMessage('paired_title'), 'paired');
+    check(elements.continue.hidden === !(hasField && hasMatch), 'continue');
+    if (elements.continue.hidden) {
+      const key = adapter === 'safari' ? '⌘Y' : 'Ctrl+Y';
+      check(elements['state-text'].textContent.includes(key), 'login shortcut');
+    }
+    check(calls.join() === command + ',pair,' + command, 'no get or summon');
+    if (internal) {
+      for (status of ['ok', 'locked', 'not_running', 'error']) {
+        calls.length = 0;
+        await open();
+        check(title() === i18n.getMessage('unsupported_page_title') &&
+          elements.pair.hidden && elements.summon.hidden && calls.join() === 'status', 'unsupported');
+      }
+    }
+  }
+  if (adapter === 'safari') {
+    localStorage.pendingPair = 'attempt';
+    status = 'ok';
+    await open();
+    check(title() === i18n.getMessage('paired_title') &&
+      elements.continue.hidden === !(hasField && hasMatch), 'reopened');
+  }
+}
+
 let i18n;
 async function test(locale) {
   const entries = JSON.parse(scripts[locale]);
   i18n = {
     getUILanguage: () => locale,
-    getMessage(key) {
+    getMessage(key, shortcut) {
       if (!entries[key]?.message) throw Error("Missing " + locale + "/" + key);
-      return entries[key].message;
+      return entries[key].message.replace('$1', shortcut);
     },
   };
   for (const scenario of ['one', 'many', 'none', 'unpaired', 'locked', 'refresh', 'navigate', 'switch',
@@ -270,6 +348,11 @@ async function test(locale) {
     await testResume(scenario, 'Win32');
   }
   for (const adapter of ['safari', 'chrome']) {
+    for (const url of ['edge://extensions', 'chrome://newtab', 'about:blank', undefined, 'https://example.com/']) {
+      await testPairPage(adapter, url, false, true);
+    }
+    await testPairPage(adapter, 'https://example.com/login', true, false);
+    await testPairPage(adapter, 'https://example.com/login', true, true);
     for (const status of ['locked', 'not_running', 'unpaired', 'ok', 'no_match', 'unsupported_page',
       'no_bridge', 'error', 'paired', 'waiting', 'pair_failed', 'connecting', 'compare', 'no_field', 'not_found']) {
       await testPopup(adapter, 'MacIntel', status);

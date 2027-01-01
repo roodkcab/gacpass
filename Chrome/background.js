@@ -80,14 +80,26 @@ function matches(page, original) {
   return page?.tabId === original.tabId && page.url === original.url;
 }
 
-async function list(profile, original) {
+async function list(profile, original, afterPair) {
   if (pairing) return {status: 'waiting'};
-  const result = await takePairResult(profile);
-  if (result) return result;
+  const result = afterPair ? {status: 'paired'} : await takePairResult(profile);
+  if (result && result.status !== 'paired') return result;
   const page = await getActivePage();
   if (original && !matches(page, original)) return {status: 'changed'};
-  if (!page) return {status: 'unsupported_page'};
-  return {...await askGacPass(profile, {cmd: 'list', host: page.host}), host: page.host};
+  // 两种请求都先由桥接程序检查配对。内部页面不传网址、不取条目，也不唤起窗口。
+  const reply = await askGacPass(profile, page ? {cmd: 'list', host: page.host} : {cmd: 'status'});
+  if (reply.status === 'unpaired' || reply.status === 'no_bridge') return reply;
+  if (!page) return result || {status: 'unsupported_page'};
+  if (!result) return {...reply, host: page.host};
+  if (reply.status !== 'ok' || !reply.entries.length) return result;
+  try {
+    const frames = await runInPage({tabId: page.tabId, allFrames: true}, page.origin, null);
+    return {...result, canFill: frames.some(frame => frame.result)};
+  } catch (error) {
+    // 有些 HTTPS 页面禁止注入脚本，配对本身仍然成功。
+    console.error(error);
+    return result;
+  }
 }
 
 // 重新读取标签页的网址，由主程序再次核对条目与它是否匹配，弹窗打开后页面跳转也不会填错
@@ -116,7 +128,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (sender.url !== chrome.runtime.getURL('main.html')) return;
   if (message.cmd === 'summon' && sender.id !== chrome.runtime.id) return;
   const task = message.cmd === 'summon' ? openGacPass()
-    : message.cmd === 'list' ? list(message.profile, message.page)
+    : message.cmd === 'list' ? list(message.profile, message.page, message.afterPair)
     : fill(message.profile, message.id, message.page, message.check);
   task.catch(error => {
     console.error(error);

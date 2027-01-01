@@ -106,6 +106,7 @@ namespace
 		if (!session.IsUnlocked() || session.IsIdle()) return Status("locked");
 		auto object = ParseObject(request);
 		auto command = GetString(object, L"cmd");
+		if (command == "status") return Status("ok");
 		auto host = GetString(object, L"host");
 		if (command == "list")
 		{

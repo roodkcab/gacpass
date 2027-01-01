@@ -145,7 +145,7 @@ GP_TEXT(Loaded, L"插件已加载", L"Extension loaded", L"拡張機能を読み
 GP_TEXT(Ready, L"好了", L"Done", L"完了", L"C’est fait", L"Fertig", L"Listo", L"تم")
 GP_TEXT(LoadedAction, L"加载好了", L"Loaded", L"読み込み完了", L"C’est fait", L"Geladen", L"Cargada", L"تم التحميل")
 GP_TEXT(Pair, L"配对", L"Pair", L"ペア設定", L"Associer", L"Koppeln", L"Vincular", L"إقران")
-GP_TEXT(PairHelp, L"在浏览器里打开任意登录页，按 {0}，点“配对”。", L"Open a login page, press {0} and click “Pair”.", L"ログインページで {0} を押して「ペア設定」を選びます。", L"Ouvrez une page de connexion, appuyez sur {0} et cliquez sur « Associer ».", L"Anmeldeseite öffnen, {0} drücken und „Koppeln“ wählen.", L"Abre una página de inicio de sesión, pulsa {0} y elige «Vincular».", L"افتح صفحة تسجيل دخول واضغط {0} ثم «إقران».")
+GP_TEXT(PairHelp, L"在浏览器里按 {0} 或点工具栏上的 GacPass 图标，再点“配对”。", L"Press {0} in your browser or click the GacPass toolbar icon, then click “Pair”.", L"ブラウザで {0} を押すか、ツールバーの GacPass アイコンをクリックし、「ペア設定」を選びます。", L"Dans le navigateur, appuyez sur {0} ou cliquez sur l’icône GacPass de la barre d’outils, puis sur « Associer ».", L"Im Browser {0} drücken oder in der Symbolleiste auf das GacPass-Symbol klicken, dann „Koppeln“ wählen.", L"En el navegador, pulsa {0} o haz clic en el icono de GacPass de la barra de herramientas y elige «Vincular».", L"في المتصفح، اضغط {0} أو انقر على أيقونة GacPass في شريط الأدوات، ثم انقر على «إقران».")
 GP_TEXT(BrowserWaiting, L"正在等浏览器", L"Waiting for browser", L"ブラウザを待っています", L"En attente du navigateur", L"Warten auf den Browser", L"Esperando al navegador", L"بانتظار المتصفح")
 GP_TEXT(RetryPair, L"重试", L"Retry", L"再試行", L"Réessayer", L"Erneut versuchen", L"Reintentar", L"إعادة المحاولة")
 GP_TEXT(ThisComputer, L"这台电脑", L"This computer", L"このパソコン", L"Cet ordinateur", L"Dieser PC", L"Este equipo", L"هذا الحاسوب")

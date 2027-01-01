@@ -90,8 +90,10 @@ Older Safari versions without document targeting or input visibility checks may 
 Each browser profile is paired separately. Device sync can stay off.
 
 1. Complete the steps above in “Add browser”. GacPass starts waiting automatically when “Pair” opens.
-2. Open the extension on a login page and click “Pair”. Place the two windows side by side and keep the popup open while you compare.
+2. On any page, press <kbd>⌘</kbd><kbd>Y</kbd> (<kbd>Ctrl</kbd><kbd>Y</kbd> on Windows and Linux) or click the GacPass toolbar icon, then click “Pair”. Place the two windows side by side and keep the popup open while you compare.
 3. Compare the two 6-digit codes. **Cancel if they differ.** If they match, click “Codes match” in the popup first, then in GacPass.
+
+After pairing, click “Continue filling” if it appears. Otherwise, go to the website’s login page and use the shortcut to fill in your details.
 
 Closing the popup before confirming cancels pairing. After confirming you can close it, and reopen it to see the result. If pairing times out or the vault locks, start again.
 

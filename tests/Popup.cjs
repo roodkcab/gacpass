@@ -11,6 +11,7 @@ const scripts = {
 process.exitCode = 1;
 function complete(error) {
   if (error) throw Error(error);
+  console.log('PASS Chrome and Safari popup: pairing, page eligibility, unlock and fill in seven languages');
   process.exitCode = 0;
 }
 eval(read('tests/Summon.js'));

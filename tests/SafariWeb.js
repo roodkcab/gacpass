@@ -26,7 +26,7 @@ const chrome = {
       resolve(reply);
     })),
   },
-  tabs: {query: async () => [{id: 2, url: 'https://' + host + '/login'}]},
+  tabs: {query: async () => [{id: 2, url: host ? 'https://' + host + '/login' : undefined}]},
   scripting: {executeScript: async ({target, func, args}) => {
     const results = [];
     for (const [documentId, frame] of Object.entries(frames)) {
@@ -66,6 +66,9 @@ async function test() {
   if (mode === 'read') {
     localStorage.pendingPair = attempt;
     assert((await ask('list')).status === 'paired', 'reopened result');
+    host = '';
+    assert((await ask('list')).status === 'unsupported_page', 'paired without a website');
+    host = 'login.example.com';
     assert((await ask('list')).entries.length === 2, 'list');
     host = 'example.com.evil.test';
     assert((await ask('list')).entries.length === 0, 'host mismatch');
@@ -80,6 +83,8 @@ async function test() {
   }
 
   assert((await ask('list')).status === 'unpaired', 'unpaired');
+  host = '';
+  assert((await ask('list')).status === 'unpaired', 'pair without a website');
   connect(popup);
   while (!comparison && !finished) await sleep(20);
   assert(comparison?.status === 'compare' && /^\d{6}$/.test(comparison.code), 'compare');
