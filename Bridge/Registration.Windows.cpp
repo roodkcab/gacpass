@@ -18,6 +18,7 @@ namespace
 		L"manifest.json", L"background.js", L"bridge.js", L"main.js", L"main.html",
 		L"icon-16.png", L"icon-32.png", L"icon-48.png", L"icon-128.png",
 		L"toolbar-16.png", L"toolbar-24.png", L"toolbar-32.png", L"toolbar-48.png",
+#include "BrowserLocales.inc"
 	};
 
 	fs::path Manifest() { return DataDir() / L"com.unifs.gacpass.json"; }
@@ -43,13 +44,14 @@ namespace
 
 	void Install()
 	{
-		fs::create_directories(Folder());
 		for (int i = 0; i < std::size(Files); ++i)
 		{
 			auto resource = FindResourceW(nullptr, MAKEINTRESOURCEW(201 + i), RT_RCDATA);
 			auto data = resource ? LockResource(LoadResource(nullptr, resource)) : nullptr;
 			if (!data) throw std::runtime_error("Missing extension resource.");
-			Update(Folder() / Files[i], { static_cast<const char*>(data), SizeofResource(nullptr, resource) });
+			auto file = Folder() / Files[i];
+			fs::create_directories(file.parent_path());
+			Update(file, { static_cast<const char*>(data), SizeofResource(nullptr, resource) });
 		}
 		std::string path;
 		for (char c : ToUtf8(browser::Executable().c_str()))
@@ -110,8 +112,13 @@ void browser::DisconnectBrowsers()
 		if (error) throw std::system_error(error, std::system_category(), "Unregister browser");
 	}
 	fs::remove(Manifest());
-	for (auto file : Files) fs::remove(Folder() / file);
-	if (fs::exists(Folder()) && fs::is_empty(Folder())) fs::remove(Folder());
+	for (auto file : Files)
+	{
+		auto path = Folder() / file;
+		fs::remove(path);
+		for (auto dir = path.parent_path(); dir != Folder().parent_path() && fs::exists(dir) && fs::is_empty(dir); dir = dir.parent_path())
+			fs::remove(dir);
+	}
 }
 
 void browser::OpenFolder()
