@@ -7,7 +7,8 @@ for (const id of ['note', 'summon', 'pair', 'cancel', 'confirm', 'continue']) {
 }
 
 function stateText(status) {
-  return [message(status + '_title'), message(windows && status === "no_bridge" ? "windows_bridge_body" : status + "_body")];
+  const body = windows && status === 'no_bridge' ? 'windows_bridge_body' : status + '_body';
+  return [message(status + '_title'), message(body)];
 }
 
 // 配置文件只保存公开的随机标识，私钥和服务端指纹由桥接程序管理。

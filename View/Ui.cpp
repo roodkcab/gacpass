@@ -953,7 +953,7 @@ void Ui::Input(const std::string& id, Field& field, const Rect& rect, const Inpu
 	}
 	else if (style.placeholder != L"" && text == L"")
 	{
-		TextStyle hint{ field.font, field.size, palette->sub };
+		TextStyle hint{ TextStyle{}.RightToLeft(style.placeholder) ? Font::Regular : field.font, field.size, palette->sub };
 		if (i18n::Current() != i18n::Language::Chinese)
 		{
 			double needed = canvas.Measure(style.placeholder, hint);
