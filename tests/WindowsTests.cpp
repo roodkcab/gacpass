@@ -1006,6 +1006,24 @@ TEST(Browser_registration)
 	absent();
 }
 
+TEST(Browser_host_path)
+{
+	CHECK_EQ(browser::HostExecutable(), browser::Executable());
+	TempDir temp;
+	const fs::path& local = temp;
+	auto family = L"24933ColossalFruit.GacPass_j02cv3dyzk3bp";
+	auto shared = local / "Microsoft" / "WindowsApps" / "gacpass.exe";
+	auto own = local / "Microsoft" / "WindowsApps" / family / "gacpass.exe";
+	CHECK_EQ(browser::PackagedHost(family, nullptr), browser::Executable());
+	CHECK_EQ(browser::PackagedHost(family, L""), browser::Executable());
+	CHECK_EQ(browser::PackagedHost(family, local.c_str()), browser::Executable());
+	fs::create_directories(own.parent_path());
+	std::ofstream(shared) << "alias";
+	CHECK_EQ(browser::PackagedHost(family, local.c_str()), shared);
+	std::ofstream(own) << "alias";
+	CHECK_EQ(browser::PackagedHost(family, local.c_str()), own);
+}
+
 TEST(Browser_identity_permissions)
 {
 	TempDir temp;

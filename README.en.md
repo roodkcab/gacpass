@@ -12,7 +12,7 @@ No account, no server. Devices sync directly with each other, encrypted.
 [![Latest release](https://img.shields.io/github/v/release/roodkcab/gacpass?style=flat-square&label=release&color=4f8fff)](https://github.com/roodkcab/gacpass/releases/latest)
 [![License](https://img.shields.io/badge/license-Apache--2.0-12b596?style=flat-square)](LICENSE.md)
 
-[**Download**](#download) · [User guide](docs/guide.en.md) · [Security design](docs/security.en.md) · [Building](docs/building.en.md) · [中文](README.md)
+[**Download**](#download) · [User guide](docs/guide.en.md) · [Security design](docs/security.en.md) · [Privacy policy](docs/privacy.en.md) · [Building](docs/building.en.md) · [中文](README.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/vault-dark-en.png">
