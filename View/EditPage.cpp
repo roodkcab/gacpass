@@ -31,6 +31,18 @@ namespace
 	}
 
 	WString Trim(const WString& text) { return Filter(text, false); }
+
+	// Keep the parenthesized app name together, including in right-to-left layouts.
+	std::vector<WString> KeyTitle(Canvas& canvas, double width)
+	{
+		auto title = T(Id::CodeKey);
+		TextStyle style{ Font::Regular, 13 };
+		if (canvas.Measure(title, style) <= width) return { title };
+		auto split = std::max(title.IndexOf(L'（'), title.IndexOf(L'('));
+		auto lines = canvas.Wrap(Trim(title.Left(split)), style, width, true);
+		lines.push_back(title.Right(title.Length() - split));
+		return lines;
+	}
 }
 
 void EditPage::Input::Load(const WString& text)
@@ -367,7 +379,15 @@ void EditPage::Row(const std::string& id, Id label, Input& input, Rect rect, con
 	bool keyRow = &input == &key;
 	if (keyRow)
 	{
-		value.y += ui.TextBlock(T(label), left, rect.y + 11, value.w, Layout::Label, { Font::Regular, 13, p.sub }) - Layout::Label;
+		auto title = KeyTitle(ui.canvas, value.w);
+		value.y -= Layout::Label;
+		for (auto& line : title)
+		{
+			TextStyle style{ Font::Regular, 13, p.sub };
+			if (title.size() > 1 && Current() == Language::Arabic) ui.TextRight(line, value.Right(), value.y, Layout::Label, style);
+			else ui.Text(line, left, value.y, Layout::Label, style);
+			value.y += Layout::Label;
+		}
 		if (input.field.GetText() == L"") ui.TextBlock(hint, left, value.y + 2, value.w, 22, { Font::Regular, 15, p.sub });
 	}
 	else ui.Text(T(label), left, rect.y + 11, Layout::Label, { Font::Regular, 13, p.sub }, value.w);
@@ -448,15 +468,12 @@ void EditPage::Build(const Rect& area)
 	auto now = std::time(nullptr);
 	auto code = PreviewCode(now);
 	bool incomplete = code == L"" && keyBlurred && !ui.IsFocused("edit.key") && Trim(key.field.GetText()) != L"";
-	double previewWidth = code != L"" ? 136 : incomplete ? ui.canvas.Measure(T(Id::IncompleteKey), note) + 12 : 0;
+	double previewWidth = code != L"" ? 160 : incomplete ? ui.canvas.Measure(T(Id::IncompleteKey), note) + Layout::Inset + 12 : 0;
 	bool keyBelow = previewWidth && inner - previewWidth < std::max(120.0, ui.canvas.Measure(T(Id::CodeKey), note));
 	double keyWidth = inner - (keyBelow ? 0 : previewWidth);
-	auto extraLines = [&](Id id, double size)
-	{
-		return ui.canvas.Wrap(T(id), { Font::Regular, size }, keyWidth, Current() != Language::Chinese).size() - 1;
-	};
-	double keyHeight = Layout::Row + Layout::Label * extraLines(Id::CodeKey, 13);
-	if (key.field.GetText() == L"") keyHeight += 22 * extraLines(Id::Optional, 15);
+	double keyHeight = Layout::Row + Layout::Label * (KeyTitle(ui.canvas, keyWidth).size() - 1);
+	if (key.field.GetText() == L"")
+		keyHeight += 22 * (ui.canvas.Wrap(T(Id::Optional), { Font::Regular, 15 }, keyWidth, Current() != Language::Chinese).size() - 1);
 	double height = 2 + Layout::Row * 2 + keyHeight + 2 + extra + controls + tools + (keyBelow ? 38 : 0);
 	ui.Box({ x, y, width, height }, radius::Card, p.field, p.line);
 	double left = x + Layout::Inset;
