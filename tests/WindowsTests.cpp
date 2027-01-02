@@ -739,15 +739,19 @@ namespace view
 			auto history = book->GetHistory(saved);
 			auto count = vault.GetChangeCount();
 			Click("edit");
+			// The desktop can limit the requested window size.
+			bool wide = Control("edit.username.label").rect.w >= 446;
+			double sliderHeight = wide ? 46 : 86;
+			CHECK_EQ(Control("edit.special").rect.y, Control("edit.length").rect.y + (wide ? 0 : 40));
 			CHECK_EQ(Control("edit.title").rect.x, avatar.x + 90);
 			CHECK_EQ(Control("edit.title").rect.y, avatar.y);
 			CHECK_EQ(Control("edit.reference0.label").rect.x, site.x);
-			CHECK_EQ(Control("edit.reference0.label").rect.y, site.y + 46 + 1);
+			CHECK_EQ(Control("edit.reference0.label").rect.y, site.y + sliderHeight + 1);
 			CHECK_EQ(Control("chip.add").rect.x, chip.x);
 			CHECK_EQ(Control("chip.add").rect.y, chip.y);
 			CHECK_EQ(Control("edit.username.label").rect.Center().y, user.Center().y);
 			CHECK_EQ(Control("edit.password.label").rect.Center().y, secret.Center().y);
-			CHECK_EQ(Control("edit.key.label").rect.Center().y, key.Center().y + 46);
+			CHECK_EQ(Control("edit.key.label").rect.Center().y, key.Center().y + sliderHeight);
 			Click("edit.save");
 			CHECK_EQ(vault.GetChangeCount(), count);
 			CHECK_EQ(book->GetHistory(saved).size(), history.size());
