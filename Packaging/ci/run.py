@@ -168,6 +168,11 @@ def build_and_test(temp):
                     raise ValueError(f"missing extension file: {path}")
         if package.name.endswith("macos-arm64.zip") and "GacPass.app/Contents/Resources/licenses/LICENSE.md" not in files:
             raise ValueError("missing GacPass license")
+        if package.suffix == ".exe":
+            if Path("ThirdParty/licenses/quirc.txt").read_bytes() not in package.read_bytes():
+                raise ValueError("missing embedded quirc license")
+        elif not any(Path(name).name == "quirc.txt" for name in files):
+            raise ValueError("missing quirc license")
         annotate("notice", package.name, files)
 
 

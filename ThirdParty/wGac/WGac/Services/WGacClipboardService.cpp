@@ -1,4 +1,7 @@
 #include "WGacClipboardService.h"
+#include "ClipboardImage.h"
+#include <poll.h>
+#include <chrono>
 #include "../Wayland/WaylandDisplay.h"
 #include "../Wayland/WaylandSeat.h"
 #include "../WGacController.h"
@@ -62,11 +65,24 @@ namespace {
     }
 
     // Helper to read all data from fd
-    std::vector<char> ReadFromFd(int fd) {
+    std::vector<char> ReadFromFd(int fd, bool image) {
         std::vector<char> data;
         char buffer[4096];
-        ssize_t n;
-        while ((n = read(fd, buffer, sizeof(buffer))) > 0) {
+        auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        for (;;) {
+            if (image) {
+                pollfd input{fd, POLLIN, 0};
+                if (std::chrono::steady_clock::now() >= deadline || poll(&input, 1, 500) <= 0) {
+                    data.clear();
+                    break;
+                }
+            }
+            auto n = read(fd, buffer, sizeof(buffer));
+            if (n <= 0) break;
+            if (image && data.size() + n > clipboard_image::MaxBytes) {
+                data.clear();
+                break;
+            }
             data.insert(data.end(), buffer, buffer + n);
         }
         close(fd);
@@ -282,7 +298,7 @@ class WGacClipboardReader : public Object, public INativeClipboardReader
             close(descriptors[1]);
         }
         GetWaylandDisplay()->Flush();
-        return ReadFromFd(descriptors[0]);
+        return ReadFromFd(descriptors[0], mime == IMAGE_MIME_PNG);
     }
 public:
     WGacClipboardReader(WGacClipboardService* owner)
@@ -302,7 +318,7 @@ public:
     Ptr<INativeImage> GetImage() override
     {
         auto bytes = Read(formats.image ? IMAGE_MIME_PNG : "");
-        if (bytes.empty()) return nullptr;
+        if (!clipboard_image::FitsPng(bytes.data(), bytes.size())) return nullptr;
         return GetCurrentController()->ImageService()->CreateImageFromMemory(bytes.data(), static_cast<vint>(bytes.size()));
     }
 };

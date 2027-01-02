@@ -7,8 +7,6 @@
 
 namespace
 {
-	constexpr size_t MaxKeyLength = 64;
-
 	int DecodeChar(char c)
 	{
 		if (c >= 'A' && c <= 'Z') return c - 'A';
@@ -36,7 +34,7 @@ namespace
 		for (char c : text)
 		{
 			if (IsSpace(c)) continue;
-			if (c == '=' || length++ == MaxKeyLength) break;
+			if (c == '=' || length++ == MaxTotpKeyLength) break;
 			int value = DecodeChar(c);
 			if (value < 0) return {};
 			bits = bits << 5 | static_cast<uint32_t>(value);

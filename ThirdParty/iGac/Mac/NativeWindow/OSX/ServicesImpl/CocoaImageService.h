@@ -52,6 +52,7 @@ namespace vl {
                 
             public:
                 CocoaImage(INativeImageService* service, NSImage* image);
+                ~CocoaImage() override;
                 
                 INativeImageService*		GetImageService() override;
                 FormatType					GetFormat()  override;

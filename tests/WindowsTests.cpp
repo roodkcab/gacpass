@@ -354,7 +354,7 @@ namespace view
 			window.ShowDeactivated();
 			window.SetClientSize({ 1120, 720 });
 			window.ForceCalculateSizeImmediately();
-			window.ui.paste = [this] { return clipboard->Read(); };
+			window.ui.paste = [this](bool) { return ClipboardPaste{ clipboard->Read(), nullptr }; };
 			Settle();
 			session->Open(Vault::Create(dir, "Example-1"));
 			Settle();
@@ -708,9 +708,21 @@ namespace view
 				CHECK_EQ(editor.title.field.GetText().Length(), 0);
 			}
 			Type("edit.reference0", L"example.co.uk");
+			Type("edit.key", L"otpauth://totp/demo?secret=RZUDQ4GXYYC74J6A");
+			CHECK_EQ(editor.key.field.GetText() == L"RZUDQ4GXYYC74J6A", true);
+			for (auto rejected : { L"otpauth://hotp/demo?secret=RZUDQ4GXYYC74J6A", L"otpauth-migration://offline",
+				L"otpauth://totp/demo?secret=RZUDQ4GXYYC74J6A&algorithm=SHA256", L"otpauth://totp/demo?secret=RZUDQ4GXYYC74J6A&digits=8",
+				L"otpauth://totp/demo?secret=RZUDQ4GXYYC74J6A&period=60", L"otpauth://totp/demo?secret=bad!",
+				L"otpauth://totp/demo?secret=RZUDQ4GXYYC74J6ARZUDQ4GXYYC74J6ARZUDQ4GXYYC74J6ARZUDQ4GXYYC74J6AA" })
+			{
+				Type("edit.key", rejected);
+				CHECK_EQ(editor.key.field.GetText() == L"RZUDQ4GXYYC74J6A", true);
+			}
 			for (auto invalid : { L"jbsw", L"JBSWY3DPEHPK3PX!" })
 			{
-				Type("edit.key", invalid);
+				ui.Focus("edit.key");
+				editor.key.field.SetText(invalid);
+				editor.key.field.changed();
 				CHECK_EQ(editor.PreviewCode(59).Length(), 0);
 				CHECK_EQ(editor.keyBlurred, false);
 				ui.Focus("edit.username");
@@ -806,7 +818,7 @@ namespace view
 			window.SetClientSize({ 1000, 680 });
 			window.ForceCalculateSizeImmediately();
 			auto& ui = window.ui;
-			ui.paste = [this] { return clipboard->Read(); };
+			ui.paste = [this](bool) { return ClipboardPaste{ clipboard->Read(), nullptr }; };
 			Settle();
 			CHECK_EQ(ui.window.w, 1000);
 			CHECK_EQ(ui.window.h, 680);

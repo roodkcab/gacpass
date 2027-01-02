@@ -1,7 +1,7 @@
 #pragma once
 #include "Drag.h"
 #include "Icons.h"
-#include "GacUI.h"
+#include "ViewModel/ClipboardGuard.h"
 #include <functional>
 #include <map>
 #include <string>
@@ -25,6 +25,7 @@ namespace view
 		void SelectAll();
 
 		std::function<void()> changed;
+		std::function<void(const ClipboardPaste&)> pasteKey;
 		std::function<bool(const vl::WString&)> copySelection;
 		std::function<void()> enter;
 		std::function<void(int)> arrow;		// 上 -1，下 1
@@ -90,9 +91,9 @@ namespace view
 
 #ifdef _WIN32
 		std::function<bool(const vl::WString&)> copy;
-		std::function<vl::WString()> paste;
 		bool IsComposing() const;
 #endif
+		std::function<ClipboardPaste(bool)> paste = SystemClipboard::ReadForPaste;
 		Canvas canvas;
 		const Palette* palette = nullptr;
 		double now = 0;				// 毫秒

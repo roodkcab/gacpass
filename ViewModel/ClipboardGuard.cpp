@@ -6,10 +6,17 @@
 using namespace vl;
 using namespace vl::presentation;
 
-WString SystemClipboard::Read()
+ClipboardPaste SystemClipboard::ReadForPaste(bool allowImage)
 {
 	auto reader = GetCurrentController()->ClipboardService()->ReadClipboard();
-	return reader->ContainsText() ? reader->GetText() : WString::Empty;
+	if (reader->ContainsText()) return { reader->GetText(), nullptr };
+	if (allowImage && reader->ContainsImage()) return { {}, reader->GetImage() };
+	return {};
+}
+
+WString SystemClipboard::Read()
+{
+	return ReadForPaste(false).text;
 }
 
 #ifdef _WIN32

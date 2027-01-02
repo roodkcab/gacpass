@@ -6,6 +6,7 @@
 | `GacUI/*.Windows.*` | https://github.com/vczh-libraries/Release | `db519b02c52e89aeea74f91909691706b19b827d` | `Import/` 中的 Vlpp、VlppOS、GacUI Windows 平台文件 |
 | `wGac/WGac/` | https://github.com/vczh-libraries/wGac | `6c3fae06178481cb3800ee37df0970624ebeaaa5` | Wayland 平台层 |
 | `iGac/Mac/` | https://github.com/vczh-libraries/iGac | `65ec6a03611fee3a9b1adf1d8cdd3cff4d93b3d8` | macOS 平台层 |
+| `quirc/` | https://github.com/dlbeer/quirc | `92ebeb5430247769c13c7836e6855fd75b75c850` | lib/ 下的四个 C 文件和两个头文件，ISC 许可见 licenses/quirc.txt |
 
 `Packaging/fonts/` 里的 Geist 和 Geist Mono 取自 https://github.com/vercel/geist-font 1.5.0，未做修改，SIL OFL 1.1 许可证见 `licenses/Geist-OFL-1.1.txt`。
 
@@ -26,6 +27,8 @@
 - `iGac/Mac/NativeWindow/OSX/CocoaBaseView.{h,mm}`、`CocoaWindow.mm`：上字或候选清空后清掉组字状态，原来之后的退格、回车、Tab、方向键都被丢掉；窗口失去焦点时丢弃没上完的字，切换输入框时由 `View/CanvasQuartz.mm` 调用 `discardMarkedText`；输入法给出了字就输入这个字，不再按键位查美式键盘表，中文标点、大写锁定下的数字、Option 字符、小键盘 9 和非美式布局才不会输错或漏掉。补丁尚未合入上游。
 - `wGac/WGac/WGacNativeWindow.{h,cpp}`：内容没有变化时不再每帧重绘，只在提交新内容时请求帧回调。原来窗口可见时一直在重绘，空闲时也占用 CPU。补丁尚未合入上游。
 - `wGac/WGac/Services/WGacClipboardService.cpp`：写剪贴板时附带 `x-kde-passwordManagerHint`，剪贴板历史工具据此不记录密码。补丁尚未合入上游。
+
+- 剪贴板读图在解压前用 `Lib/ClipboardImage.h` 限制大小。涉及 `GacUI.Windows.cpp`、`CocoaClipboardService.mm` 和 `WGacClipboardService.cpp`。`CocoaImageService.{h,mm}` 在图片销毁时释放 NSImage，借用的系统图标先 retain。Wayland 还限制图片传输时间，`WGacImageService.cpp` 在释放临时 RGBA 数据前清零。
 
 升级 iGac 或 wGac 时，如果上游还没有这些修复，需要重新套用。
 

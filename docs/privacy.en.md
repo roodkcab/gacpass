@@ -8,7 +8,8 @@ Effective January 2, 2027. This policy covers the GacPass desktop app and the Ga
 
 ## Data kept on your computer
 
-- The names, user names, passwords, one-time code keys, websites and tags you enter are stored in an encrypted vault on your computer. Neither the master password nor a hash of it is stored.
+- The names, user names, passwords, two-factor keys, websites and tags you enter are stored in an encrypted vault on your computer. Neither the master password nor a hash of it is stored.
+- GacPass reads QR images pasted into the two-factor key field on your device. It never saves or uploads the images. Saving the entry stores the key in the encrypted vault.
 - The data directory also holds a few files outside the vault: the data key, encrypted with your master password; your theme and language preferences; and local identity files for paired browsers, which only your user, the system and administrators can read and which contain none of your passwords.
 - The [user guide](guide.en.md#data-and-backup) explains where the data directory is and how to back it up. Uninstalling GacPass does not delete it. To erase your data, delete that directory and any backups you made.
 

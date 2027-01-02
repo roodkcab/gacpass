@@ -29,7 +29,7 @@ No account, no server. Devices sync directly with each other, encrypted.
 | 🔄 **Direct device sync** | Compare a 6-digit code once and two devices sync directly, without any server. Connections use a post-quantum hybrid key exchange. |
 | 🎲 **Password generator** | New entries start with a random password. Adjust its length and number of symbols or type your own. |
 | 🌐 **Browser filling** | Press <kbd>⌘</kbd><kbd>Y</kbd> or <kbd>Ctrl</kbd><kbd>Y</kbd> on a login page to fill in the user name and password. Works with Safari and Chromium browsers. |
-| ⏱️ **One-time codes** | Two-factor codes sit next to the password and copy with one click. |
+| ⏱️ **Built-in two-factor authentication** | Paste a screenshot of the site’s setup QR code to generate six-digit verification codes. |
 | 🏷️ **Tags and groups** | Drag entries onto a tag, then find them with a search like `#work/mail`. |
 | 🧹 **Cleans up after itself** | Copied passwords leave the clipboard after 30 seconds, and the vault locks after 10 idle minutes. |
 | 🌍 **Seven languages** | Choose English, Simplified Chinese, Japanese, French, German, Spanish or Arabic in Settings → Language. |

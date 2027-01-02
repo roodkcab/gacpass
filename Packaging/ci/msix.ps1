@@ -50,6 +50,7 @@ function Test-Package([string]$Package, [xml]$Manifest, [string]$Work, [string]$
         Invoke-Tool $SignTool @('sign', '/fd', 'SHA256', '/sha1', $cert.Thumbprint, $signed)
         Add-AppxPackage -Path $signed
         $installed = Get-AppxPackage -Name $identity.Name
+        if (!(Test-Path "$($installed.InstallLocation)\licenses\quirc.txt")) { throw 'Missing quirc license' }
         $family = $installed.PackageFamilyName
         $aliases = "$env:LOCALAPPDATA\Microsoft\WindowsApps"
 

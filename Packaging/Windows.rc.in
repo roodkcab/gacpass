@@ -7,6 +7,7 @@
 104 RCDATA "fonts/GeistMono-Regular.ttf"
 105 RCDATA "fonts/GeistMono-Medium.ttf"
 106 RCDATA "../ThirdParty/licenses/Geist-OFL-1.1.txt"
+107 RCDATA "../ThirdParty/licenses/quirc.txt"
 
 201 RCDATA "../Chrome/manifest.json"
 202 RCDATA "../Chrome/background.js"

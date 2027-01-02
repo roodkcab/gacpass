@@ -95,6 +95,11 @@ namespace vl {
                 frames.Resize(count);
             }
             
+            CocoaImage::~CocoaImage()
+            {
+                [nsImage release];
+            }
+
             INativeImageService* CocoaImage::GetImageService()
             {
                 return imageService;
@@ -223,7 +228,7 @@ namespace vl {
                         
                         return Ptr(new CocoaImage(this, smallIcon));
                     }
-                    return Ptr(new CocoaImage(this, image));
+                    return Ptr(new CocoaImage(this, [image retain]));
                 }
                 return nullptr;
             }

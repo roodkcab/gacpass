@@ -334,11 +334,14 @@ Ptr<INativeImage> WGacImageService::CreateImageFromMemory(void* buffer, vint len
 
     cairo_surface_t* surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height);
     if (cairo_surface_status(surface) != CAIRO_STATUS_SUCCESS) {
+        cairo_surface_destroy(surface);
+        explicit_bzero(pixels, static_cast<size_t>(width) * height * 4);
         stbi_image_free(pixels);
         return nullptr;
     }
 
     copy_rgba_to_surface(pixels, width, height, surface);
+    explicit_bzero(pixels, static_cast<size_t>(width) * height * 4);
     stbi_image_free(pixels);
 
     return Ptr(new WGacImage(this, surface));

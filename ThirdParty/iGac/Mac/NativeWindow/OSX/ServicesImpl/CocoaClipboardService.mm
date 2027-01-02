@@ -8,6 +8,8 @@
 
 #include "CocoaClipboardService.h"
 #include "CocoaImageService.h"
+#include "ClipboardImage.h"
+#import <ImageIO/ImageIO.h>
 #include "../CocoaHelper.h"
 
 #import <Cocoa/Cocoa.h>
@@ -199,8 +201,18 @@ CocoaClipboardReader
                 {
                     data = [pasteboard dataForType:NSPasteboardTypePNG];
                 }
-                if (data)
+                if (data && data.length <= clipboard_image::MaxBytes)
                 {
+                    auto source = CGImageSourceCreateWithData((__bridge CFDataRef)data, nullptr);
+                    if (!source) return nullptr;
+                    auto props = CGImageSourceCopyPropertiesAtIndex(source, 0, nullptr);
+                    CFRelease(source);
+                    if (!props) return nullptr;
+                    NSDictionary* values = (__bridge NSDictionary*)props;
+                    bool fits = clipboard_image::Fits([values[(__bridge NSString*)kCGImagePropertyPixelWidth] longLongValue],
+                                                      [values[(__bridge NSString*)kCGImagePropertyPixelHeight] longLongValue]);
+                    CFRelease(props);
+                    if (!fits) return nullptr;
                     auto images = service->imageService ? service->imageService : GetCurrentController()->ImageService();
                     return images->CreateImageFromMemory(
                         (void*)[data bytes],

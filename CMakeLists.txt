@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(GacPass VERSION 2.2.0 LANGUAGES C CXX)
+project(GacPass VERSION 2.3.0 LANGUAGES C CXX)
 
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
@@ -68,7 +68,7 @@ if(APPLE)
     set_source_files_properties(${IGAC_DIR}/NativeWindow/CocoaAutomationService.cpp PROPERTIES COMPILE_OPTIONS "-x;objective-c++")
     target_include_directories(GacPlatform SYSTEM PUBLIC ${IGAC_DIR})
     target_link_libraries(GacPlatform PUBLIC GacUI
-        "-framework Cocoa" "-framework Quartz" "-framework CoreGraphics"
+        "-framework ImageIO" "-framework Cocoa" "-framework Quartz" "-framework CoreGraphics"
         "-framework UniformTypeIdentifiers" "-framework Carbon")
 elseif(WIN32)
     add_library(GacPlatform STATIC ${GACUI_DIR}/GacUI.Windows.cpp)
@@ -101,6 +101,7 @@ else()
     target_link_libraries(GacPlatform PUBLIC GacUI PkgConfig::WGAC X11::X11 X11::Xfixes ${CMAKE_DL_LIBS} rt)
 endif()
 if(TARGET GacPlatform)
+    target_include_directories(GacPlatform PRIVATE Lib)
     target_compile_options(GacPlatform PRIVATE -w)
 endif()
 
@@ -182,6 +183,7 @@ add_library(GacPassCore STATIC
     Lib/bridge/HostMatch.cpp
     Lib/PasswordGenerator.cpp
     Lib/Totp.cpp
+    Lib/TwoFactor.cpp
     Lib/Utf8.cpp
     Lib/vault/LegacyImport.cpp
     Lib/vault/Sqlite.cpp
@@ -230,6 +232,11 @@ set(VIEW_SOURCES
     View/BrowserSetup.cpp
     View/Drag.cpp
     View/EditPage.cpp
+    View/Qr.cpp
+    ThirdParty/quirc/quirc.c
+    ThirdParty/quirc/identify.c
+    ThirdParty/quirc/decode.c
+    ThirdParty/quirc/version_db.c
     View/EntryTags.cpp
     View/Glide.cpp
     View/Icons.cpp
@@ -247,6 +254,7 @@ set(VIEW_SOURCES
     View/VaultPage.cpp
 )
 if(WIN32)
+    set(CMAKE_C_STANDARD 17)
     add_library(GacPassViews STATIC ${VIEW_SOURCES} View/CanvasDirect2D.cpp View/Windows.cpp
         Bridge/Registration.Windows.cpp View/Summon.Windows.cpp)
     target_link_libraries(GacPassViews PUBLIC GacPassUI GacPlatform)
@@ -277,6 +285,7 @@ else()
     target_link_libraries(GacPass PRIVATE GacPassUI GacPlatform)
 endif()
 if(APPLE)
+    set_source_files_properties(View/Qr.cpp PROPERTIES LANGUAGE OBJCXX)
     target_sources(GacPass PRIVATE View/CanvasQuartz.mm View/Summon.mm)
     set_source_files_properties(View/Summon.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 elseif(NOT WIN32)

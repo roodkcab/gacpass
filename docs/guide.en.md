@@ -20,9 +20,11 @@ Choose **Settings → Language** to follow the system or select English, Simplif
 
 **Restoring a password.** Before saving, click the restore link below the password field to cycle through the original password, passwords you typed and generated passwords you copied. Saving, discarding changes or locking clears these temporary copies. Editing an entry does not change your password on the website.
 
-**Verification code key.** Paste the key from the site to check the six-digit code and countdown. An incomplete key won’t prevent saving.
+**Two-factor key (Google Authenticator).** From the site’s two-factor setup page, copy the key, a screenshot of the QR code or an `otpauth://totp/` link. Click the key field and press Ctrl+V (⌘V on macOS). For a screenshot, copy the image itself. GacPass reads it locally and fills in just the key. Check the six-digit code and countdown, complete setup on the site and save the entry.
 
-**Save or cancel.** Click **Save** or press Ctrl+S (⌘S on macOS). Enter also saves in the name, user name, password, verification code key and website fields. In the tag field, Enter selects a tag. Press Esc or click **Cancel** to leave. For unsaved changes, choose **Keep editing** or **Discard changes**. Locking or quitting clears drafts immediately.
+GacPass supports six-digit SHA1 codes that refresh every 30 seconds. An unreadable image or unsupported format leaves the existing key unchanged. If you keep passwords and two-factor keys in the same vault, a leaked master password can expose both.
+
+**Save or cancel.** Click **Save** or press Ctrl+S (⌘S on macOS). Enter also saves in the name, user name, password, two-factor key and website fields. In the tag field, Enter selects a tag. Press Esc or click **Cancel** to leave. For unsaved changes, choose **Keep editing** or **Discard changes**. Locking or quitting clears drafts immediately.
 
 **Copying.** Double-click an entry, or select it in the search box with the arrow keys and press Enter, to copy the password. Copied text leaves the clipboard after 30 seconds, and immediately when GacPass locks or quits. If you have copied something else in the meantime, GacPass leaves it alone.
 

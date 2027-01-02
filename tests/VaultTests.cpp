@@ -2,6 +2,8 @@
 #include "PasswordGenerator.h"
 #include "Platform.h"
 #include "Totp.h"
+#include "TwoFactor.h"
+#include "ClipboardImage.h"
 #include "Utf8.h"
 #include "vault/LegacyImport.h"
 #include <algorithm>
@@ -1024,6 +1026,90 @@ TEST(Failed_import_leaves_nothing)
 /***********************************************************************
 验证码与密码生成
 ***********************************************************************/
+
+TEST(Totp_paste)
+{
+	std::string key;
+	for (auto text : { "otpauth://totp/demo?secret=RZUDQ4GXYYC74J6A",
+		" OTPAUTH://ToTP/demo%20account?Period=30&ALGORITHM=sHa1&%73ecret=%52ZUDQ4GXYYC74J6A&digits=%36 " })
+	{
+		for (bool qr : { false, true })
+		{
+			key.clear();
+			CHECK_EQ(ParseKey(text, qr, key) == KeyResult::Ready, true);
+			CHECK_EQ(key == "RZUDQ4GXYYC74J6A", true);
+		}
+	}
+	CHECK_EQ(ParseKey("rzud q4gx yyc7 4j6a", false, key) == KeyResult::Ready, true);
+	CHECK_EQ(key == "rzudq4gxyyc74j6a", true);
+	CHECK_EQ(ParseKey("otpauth://totp/demo?secret=RZUDQ4GXYYC74J6ABA%3D%3D%3D%3D%3D%3D", true, key) == KeyResult::Ready, true);
+	CHECK_EQ(key == "RZUDQ4GXYYC74J6ABA======", true);
+}
+
+namespace
+{
+	void RejectKey(std::string_view text)
+	{
+		for (bool qr : { false, true })
+		{
+			std::string key = "unchanged";
+			CHECK_EQ(ParseKey(text, qr, key) == KeyResult::Unsupported, true);
+			CHECK_EQ(key == "unchanged", true);
+		}
+	}
+}
+
+TEST(Totp_hotp)
+{
+	RejectKey("otpauth://hotp/demo?secret=RZUDQ4GXYYC74J6A");
+}
+
+TEST(Totp_migration)
+{
+	RejectKey("otpauth-migration://offline?data=sample");
+}
+
+TEST(Totp_algorithm)
+{
+	RejectKey("otpauth://totp/demo?secret=RZUDQ4GXYYC74J6A&algorithm=SHA256");
+}
+
+TEST(Totp_digits)
+{
+	RejectKey("otpauth://totp/demo?digits=8&secret=RZUDQ4GXYYC74J6A");
+}
+
+TEST(Totp_period)
+{
+	RejectKey("otpauth://totp/demo?secret=RZUDQ4GXYYC74J6A&Per%69od=60");
+}
+
+TEST(Totp_overlong)
+{
+	RejectKey("otpauth://totp/demo?secret=" + std::string(65, 'A'));
+	RejectKey("otpauth://totp/demo?secret=RZUDQ4GXYYC74J6A&period=" + std::string(9000, '3'));
+}
+
+TEST(Totp_invalid)
+{
+	for (auto value : { "", "A", "RZUDQ4GXYYC74J6!", "RZUDQ4GXYYC74J6A=", "RZUDQ4GXYYC74J6A%00", "%FG",
+		"RZUDQ4GXYYC74J6A&secret=RZUDQ4GXYYC74J6A" })
+		RejectKey(std::string("otpauth://totp/demo?secret=") + value);
+}
+
+TEST(Totp_no_qr)
+{
+	std::string key = "unchanged";
+	for (auto value : { "", "https://example.org/", "RZUDQ4GXYYC74J6A" })
+	{
+		CHECK_EQ(ParseKey(value, true, key) == KeyResult::NotFound, true);
+		CHECK_EQ(key == "unchanged", true);
+	}
+	CHECK_EQ(clipboard_image::Fits(1, 1), false);
+	CHECK_EQ(clipboard_image::Fits(8192, 8192), false);
+	CHECK_EQ(clipboard_image::Fits(INT64_MAX, INT64_MAX), false);
+	CHECK_EQ(clipboard_image::Fits(5120, 2880), true);
+}
 
 TEST(Totp_rfc6238_vectors)
 {

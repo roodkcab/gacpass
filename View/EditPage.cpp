@@ -1,6 +1,7 @@
 #include "EditPage.h"
 #include "VaultPage.h"
 #include "Totp.h"
+#include "Qr.h"
 #include "bridge/HostMatch.h"
 #include "Utf8.h"
 #include <algorithm>
@@ -54,6 +55,20 @@ EditPage::EditPage(Ui& _ui, Toast& _toast, Ptr<gacpass::ICodeBookViewModel> _vie
 	draft.changed = username.field.changed = [this] { Changed(); };
 	title.field.changed = [this] { titleMissing = false; Changed(); };
 	key.field.changed = [this] { keyBlurred = false; Changed(); };
+	key.field.pasteKey = [this](const ClipboardPaste& content)
+	{
+		std::string secret;
+		auto result = content.text.Length() > MaxKeyInput ? KeyResult::Unsupported :
+			content.text.Length() ? ParseKey(ToUtf8(content.text), false, secret) : ReadQr(content.image.Obj(), secret);
+		if (result != KeyResult::Ready)
+		{
+			auto message = result == KeyResult::NotFound ? Id::NoQr : Id::UnsupportedKey;
+			toast.Show([message] { return T(message); }, 3000, false);
+			return;
+		}
+		key.field.SetText(FromUtf8(secret));
+		key.field.changed();
+	};
 	key.field.blur = [this] { keyBlurred = true; ui.Invalidate(); };
 	password.field.copySelection = [this](const WString& value) { return Copy(value); };
 	password.field.blur = [this] { typing = false; };
@@ -311,13 +326,9 @@ WString EditPage::StrengthMessage(int level)
 
 WString EditPage::PreviewCode(int64_t now)
 {
-	auto secret = Filter(key.field.GetText(), true);
-	std::wstring_view text(secret.Buffer());
-	auto end = text.find_first_of(L'=');
-	auto body = text.substr(0, end);
-	if (body.size() < 16 || body.find_first_not_of(L"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz234567") != text.npos) return {};
-	if (end != text.npos && text.find_first_not_of(L'=', end) != text.npos) return {};
-	return FromUtf8(Totp(ToUtf8(secret), now));
+	auto secret = ToUtf8(Filter(key.field.GetText(), true));
+	if (!IsPreviewKey(secret)) return {};
+	return FromUtf8(Totp(secret, now));
 }
 
 void EditPage::DrawPassword(const Rect& rect, bool mask)
@@ -353,9 +364,15 @@ void EditPage::Row(const std::string& id, Id label, Input& input, Rect rect, con
 	auto value = Rect{ left, rect.y + 11 + Layout::Label, rect.w - 2 * Layout::Inset, Layout::Value };
 	bool focused = ui.IsFocused(id);
 	bool preview = &input == &password && !focused && input.field.GetText() != L"";
-	ui.Text(T(label), left, rect.y + 11, Layout::Label, { Font::Regular, 13, p.sub }, rect.w - 2 * Layout::Inset);
+	bool keyRow = &input == &key;
+	if (keyRow)
+	{
+		value.y += ui.TextBlock(T(label), left, rect.y + 11, value.w, Layout::Label, { Font::Regular, 13, p.sub }) - Layout::Label;
+		if (input.field.GetText() == L"") ui.TextBlock(hint, left, value.y + 2, value.w, 22, { Font::Regular, 15, p.sub });
+	}
+	else ui.Text(T(label), left, rect.y + 11, Layout::Label, { Font::Regular, 13, p.sub }, value.w);
 	ui.Hit(id + ".label", rect, [this, id] { ui.Focus(id); }).focusable = false;
-	ui.Input(id, input.field, value, { .placeholder = hint, .left = 0, .right = 0, .focusRing = false,
+	ui.Input(id, input.field, value, { .placeholder = keyRow ? WString() : hint, .left = 0, .right = 0, .focusRing = false,
 		.leftToRight = true, .frameless = true, .preview = preview });
 	if (preview) DrawPassword(value, !isNew && !current.bits && !password.IsChanged());
 	if (focused) ui.canvas.Stroke(Path::Round(rect.Inset(1), 10), p.accent, 2);
@@ -433,7 +450,14 @@ void EditPage::Build(const Rect& area)
 	bool incomplete = code == L"" && keyBlurred && !ui.IsFocused("edit.key") && Trim(key.field.GetText()) != L"";
 	double previewWidth = code != L"" ? 136 : incomplete ? ui.canvas.Measure(T(Id::IncompleteKey), note) + 12 : 0;
 	bool keyBelow = previewWidth && inner - previewWidth < std::max(120.0, ui.canvas.Measure(T(Id::CodeKey), note));
-	double height = 2 + Layout::Row * 3 + 2 + extra + controls + tools + (keyBelow ? 38 : 0);
+	double keyWidth = inner - (keyBelow ? 0 : previewWidth);
+	auto extraLines = [&](Id id, double size)
+	{
+		return ui.canvas.Wrap(T(id), { Font::Regular, size }, keyWidth, Current() != Language::Chinese).size() - 1;
+	};
+	double keyHeight = Layout::Row + Layout::Label * extraLines(Id::CodeKey, 13);
+	if (key.field.GetText() == L"") keyHeight += 22 * extraLines(Id::Optional, 15);
+	double height = 2 + Layout::Row * 2 + keyHeight + 2 + extra + controls + tools + (keyBelow ? 38 : 0);
 	ui.Box({ x, y, width, height }, radius::Card, p.field, p.line);
 	double left = x + Layout::Inset;
 	y += 1;
@@ -467,8 +491,8 @@ void EditPage::Build(const Rect& area)
 		y += extra;
 	}
 	divider();
-	Row("edit.key", Id::CodeKey, key, { x, y, width - (keyBelow ? 0 : previewWidth), Layout::Row }, T(Id::Optional));
-	double center = y + (keyBelow ? Layout::Row + 14 : Layout::Row / 2);
+	Row("edit.key", Id::CodeKey, key, { x, y, keyWidth + 2 * Layout::Inset, keyHeight }, T(Id::Optional));
+	double center = y + (keyBelow ? keyHeight + 14 : keyHeight / 2);
 	if (code != L"")
 	{
 		ui.TextRight(code.Sub(0, 3) + L" " + code.Sub(3, 3), right - 62, center - 16, 32, { Font::MonoMedium, 20, p.ink });
@@ -477,7 +501,7 @@ void EditPage::Build(const Rect& area)
 		ui.WakeAfter(200);
 	}
 	else if (incomplete) ui.TextRight(T(Id::IncompleteKey), right - Layout::Inset, center - 10, 20, { Font::Regular, 13, p.warn });
-	y += Layout::Row + 1 + (keyBelow ? 38 : 0) + Layout::Gap;
+	y += keyHeight + 1 + (keyBelow ? 38 : 0) + Layout::Gap;
 	y = BuildReferences(x, y, width);
 	ui.EndScroll(y);
 

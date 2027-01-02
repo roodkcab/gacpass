@@ -1,8 +1,5 @@
 #include "MainWindow.h"
 #include "Messages.h"
-#ifdef _WIN32
-#include "ViewModel/ClipboardGuard.h"
-#endif
 #if defined(__APPLE__) || defined(_WIN32)
 #include "Platform.h"
 #endif
@@ -95,7 +92,6 @@ MainWindow::MainWindow(Ptr<gacpass::IViewModel> viewModel, const std::filesystem
 {
 #ifdef _WIN32
 	ui.copy = [this](const WString& text) { return codeBook->Copy(text); };
-	ui.paste = [] { return SystemClipboard().Read(); };
 #endif
 	LoadLanguage(dataDir);
 	settings.selectLanguage = [this](Language language)

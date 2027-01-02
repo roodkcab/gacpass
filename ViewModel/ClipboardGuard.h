@@ -9,9 +9,16 @@ public:
 	virtual bool ClearIfUnchanged(const vl::WString& previous) { return Read() != previous || Write(L""); }
 };
 
+struct ClipboardPaste
+{
+	vl::WString text;
+	vl::Ptr<vl::presentation::INativeImage> image;
+};
+
 class SystemClipboard : public vl::Object, public IClipboard
 {
 public:
+	static ClipboardPaste ReadForPaste(bool allowImage);
 	vl::WString Read()override;
 	bool Write(const vl::WString& text)override;
 #ifdef _WIN32

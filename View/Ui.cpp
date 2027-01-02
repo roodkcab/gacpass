@@ -675,6 +675,24 @@ bool Ui::KeyDown(const gac::NativeWindowKeyInfo& arguments)
 #else
 	bool shortcut = arguments.ctrl;
 #endif
+#ifdef _WIN32
+	bool pasteShortcut = shortcut && !arguments.osSuper;
+#elif defined(__APPLE__)
+	bool pasteShortcut = shortcut && !arguments.ctrl && !arguments.shift;
+#else
+	bool pasteShortcut = shortcut && !arguments.osSuper && !arguments.shift;
+#endif
+	if (pasteShortcut && !arguments.alt && arguments.code == gac::VKEY::KEY_V)
+	{
+		auto region = FindRegion(focused);
+		if (auto field = region ? region->field : nullptr)
+		{
+			auto content = paste(bool(field->pasteKey));
+			if (field->pasteKey) field->pasteKey(content);
+			else if (content.text != L"") field->box->SetSelectionText(content.text);
+		}
+		return true;
+	}
 	if (shortcut && !arguments.alt && !arguments.shift)
 	{
 		using Key = gac::VKEY;
@@ -704,15 +722,6 @@ bool Ui::KeyDown(const gac::NativeWindowKeyInfo& arguments)
 	{
 		auto region = FindRegion(focused);
 		auto box = region && region->field ? region->field->box : nullptr;
-		if (arguments.code == gac::VKEY::KEY_V)
-		{
-			if (box)
-			{
-				auto text = paste();
-				if (text != L"") box->SetSelectionText(text);
-			}
-			return true;
-		}
 		if (arguments.code == gac::VKEY::KEY_C || arguments.code == gac::VKEY::KEY_X)
 		{
 			if (box && box->CanCopy() && copy(box->GetSelectionText()) && arguments.code == gac::VKEY::KEY_X)
