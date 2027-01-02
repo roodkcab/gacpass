@@ -12,13 +12,17 @@ Choose **Settings → Language** to follow the system or select English, Simplif
 
 ## Everyday use
 
-**New entries.** Click **+** beside the search box. The password is already filled in. Enter a name or leave it blank to use a name based on the first website. Use **Add website** for another address. Select or create tags with **+ Tag**. Changes to tags are saved with the entry.
+**New entries.** Click **+** beside the search box. The password is already filled in. Enter a name or leave it blank to use a name based on the first website. Use **Add website** for another address. For an existing account, replace the generated password with your actual password.
 
-**Editing.** Click the pencil in the details pane. Focus the password field to reveal or edit it. Clearing it and saving leaves the entry without a password. Click the circular arrows to generate another password. Use the sliders icon to adjust length and symbols for this session. You can restore the original password, one you typed, or a generated password you copied. Strength is advisory. Remember to change the password on the website too.
+**Tagging an entry.** When adding or editing an entry, click **+ Tag**. Pick from the list or type the full name. Moving to another field or saving accepts that name even without Enter. If several tags share a name, the first in sidebar order wins. Pick a different one explicitly if needed. Tags are saved with the entry.
+
+**Editing.** Click the pencil in the details pane. Focus the password field to reveal or edit it. Clearing it and saving leaves the entry without a password. Click the circular arrows to generate another password. Use the sliders to adjust the length and number of symbols. Each adjustment generates a new password. The strength indicator is advisory.
+
+**Restoring a password.** Before saving, click the restore link below the password field to cycle through the original password, passwords you typed and generated passwords you copied. Saving, discarding changes or locking clears these temporary copies. Editing an entry does not change your password on the website.
 
 **Verification code key.** Paste the key from the site to check the six-digit code and countdown. An incomplete key won’t prevent saving.
 
-**Save or cancel.** Press Enter in a text field or Ctrl+S (⌘S on macOS) to save. Press Esc or click **Cancel** to leave. For unsaved changes, choose **Keep editing** or **Discard changes**. Locking or quitting clears drafts immediately.
+**Save or cancel.** Click **Save** or press Ctrl+S (⌘S on macOS). Enter also saves in the name, user name, password, verification code key and website fields. In the tag field, Enter selects a tag. Press Esc or click **Cancel** to leave. For unsaved changes, choose **Keep editing** or **Discard changes**. Locking or quitting clears drafts immediately.
 
 **Copying.** Double-click an entry, or select it in the search box with the arrow keys and press Enter, to copy the password. Copied text leaves the clipboard after 30 seconds, and immediately when GacPass locks or quits. If you have copied something else in the meantime, GacPass leaves it alone.
 
@@ -64,7 +68,7 @@ Showing an address or clicking “Connect” turns on sync. If sync was off, lea
 
 ## Browser extension
 
-**Upgrading from 2.0.** Quit GacPass and replace the application. Keep the same data directory and browser profile. Replace the unpacked `Chrome` folder in place and click Reload on the browser’s extensions page. If you move the program on macOS or Linux, run the registration script again. Restart Safari for the bundled extension. Your existing pairings carry over.
+**Upgrading from 2.0 or 2.1.** Quit GacPass and replace the application. Keep the same data directory and browser profile. On Windows, launch the new app once to refresh an existing registration and extension files. On macOS or Linux, replace the unpacked `Chrome` folder in place and rerun the registration script if you moved the app. Then click Reload on the Chromium browser’s extensions page. For Safari, restart the browser and allow unsigned extensions again. Your existing pairings carry over.
 
 **First setup.** Unlock GacPass and select Devices → Add browser. On macOS, choose “Safari” or “Chrome and Edge”. Follow the steps for your platform.
 

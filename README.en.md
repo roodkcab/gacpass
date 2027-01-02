@@ -27,11 +27,12 @@ No account, no server. Devices sync directly with each other, encrypted.
 |---|---|
 | 🔒 **Fully encrypted vault** | The whole database file is encrypted with AES-256. Argon2id protects the key with your master password. Neither the password nor its hash is stored. |
 | 🔄 **Direct device sync** | Compare a 6-digit code once and two devices sync directly, without any server. Connections use a post-quantum hybrid key exchange. |
+| 🎲 **Password generator** | New entries start with a random password. Adjust its length and number of symbols or type your own. |
 | 🌐 **Browser filling** | Press <kbd>⌘</kbd><kbd>Y</kbd> or <kbd>Ctrl</kbd><kbd>Y</kbd> on a login page to fill in the user name and password. Works with Safari and Chromium browsers. |
 | ⏱️ **One-time codes** | Two-factor codes sit next to the password and copy with one click. |
 | 🏷️ **Tags and groups** | Drag entries onto a tag, then find them with a search like `#work/mail`. |
 | 🧹 **Cleans up after itself** | Copied passwords leave the clipboard after 30 seconds, and the vault locks after 10 idle minutes. |
-| **Seven languages** | Choose English, Simplified Chinese, Japanese, French, German, Spanish or Arabic in Settings → Language. |
+| 🌍 **Seven languages** | Choose English, Simplified Chinese, Japanese, French, German, Spanish or Arabic in Settings → Language. |
 | 🎨 **Native interface** | Written in C++ with [GacUI](https://github.com/vczh-libraries/GacUI), with no embedded browser. Comes with a dark and a light theme. |
 
 <div align="center">
@@ -54,16 +55,17 @@ Get the latest version from [GitHub Releases](https://github.com/roodkcab/gacpas
 ## Quick start
 
 1. **Set a master password.** Open GacPass, choose a master password and unlock the vault.
-2. **Add an entry.** Click <kbd>+</kbd> and enter the website, user name and password. GacPass can generate the password.
-3. **Copy a password.** Double-click an entry, or select it in the search box and press Enter.
-4. **Connect a browser or another device.** On Devices, select Add browser or Add device. Confirm only if both sides show the same 6-digit code. To pair a browser, follow the setup steps, then click the GacPass toolbar icon on any page and select “Pair”. Confirm in the extension first, then in GacPass.
+2. **Add an entry.** Click <kbd>+</kbd> next to search and enter a name or website. For an existing account, replace the random password with the one you already use. Click **Save**.
+3. **Edit an entry.** Select it, click the pencil in the details pane, make your changes and click **Save**. [Changing and restoring passwords](docs/guide.en.md#everyday-use)
+4. **Copy a password.** Double-click an entry, or select it in the search box and press Enter.
+5. **Connect a browser or another device.** On Devices, select Add browser or Add device. Confirm only if both sides show the same 6-digit code. To pair a browser, follow the setup steps, then click the GacPass toolbar icon on any page and select “Pair”. Confirm in the extension first, then in GacPass.
 
 > [!IMPORTANT]
 > Your data **cannot be recovered** without the master password. Always back up `gacpass.db` and `vault.json` together; here is [where to find them](docs/guide.en.md#data-and-backup).
 
 Upgrading from 1.x? [Import the old database](docs/guide.en.md#importing-a-1x-database) **before** you create a new vault.
 
-Upgrading from 2.0? Quit GacPass, replace it and reload the [extension](docs/guide.en.md#browser-extension). Your vault and pairings carry over. Update all synced devices to get the pairing fix.
+Upgrading from 2.0 or 2.1? Quit GacPass, replace the app and update the [extension](docs/guide.en.md#browser-extension). Your vault and pairings carry over. If you skipped **Use** after generating a password, the entry may have an empty password. See the [release notes](RELEASE.md#gacpass-22-in-english) for what to check.
 
 ## Platform support
 
