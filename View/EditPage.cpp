@@ -122,7 +122,7 @@ void EditPage::Clear()
 	backups.clear();
 	current = {};
 	typing = false;
-	asking = dirty = titleMissing = options = keyBlurred = false;
+	asking = dirty = titleMissing = keyBlurred = false;
 	for (auto input : { &title, &username, &password, &key }) input->Load(L"");
 	for (auto& input : contents) input->Load(L"");
 	ui.Invalidate();
@@ -425,7 +425,7 @@ void EditPage::Build(const Rect& area)
 	bool below = restore && (wrap || messageWidth + restoreWidth + 127 > inner);
 	double extra = strength ? noteHeight + (below ? 28 : 0) + 13 : 0;
 	bool wide = inner >= 408;
-	double controls = options ? (wide ? 46 : 86) : 0;
+	double controls = wide ? 46 : 86;
 	bool compact = width < 320;
 	double tools = compact ? 44 : 0;
 	auto now = std::time(nullptr);
@@ -441,21 +441,16 @@ void EditPage::Build(const Rect& area)
 	y += Layout::Row;
 	auto divider = [&] { ui.Box({ x, y, width, 1 }, 0, p.line); y++; };
 	divider();
-	Row("edit.password", Id::Password, password, { x, y, width - (compact ? 0 : 140), Layout::Row }, T(Id::PasswordHint));
+	Row("edit.password", Id::Password, password, { x, y, width - (compact ? 0 : 96), Layout::Row }, T(Id::PasswordHint));
 	double iconY = y + (compact ? Layout::Row : (Layout::Row - 44) / 2);
-	ui.IconButton("edit.again", right - 141, iconY, Icon::Regenerate, p.field, [this] { Roll(); });
-	if (options) ui.Box({ right - 97, iconY, 44, 44 }, radius::Button, p.hover);
-	ui.IconButton("edit.options", right - 97, iconY, Icon::Sliders, p.field, [this] { options = !options; });
+	ui.IconButton("edit.again", right - 97, iconY, Icon::Regenerate, p.field, [this] { Roll(); });
 	ui.IconButton("edit.copy", right - 53, iconY, Icon::Copy, p.field, [this] { Copy(password.field.GetText()); });
 	y += Layout::Row + tools;
-	if (options)
-	{
-		double slider = wide ? (inner - 28) / 2 : inner;
-		using Limits = gacpass::IEditCodeViewModel;
-		Slider("edit.length", T(Id::Length), { left, y + 2, slider, 32 }, Limits::MinLength, Limits::MaxLength, length);
-		Slider("edit.special", T(Id::Symbols), { wide ? left + slider + 28 : left, y + (wide ? 2 : 42), slider, 32 }, 0, Limits::MaxSpecial, special);
-		y += controls;
-	}
+	double slider = wide ? (inner - 28) / 2 : inner;
+	using Limits = gacpass::IEditCodeViewModel;
+	Slider("edit.length", T(Id::Length), { left, y + 2, slider, 32 }, Limits::MinLength, Limits::MaxLength, length);
+	Slider("edit.special", T(Id::Symbols), { wide ? left + slider + 28 : left, y + (wide ? 2 : 42), slider, 32 }, 0, Limits::MaxSpecial, special);
+	y += controls;
 	if (strength)
 	{
 		for (int i = 0; i < 4; ++i)

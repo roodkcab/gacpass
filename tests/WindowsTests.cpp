@@ -385,7 +385,6 @@ namespace view
 			restore(Id::RestoreCopied, copied);
 			Click("edit.again");
 			restore(Id::RestoreCopied, copied);
-			Click("edit.options");
 			Control("edit.length").step(1);
 			restore(Id::RestoreCopied, copied);
 			Type("edit.password", L"Typed-A");
@@ -599,6 +598,14 @@ namespace view
 			PasswordRecovery(initial);
 
 			Click("edit");
+			CHECK_EQ(editor.password.field.GetText() == initial, true);
+			CHECK_EQ(editor.dirty, false);
+			Click("edit.cancel");
+			CHECK_EQ(editor.asking, false);
+			cleared();
+			CHECK_EQ(book->GetSelectedCode()->GetPassword() == initial, true);
+
+			Click("edit");
 			Click("edit.again");
 			CHECK_EQ(editor.password.IsChanged(), true);
 			CHECK_EQ(ToUtf8(editor.StrengthMessage(editor.Strength())), "Strong. Change it on the site too.");
@@ -616,7 +623,6 @@ namespace view
 			CHECK_EQ(ToUtf8(editor.StrengthMessage(0)), "No password yet");
 			Type("edit.password", L"Sample-2");
 			Click("edit.again");
-			Click("edit.options");
 			auto slider = Control("edit.length");
 			slider.drag({ slider.rect.Right(), slider.rect.y });
 			CHECK_EQ(editor.password.field.GetText().Length(), 40);
@@ -736,12 +742,12 @@ namespace view
 			CHECK_EQ(Control("edit.title").rect.x, avatar.x + 90);
 			CHECK_EQ(Control("edit.title").rect.y, avatar.y);
 			CHECK_EQ(Control("edit.reference0.label").rect.x, site.x);
-			CHECK_EQ(Control("edit.reference0.label").rect.y, site.y + 1);
+			CHECK_EQ(Control("edit.reference0.label").rect.y, site.y + 46 + 1);
 			CHECK_EQ(Control("chip.add").rect.x, chip.x);
 			CHECK_EQ(Control("chip.add").rect.y, chip.y);
 			CHECK_EQ(Control("edit.username.label").rect.Center().y, user.Center().y);
 			CHECK_EQ(Control("edit.password.label").rect.Center().y, secret.Center().y);
-			CHECK_EQ(Control("edit.key.label").rect.Center().y, key.Center().y);
+			CHECK_EQ(Control("edit.key.label").rect.Center().y, key.Center().y + 46);
 			Click("edit.save");
 			CHECK_EQ(vault.GetChangeCount(), count);
 			CHECK_EQ(book->GetHistory(saved).size(), history.size());
@@ -770,7 +776,7 @@ namespace view
 			PendingTags();
 
 			Click("plus");
-			for (auto next : { "chip.add", "edit.username", "edit.password", "edit.again", "edit.options", "edit.copy", "edit.key", "edit.reference0", "edit.add", "edit.cancel", "edit.save" })
+			for (auto next : { "chip.add", "edit.username", "edit.password", "edit.again", "edit.copy", "edit.length", "edit.special", "edit.key", "edit.reference0", "edit.add", "edit.cancel", "edit.save" })
 			{
 				Key(hwnd, VK_TAB);
 				CHECK_EQ(ui.IsFocused(next), true);

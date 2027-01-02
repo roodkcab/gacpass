@@ -73,7 +73,7 @@ namespace view
 		Input title, username, password, key;
 		std::vector<std::unique_ptr<Input>> contents;
 		std::vector<Reference> references;
-		bool options = false, keyBlurred = false;
+		bool keyBlurred = false;
 		vl::vint length = 20, special = 3;
 		Password current;
 		std::vector<Password> backups;
