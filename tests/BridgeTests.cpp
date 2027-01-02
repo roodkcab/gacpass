@@ -704,18 +704,27 @@ TEST(Install_script)
 			std::ifstream file(manifest);
 			std::string text{ std::istreambuf_iterator<char>(file), {} };
 			auto json = vl::glr::json::JsonParse(FromUtf8(text), vl::glr::json::Parser()).Cast<vl::glr::json::JsonObject>();
+			CHECK_EQ(json->fields.Count(), 5);
 			std::map<std::string, std::string> fields;
+			std::vector<std::string> origins;
 			for (auto field : json->fields)
 			{
-				auto value = field->value;
-				if (auto items = value.Cast<vl::glr::json::JsonArray>()) value = items->items[0];
-				fields[ToUtf8(field->name.value)] = ToUtf8(value.Cast<vl::glr::json::JsonString>()->content.value);
+				auto name = ToUtf8(field->name.value);
+				if (name == "allowed_origins")
+				{
+					for (auto item : field->value.Cast<vl::glr::json::JsonArray>()->items)
+						origins.push_back(ToUtf8(item.Cast<vl::glr::json::JsonString>()->content.value));
+				}
+				else fields[name] = ToUtf8(field->value.Cast<vl::glr::json::JsonString>()->content.value);
 			}
-			CHECK_EQ(fields.size(), 5u);
+			CHECK_EQ(fields.size(), 4u);
 			CHECK_EQ(fields["name"], "com.unifs.gacpass");
 			CHECK_EQ(fields["path"], fs::canonical(bridge).string());
 			CHECK_EQ(fields["type"], "stdio");
-			CHECK_EQ(fields["allowed_origins"], "chrome-extension://knldjmfmopnpolahpmmgbagdohdnhkik/");
+			CHECK_EQ(origins.size(), 3u);
+			CHECK_EQ(origins[0], "chrome-extension://knldjmfmopnpolahpmmgbagdohdnhkik/");
+			CHECK_EQ(origins[1], "chrome-extension://mfdmkganclmlmlhngflpehddekddgplf/");
+			CHECK_EQ(origins[2], "chrome-extension://mbnpkddofokbngnmphndhjiajobmomih/");
 		}
 	}
 	for (int i = 0; i < 2; i++)

@@ -4,7 +4,20 @@
 
 namespace browser
 {
-	inline constexpr wchar_t ExtensionOrigin[] = L"chrome-extension://knldjmfmopnpolahpmmgbagdohdnhkik/";
+	inline constexpr std::wstring_view ExtensionOrigins[] = {
+		L"chrome-extension://knldjmfmopnpolahpmmgbagdohdnhkik/", // Local development
+		L"chrome-extension://mfdmkganclmlmlhngflpehddekddgplf/", // Chrome Web Store
+		L"chrome-extension://mbnpkddofokbngnmphndhjiajobmomih/", // Microsoft Edge Add-ons
+	};
+
+	inline bool IsAllowedOrigin(std::wstring_view origin)
+	{
+		for (auto allowed : ExtensionOrigins)
+		{
+			if (origin == allowed) return true;
+		}
+		return false;
+	}
 
 	std::filesystem::path Executable();
 	// Path that browsers launch. The Store package uses its execution alias, which survives updates.

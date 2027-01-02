@@ -976,7 +976,9 @@ TEST(Browser_registration)
 		auto path = ToUtf8(browser::Executable().c_str());
 		for (size_t i = 0; (i = path.find('\\', i)) != path.npos; i += 2) path.insert(i, "\\");
 		CHECK_EQ(bytes(manifest), R"({"name":"com.unifs.gacpass","description":"GacPass","type":"stdio","path":")"
-			+ path + R"(","allowed_origins":["chrome-extension://knldjmfmopnpolahpmmgbagdohdnhkik/"]})");
+			+ path + R"(","allowed_origins":["chrome-extension://knldjmfmopnpolahpmmgbagdohdnhkik/",)"
+			R"("chrome-extension://mfdmkganclmlmlhngflpehddekddgplf/",)"
+			R"("chrome-extension://mbnpkddofokbngnmphndhjiajobmomih/"]})");
 		size_t count = 0;
 		for (auto& file : fs::recursive_directory_iterator(CHROME_DIR))
 		{
@@ -1004,6 +1006,20 @@ TEST(Browser_registration)
 	}
 	browser::DisconnectBrowsers();
 	absent();
+}
+
+TEST(Browser_allowed_origins)
+{
+	const std::pair<const wchar_t*, bool> cases[]{
+		{ L"chrome-extension://knldjmfmopnpolahpmmgbagdohdnhkik/", true },
+		{ L"chrome-extension://mfdmkganclmlmlhngflpehddekddgplf/", true },
+		{ L"chrome-extension://mbnpkddofokbngnmphndhjiajobmomih/", true },
+		{ L"chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/", false },
+		{ L"chrome-extension://mfdmkganclmlmlhngflpehddekddgplf", false },
+		{ L"chrome-extension://mfdmkganclmlmlhngflpehddekddgplf/x", false },
+		{ L"https://mfdmkganclmlmlhngflpehddekddgplf/", false },
+	};
+	for (auto& [origin, allowed] : cases) CHECK_EQ(browser::IsAllowedOrigin(origin), allowed);
 }
 
 TEST(Browser_host_path)
