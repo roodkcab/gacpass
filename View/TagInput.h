@@ -12,8 +12,15 @@ namespace view
 
 		static constexpr double Width = 130, Height = 28;
 
+		struct Draft
+		{
+			std::vector<gacpass::Tag> own;
+			std::function<void()> changed;
+			double bottom = 0;
+		};
+
 		// owner 区分用在哪里。不列出 code 已有的标签，code 为空时全部列出。选定后调用 pick，参数是标签的 id
-		void Open(const std::string& _owner, vl::Ptr<gacpass::ICode> _code, std::function<void(const vl::WString&)> _pick);
+		void Open(const std::string& _owner, vl::Ptr<gacpass::ICode> _code, std::function<void(const vl::WString&)> _pick, Draft* _draft = nullptr);
 		void Close();
 		bool IsOpen(const std::string& _owner) const { return open && owner == _owner; }
 		// 选完一个接着选
@@ -33,12 +40,14 @@ namespace view
 		};
 
 		std::vector<Option> GetOptions();
+		void AcceptTypedName();
 		// id 为空时用输入的名称新建
 		void Pick(vl::WString id);
 
 		Ui& ui;
 		vl::Ptr<gacpass::ITagViewModel> tags;
 		Field field;
+		Draft* draft = nullptr;
 		bool open = false;
 		std::string owner;
 		vl::Ptr<gacpass::ICode> code;

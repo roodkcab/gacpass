@@ -124,6 +124,90 @@ TEST(Return_to_browser)
 	CHECK_EQ(returns, 1);
 }
 
+TEST(Draft_tags_commit_and_sync)
+{
+	App app;
+	app.Register(L"Master-1");
+	app.Login(L"Master-1");
+	auto& vault = app.session->GetVault();
+	auto existing = app.tags->AddTag(L"Work", L"");
+	auto draft = app.codeBook->CreateEditCodeViewModel()->GetCode();
+	auto id = ToUtf8(draft->GetId());
+	CHECK_EQ(id.empty(), false);
+	draft->SetTitle(L"Example");
+	std::vector<gacpass::Tag> tags{ app.tags->GetTags().front(), app.tags->DraftTag(L" Home ", {}) };
+	draft->SetTagChanges({}, tags);
+	CHECK_EQ(vault.ListTags().size(), 1u);
+	CHECK_EQ(vault.List().size(), 0u);
+	app.codeBook->AddCode(draft);
+	CHECK_EQ(ToUtf8(app.codeBook->GetError()), "");
+	CHECK_EQ(vault.List().front().id, id);
+	CHECK_EQ(app.tags->GetCodeTags(app.codeBook->GetSelectedCode()).size(), 2u);
+
+	TempDir peer;
+	auto other = Vault::Create(peer, "Master-2");
+	CHECK_EQ(other->Merge(vault.VersionsSince({})).changed, true);
+	auto names = other->ListTags();
+	CHECK_EQ(names.size(), 2u);
+	CHECK_EQ(names[1].name, "Home");
+	auto own = other->ListEntryTags().at(id);
+	CHECK_EQ(own.size(), 2u);
+	CHECK_EQ(own.contains(ToUtf8(existing)), true);
+	CHECK_EQ(own.contains(names[1].id), true);
+
+	auto edit = app.codeBook->CreateEditCodeViewModel()->GetCode();
+	edit->Update(app.codeBook->GetSelectedCode());
+	edit->SetTitle(L"Changed");
+	auto before = app.tags->GetCodeTags(edit);
+	edit->SetTagChanges(before, { before[1] });
+	app.codeBook->UpdateCode(edit);
+	CHECK_EQ(other->Merge(vault.VersionsSince(other->GetVersionVector())).changed, true);
+	CHECK_EQ(other->ListEntryTags().at(id).contains(ToUtf8(existing)), false);
+	CHECK_EQ(other->ListEntryTags().at(id).contains(names[1].id), true);
+}
+
+TEST(Draft_tag_failure_is_atomic)
+{
+	App app;
+	app.Register(L"Master-1");
+	app.Login(L"Master-1");
+	auto draft = app.codeBook->CreateEditCodeViewModel()->GetCode();
+	draft->SetTitle(L"Example");
+	auto created = app.tags->DraftTag(L"Temporary", {});
+	draft->SetTagChanges({}, { created, { L"missing" } });
+	app.codeBook->AddCode(draft);
+	CHECK_EQ(ToUtf8(app.codeBook->GetError()), "This tag has been deleted on another device.");
+	CHECK_EQ(app.session->GetVault().List().size(), 0u);
+	CHECK_EQ(app.session->GetVault().ListTags().size(), 0u);
+	draft->SetTagChanges({}, { created });
+	app.codeBook->AddCode(draft);
+	CHECK_EQ(ToUtf8(app.codeBook->GetError()), "");
+	CHECK_EQ(app.session->GetVault().ListTags().size(), 1u);
+	CHECK_EQ(app.session->GetVault().List().size(), 1u);
+}
+
+TEST(Unchanged_edit_is_read_only)
+{
+	App app;
+	app.Register(L"Master-1");
+	app.Login(L"Master-1");
+	app.Add(L" Name ", L"  ");
+	auto& vault = app.session->GetVault();
+	auto code = app.codeBook->GetSelectedCode();
+	auto edit = app.codeBook->CreateEditCodeViewModel()->GetCode();
+	edit->Update(code);
+	auto history = app.codeBook->GetHistory(code);
+	auto known = vault.GetVersionVector();
+	auto count = vault.GetChangeCount();
+	app.codeBook->UpdateCode(edit);
+	CHECK_EQ(vault.GetChangeCount(), count);
+	CHECK_EQ(vault.VersionsSince(known).size(), 0u);
+	auto saved = app.codeBook->GetHistory(code);
+	CHECK_EQ(saved.size(), history.size());
+	CHECK_EQ(saved.front().time, history.front().time);
+	CHECK_EQ(vault.List().front().references.front().content, "  ");
+}
+
 TEST(Add_edit_remove_search)
 {
 	App app;

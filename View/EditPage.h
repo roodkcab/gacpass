@@ -1,29 +1,24 @@
 #pragma once
-#include "Toast.h"
-#include "Ui.h"
-#include "ViewModel/GacPass.h"
+#include "EntryTags.h"
 
 namespace view
 {
-	// 新增和编辑条目，从右侧滑入盖住详情
 	class EditPage
 	{
 	public:
-		EditPage(Ui& _ui, Toast& _toast, vl::Ptr<gacpass::ICodeBookViewModel> _viewModel);
+		EditPage(Ui& ui, Toast& toast, vl::Ptr<gacpass::ICodeBookViewModel> viewModel,
+			EntryTags& entryTags, vl::Ptr<gacpass::ITagViewModel> tags);
 
-		// code 为空表示新增
 		void Open(vl::Ptr<gacpass::ICode> code);
-		void Close();
-		// 立即关闭，锁定时用
+		void Leave(std::function<void()> next = {});
 		void Clear();
-		bool IsOpen() const { return open; }
-
-		// 滑到哪里了，返回页面左边界的 x 坐标
-		double GetLeft(const Rect& area);
+		bool IsOpen() const { return edit != nullptr; }
+		bool IsNew() const { return IsOpen() && isNew; }
+		double FooterHeight() const { return footerHeight; }
 		void Build(const Rect& area);
 
 	private:
-		// 只写回改过的内容，输入框显示不了的字符不会因此丢掉
+		friend struct WindowTest;
 		struct Input
 		{
 			Field field;
@@ -33,33 +28,56 @@ namespace view
 			void Load(const vl::WString& text);
 			bool IsChanged() { return field.GetText() != original; }
 		};
-
 		struct Reference
 		{
-			vl::Ptr<gacpass::IReference> reference;
+			vl::Ptr<gacpass::IReference> source;
 			Input* input;
 		};
+		struct Password
+		{
+			vl::WString value;
+			i18n::Id label = i18n::Id::RestoreSaved;
+			vl::vint bits = 0;
+		};
 
-		void AddReference(vl::Ptr<gacpass::IReference> reference);
+		void AddReference(vl::Ptr<gacpass::IReference> source = nullptr);
+		void Changed();
+		void Discard();
 		void Save();
+		enum class Replacement { Typing, Roll, Restore };
+		void Remember(Replacement reason);
 		void Roll();
-		double BuildInput(const std::string& id, const vl::WString& label, Input& input, double x, double y, double width, const InputStyle& style = {});
+		bool Copy(const vl::WString& value);
+		void Restore();
+		vl::WString SuggestedName();
+		vl::WString PreviewCode(int64_t now);
+		int Strength();
+		vl::WString StrengthMessage(int level);
+		void DrawPassword(const Rect& rect, bool mask);
+		void Row(const std::string& id, i18n::Id label, Input& input, Rect rect, const vl::WString& hint);
 		double BuildReferences(double x, double y, double width);
-		void BuildGenerator(double x, double y, double width);
 		void Slider(const std::string& id, const vl::WString& label, const Rect& rect, vl::vint minimum, vl::vint maximum, vl::vint& value);
 
 		Ui& ui;
 		Toast& toast;
 		vl::Ptr<gacpass::ICodeBookViewModel> viewModel;
+		EntryTags& entryTags;
+		vl::Ptr<gacpass::ITagViewModel> tags;
 		vl::Ptr<gacpass::IEditCodeViewModel> edit;
-		bool open = false, isNew = false, titleMissing = false;
-		Input title, username, password, key;
-		std::vector<std::unique_ptr<Input>> contents;	// 每个网址一个，关掉后留着重用
-		std::vector<Reference> references;
+		std::vector<gacpass::Tag> originalTags;
+		TagInput::Draft draft;
+		bool isNew = false, titleMissing = false, dirty = false, asking = false;
+		std::function<void()> pending;
+		double footerHeight = 0;
 
-		bool generating = false;
+		Input title, username, password, key;
+		std::vector<std::unique_ptr<Input>> contents;
+		std::vector<Reference> references;
+		bool options = false, keyBlurred = false;
 		vl::vint length = 20, special = 3;
-		vl::WString generated;
+		Password current;
+		std::vector<Password> backups;
+		bool typing = false;
 		int64_t rolls = 0;
 	};
 }

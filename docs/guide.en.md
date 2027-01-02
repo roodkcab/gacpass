@@ -12,6 +12,14 @@ Choose **Settings → Language** to follow the system or select English, Simplif
 
 ## Everyday use
 
+**New entries.** Click **+** beside the search box. The password is already filled in. Enter a name or leave it blank to use a name based on the first website. Use **Add website** for another address. Select or create tags with **+ Tag**. Changes to tags are saved with the entry.
+
+**Editing.** Click the pencil in the details pane. Focus the password field to reveal or edit it. Clearing it and saving leaves the entry without a password. Click the circular arrows to generate another password. Use the sliders icon to adjust length and symbols for this session. You can restore the original password, one you typed, or a generated password you copied. Strength is advisory. Remember to change the password on the website too.
+
+**Verification code key.** Paste the key from the site to check the six-digit code and countdown. An incomplete key won’t prevent saving.
+
+**Save or cancel.** Press Enter in a text field or Ctrl+S (⌘S on macOS) to save. Press Esc or click **Cancel** to leave. For unsaved changes, choose **Keep editing** or **Discard changes**. Locking or quitting clears drafts immediately.
+
 **Copying.** Double-click an entry, or select it in the search box with the arrow keys and press Enter, to copy the password. Copied text leaves the clipboard after 30 seconds, and immediately when GacPass locks or quits. If you have copied something else in the meantime, GacPass leaves it alone.
 
 **Deleting.** A deletion can be undone for 6 seconds; only then is it final and synced to other devices. Locking or quitting completes a pending deletion at once.

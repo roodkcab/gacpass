@@ -12,7 +12,7 @@ namespace view
 		Sidebar(Ui& _ui, Toast& _toast, Menu& _menu, TagUndo& _undo, EntryTags& _entries, vl::Ptr<gacpass::ITagViewModel> _tags);
 
 		// 回到条目列表，返回之前是不是被别的页面盖着
-		std::function<bool()> showEntries;
+		std::function<void(bool, std::function<void()>)> showEntries;
 		std::function<void()> openDevices, toggleTheme, lock, openSettings;
 
 		// 从 ViewModel 取出要显示的内容

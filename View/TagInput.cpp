@@ -28,6 +28,7 @@ TagInput::TagInput(Ui& _ui, Ptr<gacpass::ITagViewModel> _tags)
 {
 	field.changed = [this]
 	{
+		if (draft) draft->changed();
 		options = GetOptions();
 		current = 0;
 	};
@@ -41,12 +42,21 @@ TagInput::TagInput(Ui& _ui, Ptr<gacpass::ITagViewModel> _tags)
 	};
 	field.enter = [this] { if (current < options.size()) Pick(options[current].tag.id); };
 	field.erase = [this] { if (erase) erase(); };
-	field.cancel = [this] { ui.ReleaseFocus(); };
-	field.blur = [this] { Close(); };
+	field.cancel = [this]
+	{
+		if (draft) Close();
+		ui.ReleaseFocus();
+	};
+	field.blur = [this]
+	{
+		if (draft) AcceptTypedName();
+		Close();
+	};
 }
 
-void TagInput::Open(const std::string& _owner, Ptr<gacpass::ICode> _code, std::function<void(const WString&)> _pick)
+void TagInput::Open(const std::string& _owner, Ptr<gacpass::ICode> _code, std::function<void(const WString&)> _pick, Draft* _draft)
 {
+	draft = _draft;
 	owner = _owner;
 	code = _code;
 	pick = std::move(_pick);
@@ -59,6 +69,7 @@ void TagInput::Close()
 {
 	if (!open) return;
 	open = false;
+	draft = nullptr;
 	code = nullptr;
 	pick = {};
 	erase = {};
@@ -77,17 +88,52 @@ std::vector<TagInput::Option> TagInput::GetOptions()
 {
 	std::vector<Option> result;
 	auto& groups = tags->GetGroups();
-	for (auto& tag : tags->Suggest(field.GetText(), code))
+	for (auto& tag : tags->Suggest(field.GetText(), draft ? nullptr : code))
 	{
+		if (draft && std::ranges::contains(draft->own, tag.id, &gacpass::Tag::id)) continue;
 		auto group = std::ranges::find(groups, tag.group, &gacpass::TagGroup::id);
 		result.push_back({ tag, group == groups.end() ? WString(L"") : group->name });
 	}
-	if (tags->IsNewName(field.GetText())) result.push_back({});
+	if (tags->IsNewName(field.GetText()))
+	{
+		gacpass::Tag next;
+		if (draft)
+		{
+			next = tags->DraftTag(field.GetText(), draft->own);
+			for (auto& tag : draft->own) if (wlower(tag.name) == wlower(next.name)) return result;
+		}
+		result.push_back({ next, {} });
+	}
 	return result;
+}
+
+void TagInput::AcceptTypedName()
+{
+#ifdef _WIN32
+	if (ui.IsComposing()) return;
+#endif
+	auto typed = tags->DraftTag(field.GetText(), draft->own);
+	auto name = wlower(typed.name);
+	auto matches = [&](const gacpass::Tag& tag) { return wlower(tag.name) == name; };
+	if (name == L"" || std::ranges::any_of(draft->own, matches)) return;
+	// Use the first exact match in sidebar order, even if a partial match is highlighted.
+	auto& all = tags->GetTags();
+	auto existing = std::ranges::find_if(all, matches);
+	draft->own.push_back(existing == all.end() ? typed : *existing);
 }
 
 void TagInput::Pick(WString id)
 {
+	if (draft)
+	{
+		auto choices = GetOptions();
+		auto option = std::ranges::find_if(choices, [&](auto& item) { return item.tag.id == id; });
+		if (option == choices.end()) return;
+		draft->own.push_back(option->tag);
+		draft->changed();
+		Restart();
+		return;
+	}
 	if (id == L"") id = tags->AddTag(field.GetText(), L"");
 	// 列出之后可能被另一台设备删掉
 	else if (!std::ranges::contains(tags->GetTags(), id, &gacpass::Tag::id)) return;
@@ -127,7 +173,15 @@ void TagInput::BuildTop()
 	}
 	width = std::ceil(std::min(width, MaxWidth));
 	double top = box.Bottom() + 6;
-	double height = std::min({ options.size() * RowHeight + Padding * 2, MaxHeight, ui.window.h - top - Margin });
+	double height = std::min(options.size() * RowHeight + Padding * 2, MaxHeight);
+	double below = (draft ? draft->bottom : ui.window.h) - top - Margin;
+	double above = box.y - 6 - Margin;
+	if (draft && height > below && above > below)
+	{
+		height = std::min(height, above);
+		top = box.y - 6 - height;
+	}
+	else height = std::min(height, below);
 	Rect frame{ std::clamp(box.x, Margin, std::max(Margin, ui.window.w - width - Margin)), top, width, height };
 	ui.SetTopBounds(frame);
 	auto& background = ui.Hit(ListId, frame, {});

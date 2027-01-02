@@ -108,6 +108,7 @@ Field::Field(Ui& _ui, Font _font, int _size, bool password)
 	gac::FontProperties properties;
 	properties.fontFamily = mono ? L"Geist Mono" : L"Geist";
 	properties.size = _size;
+	properties.bold = font == Font::SemiBold;
 	box->SetFont(properties);
 	if (password) box->SetPasswordChar(L'\x2022');
 	box->TextChanged.AttachLambda([this](GuiGraphicsComposition*, GuiEventArgs&)
@@ -466,12 +467,20 @@ Region* Ui::FindRegion(const std::string& id)
 void Ui::Focus(const std::string& id)
 {
 	focused = id;
+	if (id == "edit.title") glides["edit"].Jump(0);
 	// 控件可能要等下一次布局才出现
 	Layout();
 	auto region = FindRegion(id);
 	if (!region) return;
 	if (region->field)
 	{
+		if (region->visible.Empty())
+		{
+			Reveal(id);
+			Layout();
+			region = FindRegion(id);
+			if (!region) return;
+		}
 		region->field->box->SetFocused();
 		focused = id;
 	}
@@ -574,7 +583,8 @@ void Ui::MouseDown(const Point& p)
 	if (region && region->field)
 	{
 		// 点在输入框的边上也算点中输入框
-		region->field->box->SetFocused();
+		if (region->field->container->GetVisible()) region->field->box->SetFocused();
+		else Focus(pressed);
 	}
 	else if (!region || !region->keepFocus)
 	{
@@ -659,6 +669,34 @@ bool Ui::KeyDown(const gac::NativeWindowKeyInfo& arguments)
 		drag.Cancel();
 		Invalidate();
 		return true;
+	}
+#ifdef __APPLE__
+	bool shortcut = arguments.osSuper;
+#else
+	bool shortcut = arguments.ctrl;
+#endif
+	if (shortcut && !arguments.alt && !arguments.shift)
+	{
+		using Key = gac::VKEY;
+		if (arguments.code == Key::KEY_S)
+		{
+			for (auto& region : regions)
+			{
+				if (!region.saveShortcut || !region.focusable) continue;
+				auto save = region.click;
+				save();
+				return true;
+			}
+		}
+		auto region = FindRegion(focused);
+		auto field = region ? region->field : nullptr;
+		if (field && field->copySelection && (arguments.code == Key::KEY_C || arguments.code == Key::KEY_X))
+		{
+			auto box = field->box;
+			if (box->CanCopy() && field->copySelection(box->GetSelectionText()) && arguments.code == Key::KEY_X)
+				box->SetSelectionText(L"");
+			return true;
+		}
 	}
 #ifdef _WIN32
 	// Native text-box shortcuts otherwise bypass ClipboardGuard.
@@ -957,11 +995,12 @@ void Ui::Input(const std::string& id, Field& field, const Rect& rect, const Inpu
 	{
 		Hit(id, rect, {}).field = &field;
 		field.id = id;
-		field.Place(clips.empty() ? inner : inner.Intersect(clips.back()), inner);
+		field.Place(style.preview ? Rect{} : clips.empty() ? inner : inner.Intersect(clips.back()), inner);
 	}
-	Box(rect, style.radius, style.fill ? *style.fill : palette->field, Mix(palette->line, palette->warn, Animate(id, style.error, motion::Hover)));
+	if (!style.frameless) Box(rect, style.radius, style.fill ? *style.fill : palette->field, Mix(palette->line, palette->warn, Animate(id, style.error, motion::Hover)));
 	if (style.focusRing) FocusRing(id, rect, style.radius);
 	auto text = field.GetText();
+	if (style.preview) return;
 	if (!interactive && text != L"")
 	{
 		// 文本框此时隐藏，由画布代替
@@ -970,11 +1009,15 @@ void Ui::Input(const std::string& id, Field& field, const Rect& rect, const Inpu
 	}
 	else if (style.placeholder != L"" && text == L"")
 	{
-		TextStyle hint{ TextStyle{}.RightToLeft(style.placeholder) ? Font::Regular : field.font, field.size, palette->sub };
-		if (i18n::Current() != i18n::Language::Chinese)
+		TextStyle hint{ (style.frameless && field.font == Font::Mono) || TextStyle{}.RightToLeft(style.placeholder) ? Font::Regular : field.font, field.size, palette->sub };
+		if (style.frameless || i18n::Current() != i18n::Language::Chinese)
 		{
 			double needed = canvas.Measure(style.placeholder, hint);
-			if (needed > inner.w) hint.size *= (inner.w - 1) / needed;
+			if (needed > inner.w)
+			{
+				hint.size *= (inner.w - 1) / needed;
+				if (style.frameless) hint.size = std::max(11.0, hint.size);
+			}
 		}
 		Text(style.placeholder, inner.x, rect.y, rect.h, hint, inner.w);
 	}

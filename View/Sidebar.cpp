@@ -72,12 +72,15 @@ void Sidebar::Clear()
 
 void Sidebar::Edit(Editing::Kind kind, const WString& id, const WString& name)
 {
-	// 窄的时候输入框会盖住编辑页，先把它关掉
-	if (!IsWide()) showEntries();
-	editing = { kind, id };
-	field.SetText(name);
-	ui.Focus(EditId);
-	field.SelectAll();
+	auto start = [this, kind, id, name]
+	{
+		editing = { kind, id };
+		field.SetText(name);
+		ui.Focus(EditId);
+		field.SelectAll();
+	};
+	if (IsWide()) start();
+	else showEntries(false, start);
 }
 
 void Sidebar::Commit()
@@ -111,8 +114,7 @@ void Sidebar::Commit()
 
 void Sidebar::Show(bool on, std::function<void()> action)
 {
-	bool covered = showEntries();
-	if (!covered || !on) action();
+	showEntries(on, std::move(action));
 }
 
 /***********************************************************************

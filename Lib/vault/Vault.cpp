@@ -448,7 +448,7 @@ Vault::Stamp Vault::NextStamp()
 	return { hlc, GetMeta("device_id") };
 }
 
-void Vault::SaveFields(std::string& recordId, RecordKind kind, const std::vector<std::pair<const char*, std::string>>& fields)
+void Vault::SaveFields(std::string& recordId, RecordKind kind, const std::vector<std::pair<const char*, std::string>>& fields, const std::string& newId)
 {
 	for (auto& [name, value] : fields)
 	{
@@ -457,7 +457,7 @@ void Vault::SaveFields(std::string& recordId, RecordKind kind, const std::vector
 	auto stamp = NextStamp();
 	if (recordId.empty())
 	{
-		recordId = NewUuid();
+		recordId = newId.empty() ? NewUuid() : newId;
 		db.Prepare("INSERT INTO records (id, kind) VALUES (?, ?)").Bind(1, recordId).Bind(2, static_cast<int64_t>(kind)).Run();
 	}
 	auto archive = db.Prepare(
@@ -523,7 +523,7 @@ std::vector<std::pair<std::string, Reference>> Vault::ListReferences()
 	return result;
 }
 
-void Vault::Save(Entry& entry, const Entry* base)
+void Vault::Save(Entry& entry, const Entry* base, const EntryChanges& changes)
 {
 	// 出错回滚时调用方的对象也保持原样
 	Entry saved = entry;
@@ -541,7 +541,13 @@ void Vault::Save(Entry& entry, const Entry* base)
 		{ "username", saved.username },
 		{ "password", saved.password },
 		{ "google_key", saved.googleKey },
-	});
+	}, changes.newId);
+	for (auto& tag : changes.add)
+	{
+		auto id = tag.id.empty() ? AddTag(tag.name, tag.color, "") : tag.id;
+		SetTagged({ saved.id }, id, true);
+	}
+	for (auto& id : changes.remove) SetTagged({ saved.id }, id, false);
 	for (auto& reference : saved.references)
 	{
 		std::erase(removed, reference.id);

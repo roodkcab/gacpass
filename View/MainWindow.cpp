@@ -86,7 +86,7 @@ MainWindow::MainWindow(Ptr<gacpass::IViewModel> viewModel, const std::filesystem
 	, sidebar(ui, toast, menu, tagUndo, entryTags, tags)
 	, lockPage(ui)
 	, vault(ui, toast, entryTags, codeBook, tags)
-	, edit(ui, toast, codeBook)
+	, edit(ui, toast, codeBook, entryTags, tags)
 	, devices(ui, toast, menu, codeBook)
 	, settings(ui, codeBook)
 #if defined(__APPLE__) || defined(_WIN32)
@@ -142,16 +142,26 @@ MainWindow::MainWindow(Ptr<gacpass::IViewModel> viewModel, const std::filesystem
 
 	vault.addEntry = [this]
 	{
-		edit.Open(nullptr);
-		vault.ShowDetail(true);
+		edit.Leave([this]
+		{
+			vault.ShowDetail(true);
+			edit.Open(nullptr);
+		});
 	};
 	vault.editEntry = [this] { edit.Open(codeBook->GetSelectedCode()); };
-	vault.select = [this] { edit.Close(); };
-	sidebar.showEntries = [this] { return ShowEntries(); };
+	vault.select = entryTags.filter = [this](auto next) { edit.Leave(std::move(next)); };
+	sidebar.showEntries = [this](bool on, auto action)
+	{
+		bool keep = on && edit.IsOpen();
+		edit.Leave([this, keep, on, action]
+		{
+			bool covered = ShowEntries();
+			if (!keep && (!covered || !on)) action();
+		});
+	};
 	sidebar.openDevices = [this]
 	{
-		ShowEntries();
-		devices.Show(true);
+		edit.Leave([this] { ShowEntries(); devices.Show(true); });
 	};
 	devices.changePort = [this]
 	{
@@ -162,9 +172,11 @@ MainWindow::MainWindow(Ptr<gacpass::IViewModel> viewModel, const std::filesystem
 	sidebar.lock = [this] { codeBook->Lock(); };
 	sidebar.openSettings = [this]
 	{
-		edit.Close();
-		devices.Show(false);
-		settings.Show(!settings.IsShown());
+		edit.Leave([this]
+		{
+			devices.Show(false);
+			settings.Show(!settings.IsShown());
+		});
 	};
 	auto reload = [this]
 	{
@@ -213,6 +225,7 @@ MainWindow::MainWindow(Ptr<gacpass::IViewModel> viewModel, const std::filesystem
 
 MainWindow::~MainWindow()
 {
+	edit.Clear();
 	FinalizeInstanceRecursively(this);
 }
 
@@ -406,7 +419,9 @@ void MainWindow::BuildTop()
 		return;
 	}
 	if (phase != Phase::Open) return;
-	toast.Build(GetPanel());
+	auto area = GetPanel();
+	if (edit.IsOpen()) area.h -= edit.FooterHeight();
+	toast.Build(area);
 	entryTags.BuildTop();
 	menu.BuildTop();
 	sidebar.BuildTop();
@@ -419,11 +434,12 @@ void MainWindow::BuildPages(double alpha)
 	auto panel = GetPanel(), inner = panel.Inset(1);
 	bool narrow = ui.window.w < breakpoint::TwoScreens;
 	Rect right = narrow ? inner : Rect{ inner.x + 316, inner.y, inner.w - 316, inner.h };
-	double cover = std::min(devices.GetLeft(inner), settings.GetLeft(inner)), coverDetail = std::min(cover, edit.GetLeft(right));
+	double cover = std::min(devices.GetLeft(inner), settings.GetLeft(inner)), coverDetail = edit.IsOpen() ? right.x : cover;
 
 	ui.canvas.alpha = alpha * silk.GetOpacity("panel");
 	ui.Box(panel, radius::Panel, p.panel, p.line);
 	ui.PushClip(inner, radius::Panel - 1);
+	vault.adding = edit.IsNew();
 	vault.Build(panel, silk, alpha, narrow ? coverDetail : cover, coverDetail);
 
 	ui.canvas.alpha = alpha;
@@ -444,8 +460,7 @@ void MainWindow::BuildPages(double alpha)
 
 bool MainWindow::ShowEntries()
 {
-	bool covered = edit.IsOpen() || devices.IsShown() || settings.IsShown();
-	edit.Close();
+	bool covered = devices.IsShown() || settings.IsShown();
 	settings.Show(false);
 	devices.Show(false);
 	vault.ShowDetail(false);

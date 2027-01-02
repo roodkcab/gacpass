@@ -3,10 +3,12 @@
 #include "Bridge/BrowserWindows.h"
 #include "bridge/BrowserClient.h"
 #include <chrono>
+#include <ctime>
 #include <fstream>
 #include <future>
 #include <thread>
 #include "Utf8.h"
+#include "Totp.h"
 #include "View/MainWindow.h"
 #include "ViewModel/ViewModel.h"
 #include "ViewModel/WindowsClipboard.h"
@@ -99,6 +101,7 @@ TEST(Private_clipboard_formats)
 namespace
 {
 	int64_t now = 1000;
+	bool testEditor = false;
 
 	struct MemoryClipboard : Object, IClipboard
 	{
@@ -317,6 +320,476 @@ namespace view
 			Settle();
 		}
 
+		Region Control(const std::string& id)
+		{
+			window.ui.Layout();
+			auto region = window.ui.FindRegion(id);
+			if (!region) throw std::runtime_error("Missing control: " + id);
+			return *region;
+		}
+
+		void Click(const std::string& id)
+		{
+			auto control = Control(id);
+			if (!control.keepFocus) window.ui.ReleaseFocus();
+			control.click();
+			Settle();
+		}
+
+		void Type(const std::string& id, const WString& text)
+		{
+			window.ui.Focus(id);
+			Key(hwnd, 'A', true);
+			if (text == L"") Key(hwnd, VK_BACK);
+			else
+			{
+				clipboard->text = text;
+				Key(hwnd, 'V', true);
+			}
+			Settle();
+		}
+
+		void StartEditor()
+		{
+			window.ShowDeactivated();
+			window.SetClientSize({ 1120, 720 });
+			window.ForceCalculateSizeImmediately();
+			window.ui.paste = [this] { return clipboard->Read(); };
+			Settle();
+			session->Open(Vault::Create(dir, "Example-1"));
+			Settle();
+		}
+
+		void PasswordRecovery(const WString& original)
+		{
+			using i18n::Id;
+			auto& editor = window.edit;
+			auto restore = [&](Id label, const WString& expected)
+			{
+				CHECK_EQ(editor.backups.empty(), false);
+				CHECK_EQ(editor.backups.back().label == label, true);
+				Click("edit.restore");
+				CHECK_EQ(editor.password.field.GetText() == expected, true);
+			};
+			auto discard = [&]
+			{
+				Click("edit.cancel");
+				Click("edit.discard");
+				CHECK_EQ(editor.backups.empty(), true);
+			};
+
+			Click("plus");
+			Click("edit.copy");
+			auto copied = clipboard->text;
+			Click("edit.again");
+			restore(Id::RestoreCopied, copied);
+			Click("edit.again");
+			restore(Id::RestoreCopied, copied);
+			Click("edit.options");
+			Control("edit.length").step(1);
+			restore(Id::RestoreCopied, copied);
+			Type("edit.password", L"Typed-A");
+			Click("edit.again");
+			restore(Id::RestoreTyped, L"Typed-A");
+			restore(Id::RestoreCopied, copied);
+			discard();
+
+			Click("plus");
+			auto generated = editor.password.field.GetText();
+			Type("edit.password", L"Typed");
+			for (auto c : std::wstring(L"-B")) SendMessageW(hwnd, WM_CHAR, c, 1);
+			CHECK_EQ(editor.backups.size(), 1u);
+			restore(Id::RestoreGenerated, generated);
+			restore(Id::RestoreTyped, L"Typed-B");
+			Click("edit.again");
+			restore(Id::RestoreTyped, L"Typed-B");
+			Click("edit.again");
+			restore(Id::RestoreTyped, L"Typed-B");
+			discard();
+
+			Click("edit");
+			Click("edit.again");
+			Click("edit.copy");
+			copied = clipboard->text;
+			Click("edit.again");
+			restore(Id::RestoreCopied, copied);
+			Type("edit.password", L"Typed-C");
+			restore(Id::RestoreCopied, copied);
+			restore(Id::RestoreSaved, original);
+			restore(Id::RestoreTyped, L"Typed-C");
+			Click("edit.again");
+			CHECK_EQ(editor.backups.size(), 3u);
+			restore(Id::RestoreTyped, L"Typed-C");
+			restore(Id::RestoreCopied, copied);
+			restore(Id::RestoreSaved, original);
+			restore(Id::RestoreTyped, L"Typed-C");
+			Type("edit.password", original);
+			Click("edit.again");
+			CHECK_EQ(editor.backups.size(), 3u);
+			restore(Id::RestoreSaved, original);
+			discard();
+		}
+
+		void DoubleClickPassword()
+		{
+			auto add = [&](const wchar_t* title, const wchar_t* secret)
+			{
+				Click("plus");
+				Type("edit.title", title);
+				Type("edit.password", secret);
+				Click("edit.save");
+				CHECK_EQ(window.edit.backups.empty(), true);
+				return "row." + ToUtf8(window.codeBook->GetSelectedCode()->GetId());
+			};
+			auto alpha = add(L"Alpha", L"Alpha-Password");
+			auto beta = add(L"Beta", L"Beta-Password");
+			auto doubleClick = [&](bool open, bool dirty)
+			{
+				Click(alpha);
+				if (open) Click("edit");
+				if (dirty) Type("edit.username", L"changed");
+				clipboard->text = L"untouched";
+				auto copies = window.vault.copies;
+				Click(beta);
+				Control(beta).doubleClick();
+				CHECK_EQ(window.edit.asking, dirty);
+				CHECK_EQ(clipboard->text == (dirty ? L"untouched" : L"Beta-Password"), true);
+				CHECK_EQ(window.vault.copies, copies + (dirty ? 0 : 1));
+				if (dirty) Click("edit.discard");
+			};
+			doubleClick(false, false);
+			doubleClick(true, false);
+			doubleClick(true, true);
+		}
+
+		void PendingTags()
+		{
+			auto& editor = window.edit;
+			auto& draft = editor.draft.own;
+			auto& vault = session->GetVault();
+			auto typeTag = [&](const wchar_t* text)
+			{
+				Click("chip.add");
+				Type("tag.input", text);
+			};
+			auto partial = window.tags->AddTag(L"Workplace", L"");
+			auto first = window.tags->AddTag(L"Work", window.tags->AddGroup(L"First"));
+			auto second = window.tags->AddTag(L"Work", window.tags->AddGroup(L"Second"));
+			CHECK_EQ(first != L"" && second != L"" && first != second, true);
+			auto count = vault.ListTags().size();
+			Click("plus");
+			typeTag(L"Unfinished");
+			Click("edit.cancel");
+			CHECK_EQ(editor.asking, true);
+			Click("edit.discard");
+			CHECK_EQ(vault.ListTags().size(), count);
+
+			Click("plus");
+			Type("edit.title", L"Tagged");
+			typeTag(L"Skipped");
+			Key(hwnd, VK_ESCAPE);
+			CHECK_EQ(editor.IsOpen(), true);
+			CHECK_EQ(draft.empty(), true);
+			typeTag(L" 　 ");
+			window.ui.Focus("edit.username");
+			CHECK_EQ(draft.empty(), true);
+			for (auto composing : { L"zhong", L"nihon" })
+			{
+				typeTag(composing);
+				SendMessageW(hwnd, WM_IME_STARTCOMPOSITION, 0, 0);
+				Key(hwnd, VK_RETURN);
+				CHECK_EQ(window.ui.IsFocused("tag.input"), true);
+				window.ui.Focus("edit.username");
+				SendMessageW(hwnd, WM_IME_ENDCOMPOSITION, 0, 0);
+				CHECK_EQ(draft.empty(), true);
+			}
+			typeTag(L" wOrK ");
+			window.ui.Focus("edit.username");
+			CHECK_EQ(draft.size(), 1u);
+			CHECK_EQ(draft.front().id == first, true);
+			typeTag(L"WORK");
+			window.ui.Focus("edit.title");
+			CHECK_EQ(draft.size(), 1u);
+			typeTag(L" Wor ");
+			Click("edit.save");
+			CHECK_EQ(editor.IsOpen(), false);
+			auto code = window.codeBook->GetSelectedCode();
+			auto id = ToUtf8(code->GetId());
+			auto saved = window.tags->GetCodeTags(code);
+			CHECK_EQ(saved.size(), 2u);
+			CHECK_EQ(saved[0].id == first, true);
+			CHECK_EQ(ToUtf8(saved[1].name), "Wor");
+
+			Click("edit");
+			typeTag(L"Shortcut");
+			Key(hwnd, 'S', true);
+			Settle();
+			CHECK_EQ(editor.IsOpen(), false);
+			saved = window.tags->GetCodeTags(window.codeBook->GetSelectedCode());
+			CHECK_EQ(saved.size(), 3u);
+			CHECK_EQ(ToUtf8(saved[2].name), "Shortcut");
+			CHECK_EQ(vault.ListTags().size(), count + 2);
+			TempDir peer;
+			auto other = Vault::Create(peer, "Example-2");
+			CHECK_EQ(other->Merge(vault.VersionsSince({})).changed, true);
+			auto synced = other->ListEntryTags().at(id);
+			CHECK_EQ(synced.size(), 3u);
+			for (auto& tag : saved) CHECK_EQ(synced.contains(ToUtf8(tag.id)), true);
+			CHECK_EQ(synced.contains(ToUtf8(partial)) || synced.contains(ToUtf8(second)), false);
+
+			typeTag(L"Detail");
+			window.ui.ReleaseFocus();
+			window.entryTags.Toggle(code->GetId());
+			Click("batch.add");
+			Type("tag.input", L"Batch");
+			window.ui.ReleaseFocus();
+			Click("batch.cancel");
+			CHECK_EQ(vault.ListTags().size(), count + 2);
+			CHECK_EQ(vault.ListEntryTags().at(id).size(), 3u);
+		}
+
+		void Editor()
+		{
+			StartEditor();
+			CHECK_EQ(i18n::SaveLanguage(dir, i18n::Language::English), true);
+			auto book = window.codeBook;
+			auto& editor = window.edit;
+			auto& ui = window.ui;
+			auto& vault = session->GetVault();
+			auto cleared = [&]
+			{
+				CHECK_EQ(editor.IsOpen(), false);
+				CHECK_EQ(editor.current.value.Length(), 0);
+				CHECK_EQ(editor.backups.empty(), true);
+				CHECK_EQ(editor.password.field.GetText().Length(), 0);
+				CHECK_EQ(editor.password.original.Length(), 0);
+				CHECK_EQ(editor.key.field.GetText().Length(), 0);
+				CHECK_EQ(editor.title.field.GetText().Length(), 0);
+				for (auto& row : editor.contents) CHECK_EQ(row->field.GetText().Length(), 0);
+			};
+			Click("plus");
+			CHECK_EQ(ui.IsFocused("edit.title"), true);
+			Key(hwnd, VK_ESCAPE);
+			cleared();
+			Click("plus");
+			Key(hwnd, VK_RETURN);
+			CHECK_EQ(editor.titleMissing, true);
+			CHECK_EQ(ui.IsFocused("edit.title"), true);
+			auto initial = editor.password.field.GetText();
+			CHECK_EQ(initial.Length(), 20);
+			CHECK_EQ(editor.Strength(), 4);
+			auto tile = GetTile(ToUtf8(editor.edit->GetCode()->GetId()));
+			Type("edit.title", L"Example");
+			for (auto candidate : { L'中', L'あ' })
+			{
+				SendMessageW(hwnd, WM_IME_STARTCOMPOSITION, 0, 0);
+				Key(hwnd, VK_RETURN);
+				SendMessageW(hwnd, WM_IME_CHAR, candidate, 0);
+				SendMessageW(hwnd, WM_IME_ENDCOMPOSITION, 0, 0);
+				CHECK_EQ(editor.IsOpen(), true);
+				CHECK_EQ(vault.List().empty(), true);
+			}
+			Key(hwnd, VK_RETURN);
+			Settle();
+			cleared();
+			CHECK_EQ(vault.List().size(), 1u);
+			CHECK_EQ(book->GetSelectedCode()->GetPassword() == initial, true);
+			CHECK_EQ(window.vault.detail.tile, tile);
+			auto firstId = ToUtf8(book->GetSelectedCode()->GetId());
+			PasswordRecovery(initial);
+
+			Click("edit");
+			Click("edit.again");
+			CHECK_EQ(editor.password.IsChanged(), true);
+			CHECK_EQ(ToUtf8(editor.StrengthMessage(editor.Strength())), "Strong. Change it on the site too.");
+			CHECK_EQ(editor.backups.back().label == i18n::Id::RestoreSaved, true);
+			Click("edit.again");
+			Click("edit.restore");
+			CHECK_EQ(editor.password.field.GetText() == initial, true);
+			for (auto weak : { L"aaaaaaaaaaaaaaaa", L"12345678901234567890", L"Qwertyuiop123!", L"!Poiuytrewq7" })
+			{
+				Type("edit.password", weak);
+				CHECK_EQ(editor.Strength(), 1);
+			}
+			Type("edit.password", L"");
+			CHECK_EQ(editor.Strength(), 0);
+			CHECK_EQ(ToUtf8(editor.StrengthMessage(0)), "No password yet");
+			Type("edit.password", L"Sample-2");
+			Click("edit.again");
+			Click("edit.options");
+			auto slider = Control("edit.length");
+			slider.drag({ slider.rect.Right(), slider.rect.y });
+			CHECK_EQ(editor.password.field.GetText().Length(), 40);
+			Control("edit.special").step(1);
+			CHECK_EQ(editor.special, 4);
+			Click("edit.restore");
+			CHECK_EQ(editor.password.field.GetText() == L"Sample-2", true);
+			Click("edit.again");
+			Click("edit.copy");
+			auto copied = clipboard->text;
+			Click("edit.again");
+			Click("edit.again");
+			Click("edit.restore");
+			CHECK_EQ(editor.password.field.GetText() == copied, true);
+			Control("edit.again").click();
+			auto finalPassword = editor.password.field.GetText();
+			Key(hwnd, 'S', true);
+			cleared();
+			CHECK_EQ(book->GetSelectedCode()->GetPassword() == finalPassword, true);
+			Settle();
+			Click("plus");
+			CHECK_EQ(editor.password.field.GetText().Length(), 40);
+			CHECK_EQ(editor.special, 4);
+			Click("edit.copy");
+			Click("edit.cancel");
+			CHECK_EQ(editor.asking, true);
+			Click("edit.discard");
+			cleared();
+
+			Click("plus");
+			Click("chip.add");
+			Type("tag.input", L"New");
+			Key(hwnd, VK_RETURN);
+			CHECK_EQ(editor.draft.own.size(), 1u);
+			Key(hwnd, VK_ESCAPE);
+			Key(hwnd, VK_ESCAPE);
+			CHECK_EQ(editor.asking, true);
+			Click("edit.discard");
+			CHECK_EQ(vault.ListTags().size(), 0u);
+			Click("plus");
+			Type("edit.title", L"Retry");
+			Type("edit.reference0", L"retry.example");
+			ui.Focus("edit.password");
+			Key(hwnd, 'A', true);
+			Key(hwnd, 'C', true);
+			auto retry = clipboard->text;
+			CHECK_EQ(retry == editor.password.field.GetText(), true);
+			Click("edit.again");
+			Click("edit.restore");
+			Click("chip.add");
+			Type("tag.input", L"Conflict");
+			Key(hwnd, VK_RETURN);
+			Key(hwnd, VK_ESCAPE);
+			window.tags->AddTag(L"Conflict", L"");
+			Click("edit.save");
+			CHECK_EQ(editor.IsOpen(), true);
+			CHECK_EQ(vault.List().size(), 1u);
+			CHECK_EQ(editor.password.field.GetText() == retry, true);
+			CHECK_EQ(editor.draft.own.size(), 1u);
+			Click("edit.chip.0");
+			Click("chip.add");
+			Type("tag.input", L"Pending");
+			Key(hwnd, VK_RETURN);
+			Key(hwnd, VK_ESCAPE);
+			Click("edit.save");
+			cleared();
+			auto retried = book->GetSelectedCode();
+			CHECK_EQ(retried->GetPassword() == retry, true);
+			CHECK_EQ(retried->GetReferences()->GetCount(), 1);
+			CHECK_EQ(window.tags->GetCodeTags(retried).size(), 1u);
+			CHECK_EQ(ToUtf8(window.tags->GetCodeTags(retried).front().name), "Pending");
+
+			Click("plus");
+			for (auto [site, name] : std::initializer_list<std::pair<const wchar_t*, const wchar_t*>>{
+				{ L"https://www.gitlab.com/login", L"Gitlab" }, { L"example.co.uk", L"Example" },
+				{ L"example.com.cn", L"Example" }, { L"http://192.0.2.1:80", L"192.0.2.1" },
+				{ L"http://[2001:db8::1]/", L"2001:db8::1" }, { L"LocalHost:443", L"LocalHost" },
+				{ L"https://user@sub.example.com:443/login?a=b", L"Example" },
+				{ L"sub.example.com:443/a:b", L"Example" }, { L"2001:db8::2", L"2001:db8::2" } })
+			{
+				Type("edit.reference0", site);
+				CHECK_EQ(ToUtf8(editor.SuggestedName()), ToUtf8(name));
+				CHECK_EQ(editor.title.field.GetText().Length(), 0);
+			}
+			Type("edit.reference0", L"example.co.uk");
+			for (auto invalid : { L"jbsw", L"JBSWY3DPEHPK3PX!" })
+			{
+				Type("edit.key", invalid);
+				CHECK_EQ(editor.PreviewCode(59).Length(), 0);
+				CHECK_EQ(editor.keyBlurred, false);
+				ui.Focus("edit.username");
+				CHECK_EQ(editor.keyBlurred, true);
+			}
+			Type("edit.key", L"gezd gnbv gy3t qojq gezd gnbv gy3t qojq");
+			CHECK_EQ(editor.PreviewCode(59) == L"287082", true);
+			auto when = std::time(nullptr);
+			auto preview = editor.PreviewCode(when);
+			Key(hwnd, VK_RETURN);
+			cleared();
+			auto saved = book->GetSelectedCode();
+			CHECK_EQ(ToUtf8(saved->GetTitle()), "Example");
+			CHECK_EQ(saved->GetGoogleCode() == preview || (when / 30 != std::time(nullptr) / 30 &&
+				saved->GetGoogleCode() == FromUtf8(Totp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", std::time(nullptr)))), true);
+			Settle();
+			auto chip = Control("chip.add").rect;
+			auto stops = window.vault.GetStops();
+			auto position = [&](const std::string& part)
+			{
+				for (auto& stop : stops) if (stop.part == part) return stop.rect;
+				throw std::runtime_error("Missing detail element: " + part);
+			};
+			auto avatar = position("head"), site = position("card2");
+			auto user = Control("copy.username").rect, secret = Control("copy.password").rect, key = Control("copy.code").rect;
+			auto history = book->GetHistory(saved);
+			auto count = vault.GetChangeCount();
+			Click("edit");
+			CHECK_EQ(Control("edit.title").rect.x, avatar.x + 90);
+			CHECK_EQ(Control("edit.title").rect.y, avatar.y);
+			CHECK_EQ(Control("edit.reference0.label").rect.x, site.x);
+			CHECK_EQ(Control("edit.reference0.label").rect.y, site.y + 1);
+			CHECK_EQ(Control("chip.add").rect.x, chip.x);
+			CHECK_EQ(Control("chip.add").rect.y, chip.y);
+			CHECK_EQ(Control("edit.username.label").rect.Center().y, user.Center().y);
+			CHECK_EQ(Control("edit.password.label").rect.Center().y, secret.Center().y);
+			CHECK_EQ(Control("edit.key.label").rect.Center().y, key.Center().y);
+			Click("edit.save");
+			CHECK_EQ(vault.GetChangeCount(), count);
+			CHECK_EQ(book->GetHistory(saved).size(), history.size());
+			CHECK_EQ(book->GetHistory(saved).front().time, history.front().time);
+
+			auto tag = window.tags->AddTag(L"Test", L"");
+			Settle();
+			Click("plus");
+			Type("edit.username", L"draft");
+			for (auto id : { "row." + firstId, "side." + ToUtf8(tag), std::string("side.all"),
+				std::string("side.devices"), std::string("gear"), std::string("plus"), std::string("edit.cancel") })
+			{
+				Click(id);
+				CHECK_EQ(editor.asking, true);
+				CHECK_EQ(window.tags->GetFilter().tags.empty(), true);
+				CHECK_EQ(window.devices.IsShown() || window.settings.IsShown(), false);
+				CHECK_EQ(book->GetSelectedCode() == saved, true);
+				Click("edit.stay");
+				CHECK_EQ(editor.username.field.GetText() == L"draft", true);
+			}
+			Click("row." + firstId);
+			Click("edit.discard");
+			cleared();
+			CHECK_EQ(ToUtf8(book->GetSelectedCode()->GetId()), firstId);
+			DoubleClickPassword();
+			PendingTags();
+
+			Click("plus");
+			for (auto next : { "chip.add", "edit.username", "edit.password", "edit.again", "edit.options", "edit.copy", "edit.key", "edit.reference0", "edit.add", "edit.cancel", "edit.save" })
+			{
+				Key(hwnd, VK_TAB);
+				CHECK_EQ(ui.IsFocused(next), true);
+			}
+			for (int i = 1; i <= 10; ++i)
+			{
+				Click("edit.add");
+				auto id = "edit.reference" + std::to_string(i);
+				CHECK_EQ(ui.IsFocused(id), true);
+				CHECK_EQ(Control(id).visible.h, Control(id).rect.h);
+				CHECK_EQ(Control(id).rect.Bottom() < Control("edit.save").rect.y, true);
+			}
+			Type("edit.password", L"Sample-3");
+			Click("edit.again");
+			CHECK_EQ(editor.backups.size(), 2u);
+			Click("lock");
+			cleared();
+		}
+
 		void Run()
 		{
 			window.ShowDeactivated();
@@ -376,6 +849,9 @@ namespace view
 			CHECK_EQ(ToUtf8(clipboard->text), "attacker.دفع/بنك.example");
 			ui.Focus("edit.password");
 			CHECK_EQ(ImmGetContext(hwnd) == nullptr, true);
+			Click("edit.again");
+			CHECK_EQ(window.edit.backups.size(), 1u);
+			ui.Focus("edit.password");
 			auto visible = Render(window, 1);
 			// Only the central mark/form may differ from the dark background.
 			auto privateFrame = [](const std::vector<DWORD>& pixels, bool locked = false)
@@ -400,6 +876,10 @@ namespace view
 			CHECK_EQ(session->IsUnlocked(), false);
 			Settle();
 			CHECK_EQ(privateFrame(Render(window, 1), true), true);
+			CHECK_EQ(window.edit.IsOpen(), false);
+			CHECK_EQ(window.edit.password.field.GetText().Length(), 0);
+			CHECK_EQ(window.edit.backups.empty(), true);
+			CHECK_EQ(window.edit.current.value.Length(), 0);
 			ui.ReleaseFocus();
 			ShowWindow(hwnd, SW_MINIMIZE);
 			CHECK_EQ(IsIconic(hwnd), TRUE);
@@ -419,7 +899,14 @@ void GuiMain()
 	auto sandbox = TestRegistry();
 	TempDir home;
 	CHECK_EQ(_wputenv_s(L"GACPASS_HOME", static_cast<const std::filesystem::path&>(home).c_str()), 0);
-	view::WindowTest().Run();
+	if (testEditor) view::WindowTest().Editor();
+	else view::WindowTest().Run();
+}
+
+TEST(Edit_page)
+{
+	testEditor = true;
+	CHECK_EQ(SetupWindowsDirect2DRenderer(), 0);
 }
 
 TEST(Window_input_and_privacy)

@@ -184,7 +184,7 @@ double EntryTags::BuildBar(double x, double y, double width)
 	if (untagged || filterGroup != L"")
 	{
 		auto text = untagged ? T(Id::Untagged) : T(Id::AnyIn, filterGroup);
-		Chip("filter.other", flow, text, p.hover, p.ink, [this] { tags->ShowAll(); });
+		Chip("filter.other", flow, text, p.hover, p.ink, [this] { filter([this] { tags->ShowAll(); }); });
 		bottom = flow.GetBottom();
 	}
 	for (size_t i = 0; i < filterTags.size(); i++)
@@ -192,7 +192,7 @@ double EntryTags::BuildBar(double x, double y, double width)
 		if (i > 0) Label(flow, T(Id::And));
 		auto& tag = filterTags[i];
 		auto& colors = p.tiles[tag.color];
-		Chip("filter." + ToUtf8(tag.id), flow, tag.label, colors.bg, colors.fg, [this, id = tag.id] { tags->ShowTag(id, true); });
+		Chip("filter." + ToUtf8(tag.id), flow, tag.label, colors.bg, colors.fg, [this, id = tag.id] { filter([this, id] { tags->ShowTag(id, true); }); });
 		bottom = flow.GetBottom();
 	}
 	if (!selected.empty())
@@ -231,13 +231,21 @@ double EntryTags::BuildBar(double x, double y, double width)
 	return bottom - y;
 }
 
-double EntryTags::BuildChips(Ptr<gacpass::ICode> code, const std::vector<gacpass::Tag>& own, double x, double y, double width)
+double EntryTags::BuildChips(Ptr<gacpass::ICode> code, const std::vector<gacpass::Tag>& own, double x, double y, double width, TagInput::Draft* draft)
 {
 	Flow flow{ x, x + width, x, y };
-	for (auto& tag : own)
+	auto remove = [this, code, draft](size_t index, const WString& id)
 	{
+		if (!draft) return tags->SetTagged(code, id, false);
+		draft->own.erase(draft->own.begin() + index);
+		draft->changed();
+	};
+	for (size_t i = 0; i < own.size(); i++)
+	{
+		auto& tag = own[i];
 		auto& colors = ui.palette->tiles[tag.color];
-		Chip("chip." + ToUtf8(tag.id), flow, tag.label, colors.bg, colors.fg, [this, code, id = tag.id] { tags->SetTagged(code, id, false); });
+		auto id = draft ? "edit.chip." + std::to_string(i) : "chip." + ToUtf8(tag.id);
+		Chip(id, flow, tag.label, colors.bg, colors.fg, [remove, i, id = tag.id] { remove(i, id); });
 	}
 	auto owner = code ? ToUtf8(code->GetId()) : std::string();
 	if (code && input.IsOpen(owner))
@@ -247,18 +255,18 @@ double EntryTags::BuildChips(Ptr<gacpass::ICode> code, const std::vector<gacpass
 	}
 	else
 	{
-		AddButton("chip.add", flow, T(Id::PlusTag), [this, code, owner]
+		AddButton("chip.add", flow, T(Id::PlusTag), [this, code, owner, draft, remove]
 		{
-			input.erase = [this, code]
+			input.erase = [this, code, draft, remove]
 			{
-				auto current = tags->GetCodeTags(code);
-				if (!current.empty()) tags->SetTagged(code, current.back().id, false);
+				auto current = draft ? draft->own : tags->GetCodeTags(code);
+				if (!current.empty()) remove(current.size() - 1, current.back().id);
 			};
 			input.Open(owner, code, [this, code](const WString& id)
 			{
 				tags->SetTagged(code, id, true);
 				input.Restart();
-			});
+			}, draft);
 		});
 	}
 	return flow.GetBottom() - y;
