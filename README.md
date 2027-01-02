@@ -12,7 +12,7 @@
 [![最新版本](https://img.shields.io/github/v/release/roodkcab/gacpass?style=flat-square&label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&color=4f8fff)](https://github.com/roodkcab/gacpass/releases/latest)
 [![许可证](https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-Apache--2.0-12b596?style=flat-square)](LICENSE.md)
 
-[**下载**](#下载) · [使用指南](docs/guide.md) · [安全设计](docs/security.md) · [从源码构建](docs/building.md) · [English](README.en.md)
+[**下载**](#下载) · [使用指南](docs/guide.md) · [安全设计](docs/security.md) · [隐私政策](docs/privacy.md) · [从源码构建](docs/building.md) · [English](README.en.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/vault-dark.png">

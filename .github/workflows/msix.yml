@@ -1,0 +1,32 @@
+name: MSIX package
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [master]
+  push:
+    branches: ['release/*']
+
+permissions:
+  contents: read
+
+jobs:
+  msix:
+    if: github.repository == 'roodkcab/gacpass' && !github.event.deleted
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Same steps as the release build: the windows preset, CTest and Packaging/ci/windows.ps1.
+      - name: Build, test and check the standalone executable
+        run: python -X utf8 Packaging/ci/run.py
+      - name: Package and self-test
+        shell: powershell
+        run: ./Packaging/ci/msix.ps1 -Exe out/windows/Release/GacPass.exe -OutDir dist -SelfTest
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: GacPass-MSIX
+          path: dist/GacPass-*-windows-x64.msix
+          if-no-files-found: error

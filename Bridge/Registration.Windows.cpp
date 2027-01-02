@@ -2,6 +2,7 @@
 #include "Platform.h"
 #include "Utf8.h"
 #include <windows.h>
+#include <appmodel.h>
 #include <shellapi.h>
 #include <fstream>
 #include <system_error>
@@ -54,7 +55,7 @@ namespace
 			Update(file, { static_cast<const char*>(data), SizeofResource(nullptr, resource) });
 		}
 		std::string path;
-		for (char c : ToUtf8(browser::Executable().c_str()))
+		for (char c : ToUtf8(browser::HostExecutable().c_str()))
 		{
 			if (c == '\\') path += '\\';
 			path += c;
@@ -71,6 +72,32 @@ fs::path browser::Executable()
 	if (!length || length == path.size()) throw std::runtime_error("Cannot locate GacPass.");
 	path.resize(length);
 	return path;
+}
+
+fs::path browser::HostExecutable()
+{
+	auto query = reinterpret_cast<decltype(&GetCurrentPackageFamilyName)>(
+		GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetCurrentPackageFamilyName"));
+	wchar_t family[PACKAGE_FAMILY_NAME_MAX_LENGTH + 1];
+	UINT32 length = static_cast<UINT32>(std::size(family));
+	auto error = query ? query(&length, family) : APPMODEL_ERROR_NO_PACKAGE;
+	if (error == APPMODEL_ERROR_NO_PACKAGE) return Executable();
+	if (error) throw std::system_error(error, std::system_category(), "Query package identity");
+	return PackagedHost(family, _wgetenv(L"LOCALAPPDATA"));
+}
+
+fs::path browser::PackagedHost(const wchar_t* family, const wchar_t* localAppData)
+{
+	if (localAppData && *localAppData)
+	{
+		auto aliases = fs::path(localAppData) / L"Microsoft" / L"WindowsApps";
+		for (auto& alias : { aliases / family / L"gacpass.exe", aliases / L"gacpass.exe" })
+		{
+			// Aliases are reparse points that cannot be opened, so do not follow them as fs::exists does.
+			if (GetFileAttributesW(alias.c_str()) != INVALID_FILE_ATTRIBUTES) return alias;
+		}
+	}
+	return Executable();
 }
 
 bool browser::Registered()
