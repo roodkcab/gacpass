@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(GacPass VERSION 2.1.0 LANGUAGES C CXX)
+project(GacPass VERSION 2.2.0 LANGUAGES C CXX)
 
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
