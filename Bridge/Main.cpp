@@ -30,7 +30,7 @@ namespace
 	DWORD BrowserProcess()
 	{
 		ULONG reader, writer;
-		if (__argc != 3 || std::wstring_view(__wargv[1]) != browser::ExtensionOrigin
+		if (__argc != 3 || !browser::IsAllowedOrigin(__wargv[1])
 			|| std::wstring_view(__wargv[2]) != L"--parent-window=0"
 			|| !GetNamedPipeServerProcessId(GetStdHandle(STD_INPUT_HANDLE), &reader)
 			|| !GetNamedPipeServerProcessId(GetStdHandle(STD_OUTPUT_HANDLE), &writer)

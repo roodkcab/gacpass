@@ -34,7 +34,11 @@ case "${1-}" in
   "description": "GacPass",
   "path": "$bridge",
   "type": "stdio",
-  "allowed_origins": ["chrome-extension://knldjmfmopnpolahpmmgbagdohdnhkik/"]
+  "allowed_origins": [
+    "chrome-extension://knldjmfmopnpolahpmmgbagdohdnhkik/",
+    "chrome-extension://mfdmkganclmlmlhngflpehddekddgplf/",
+    "chrome-extension://mbnpkddofokbngnmphndhjiajobmomih/"
+  ]
 }
 JSON
 		echo "Installed $manifest"

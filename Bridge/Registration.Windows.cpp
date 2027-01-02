@@ -60,8 +60,14 @@ namespace
 			if (c == '\\') path += '\\';
 			path += c;
 		}
+		std::string origins;
+		for (auto origin : browser::ExtensionOrigins)
+		{
+			if (!origins.empty()) origins += ',';
+			origins += '"' + ToUtf8(origin.data()) + '"';
+		}
 		Update(Manifest(), R"({"name":"com.unifs.gacpass","description":"GacPass","type":"stdio","path":")"
-			+ path + R"(","allowed_origins":[")" + ToUtf8(browser::ExtensionOrigin) + R"("]})");
+			+ path + R"(","allowed_origins":[)" + origins + R"(]})");
 	}
 }
 
